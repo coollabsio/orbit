@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { CONTRACT_ID } from '@orbit/api/generated/contract'
 import type { UIMessage } from 'ai'
 
-import { addMemory, assistantFileUrl, assistantPaths, assistantTransport, clearMemories, connectedText, deleteMemory, editMemory, memories, memorySource, modelBody, pageContext, problemMessage, savedOverride, refreshAfterUndo, savePreferences, saveWorkspaceLimit, uploadAssistantFile, usage, workspaceLimits } from './assistant-api'
+import { addMemory, answerApprovals, assistantFileUrl, chatPrompts, replyHeld, assistantPaths, assistantTransport, clearMemories, connectedText, deleteMemory, editMemory, memories, memorySource, modelBody, pageContext, problemMessage, savedOverride, refreshAfterUndo, savePreferences, saveWorkspaceLimit, uploadAssistantFile, usage, workspaceLimits } from './assistant-api'
 
 type Call = { url: string; method: string; headers: Headers; body: unknown }
 
@@ -194,4 +194,28 @@ test('an undo refreshes every query of the workspace, and only of it', async () 
   expect(client.getQueryState(conversation)?.isInvalidated).toBe(true)
   expect(client.getQueryState(task)?.isInvalidated).toBe(true)
   expect(client.getQueryState(elsewhere)?.isInvalidated).toBe(false)
+})
+
+test('chat prompts, approvals and held answers use their own routes', async () => {
+  const seen: string[] = []
+  const { createOrbitClient } = await import('@orbit/api/client')
+  const client = createOrbitClient({
+    baseUrl: 'https://orbit.test',
+    token: () => 'session-token',
+    fetch: async (request: Request) => {
+      const url = new URL(request.url)
+      const body = request.method === 'GET' ? '' : ` ${await request.text()}`
+      seen.push(`${request.method} ${url.pathname}${url.search}${body}`)
+      if (url.pathname.endsWith('/reply')) return new Response(null, { status: 204 })
+      return request.method === 'GET' ? Response.json({ prompts: [] }) : Response.json({ run_id: 'r2' })
+    },
+  })
+  expect(await chatPrompts(client, 'w1', 'c1')).toEqual([])
+  await answerApprovals(client, 'w1', 'a1', false)
+  await replyHeld(client, 'w1', 'r1', 'private')
+  expect(seen).toEqual([
+    'GET /api/v1/workspaces/w1/assistant/chat/prompts?conversation_id=c1',
+    'POST /api/v1/workspaces/w1/assistant/conversations/a1/approval {"approved":false}',
+    'POST /api/v1/workspaces/w1/assistant/runs/r1/reply {"to":"private"}',
+  ])
 })

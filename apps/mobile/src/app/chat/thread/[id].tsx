@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, Pressable, Share, View } from 'react-native'
 
 import { Composer, useComposer } from '../../../components/chat/Composer'
+import { ChatPrompts, EphemeralNotices } from '../../../components/chat/Orbit'
 import { MessageItem } from '../../../components/chat/Message'
 import { type ListRow, MessageList, useMessageSheet } from '../../../components/chat/MessageList'
 import { ActionSheet } from '../../../components/chat/Sheet'
@@ -153,7 +154,13 @@ export default function ThreadScreen() {
             }
           />
         )}
-        {root && member && !conversation?.archived ? <Composer state={composer} placeholder="Reply…" nameOf={handlers.nameOf} alsoSendTo={conversation?.kind === 'dm' ? 'this conversation' : where} /> : null}
+        {root && member && !conversation?.archived ? (
+          <>
+            <ChatPrompts conversationId={root.conversation_id} threadRootId={root.id} />
+            <EphemeralNotices conversationId={root.conversation_id} threadRootId={root.id} />
+            <Composer state={composer} placeholder="Reply…" nameOf={handlers.nameOf} alsoSendTo={conversation?.kind === 'dm' ? 'this conversation' : where} />
+          </>
+        ) : null}
       </KeyboardSpace>
       {sheet}
       <ActionSheet

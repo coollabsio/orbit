@@ -18,6 +18,7 @@ import { useChatCategories, useChatStates, useChatBadge, useConversations, usePe
 import { setAppLook, setCustomTheme, useCustomThemeChoice, useCustomThemeOf, useTheme } from '../../theme'
 import { Avatar, CountBadge, EmptyState, ErrorView, HeaderTitle, Icon, type IconName, IconButton, LoadingView, PaneHeader, PullRefresh, SafeAreaView, Text } from '../../ui'
 import { useShownPresence } from '../../components/chat/Pane'
+import { OrbitMark } from '../../components/chat/Orbit'
 
 const PRESENCE_LABEL = { online: 'Online', idle: 'Idle', dnd: 'Do not disturb', invisible: 'Invisible' } as const
 
@@ -282,15 +283,16 @@ function ConversationRow({ conversation, title, state, userId }: { conversation:
   const shown = useShownPresence()
   const peers = conversation.member_ids.filter((id) => id !== userId)
   const peer = peers[0] ?? userId
-  const leading =
-    conversation.kind === 'dm' ? (
-      // like the web, a presence dot only for a DM with one other person
-      <Avatar id={peer} name={title} size={20} presence={peers.length === 1 ? shown(peer) : undefined} surface={colors.card} />
-    ) : (
-      <View accessibilityLabel={conversation.kind === 'private' ? 'Private channel' : undefined}>
-        <Glyph icon={conversation.kind === 'private' ? 'lock' : 'hashtag'} />
-      </View>
-    )
+  const leading = conversation.assistant ? (
+    <OrbitMark size={20} />
+  ) : conversation.kind === 'dm' ? (
+    // like the web, a presence dot only for a DM with one other person
+    <Avatar id={peer} name={title} size={20} presence={peers.length === 1 ? shown(peer) : undefined} surface={colors.card} />
+  ) : (
+    <View accessibilityLabel={conversation.kind === 'private' ? 'Private channel' : undefined}>
+      <Glyph icon={conversation.kind === 'private' ? 'lock' : 'hashtag'} />
+    </View>
+  )
   return (
     <>
       <Row

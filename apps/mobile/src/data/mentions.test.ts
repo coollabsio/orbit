@@ -49,6 +49,7 @@ test('picking replaces the query with the name and a space, and the @ and # butt
 test('a chat body stores mentions as tokens: longest name first, code left alone', () => {
   expect(encodeMentions('@Ada Lovelace and @ada, see #general @here', people, channels)).toBe('<@u1> and <@u2>, see <#c1> <!here>')
   expect(encodeMentions('`@Ada` me@Ada', people, channels)).toBe('`@Ada` me@Ada')
+  expect(encodeMentions('@Orbit what is due? @orbital', people, channels)).toBe('<!orbit> what is due? @orbital')
 })
 
 test('a task comment names its mentioned people once each', () => {

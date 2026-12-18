@@ -4,7 +4,10 @@
  * session token as every other request.
  */
 import {
+  answerAssistantApprovals,
   cancelAssistantRun,
+  listAssistantChatPrompts,
+  replyAssistantHeldAnswer,
   clearAssistantMemories,
   createAssistantConversation,
   createAssistantMemory,
@@ -31,7 +34,7 @@ import {
 } from '@orbit/api/generated/sdk.gen'
 import { CONTRACT_ID } from '@orbit/api/generated/contract'
 import { ApiProblem } from '@orbit/api/problem'
-import { modelRequestBody, requestMessage, type ModelDraft } from '@orbit/assistant'
+import { modelRequestBody, requestMessage, type ChatPrompt, type ModelDraft } from '@orbit/assistant'
 import type {
   AssistantCapabilities,
   AssistantConversation,
@@ -83,6 +86,9 @@ export const assistantKeys = {
   preferences: (workspaceId: string) => ['assistant', workspaceId, 'preferences'] as const,
   usage: (workspaceId: string) => ['assistant', workspaceId, 'usage'] as const,
   workspaceLimits: ['admin', 'assistant', 'workspaces'] as const,
+  /** What waits for the member in chat; with a chat conversation, its own. The live `assistant` signal refreshes them. */
+  chatPrompts: (workspaceId: string, chatConversationId?: string) =>
+    chatConversationId ? (['assistant', workspaceId, 'chat-prompts', chatConversationId] as const) : (['assistant', workspaceId, 'chat-prompts'] as const),
 }
 
 export async function assistantStatus(client: OrbitClient, workspaceId: string): Promise<AssistantStatus> {
@@ -103,6 +109,30 @@ export async function createConversation(client: OrbitClient, workspaceId: strin
 
 export async function deleteConversation(client: OrbitClient, workspaceId: string, id: string): Promise<void> {
   await deleteAssistantConversation({ client, path: { workspace_id: workspaceId, conversation_id: id }, throwOnError: true })
+}
+
+/** What waits for the member in a chat conversation: approvals, a question, held answers. */
+export async function chatPrompts(client: OrbitClient, workspaceId: string, chatConversationId: string): Promise<ChatPrompt[]> {
+  return (await listAssistantChatPrompts({ client, path: { workspace_id: workspaceId }, query: { conversation_id: chatConversationId }, throwOnError: true })).data
+    .prompts as ChatPrompt[]
+}
+
+/** Approves or denies every call a conversation waits for. A refusal throws an Error with what the member reads. */
+export async function answerApprovals(client: OrbitClient, workspaceId: string, conversationId: string, approved: boolean): Promise<void> {
+  try {
+    await answerAssistantApprovals({ client, path: { workspace_id: workspaceId, conversation_id: conversationId }, body: { approved }, throwOnError: true })
+  } catch (error) {
+    throw new Error(problemMessage(error instanceof Error ? error : undefined) ?? 'Orbit did not get the answer. Try again.')
+  }
+}
+
+/** Posts a held answer in its thread, or sends it to the member's DM with Orbit. */
+export async function replyHeld(client: OrbitClient, workspaceId: string, runId: string, to: 'channel' | 'private'): Promise<void> {
+  try {
+    await replyAssistantHeldAnswer({ client, path: { workspace_id: workspaceId, run_id: runId }, body: { to }, throwOnError: true })
+  } catch (error) {
+    throw new Error(problemMessage(error instanceof Error ? error : undefined) ?? 'The answer was not sent. Try again.')
+  }
 }
 
 /** Undoes a write of a run. A refusal throws an Error with what the member reads. */

@@ -8,6 +8,7 @@ import { mailEventKeys } from './data/mail'
 import { chatResyncKeys, githubPullKeys, LiveCursor, parseLiveFrame, parseWorkspaceEvent, socketUrl, workspaceEventKeys } from './data/live'
 import { reconnectingSocket, type SocketLike } from './data/socket'
 import { applyChatEvents } from './chat-cache'
+import { assistantKeys } from './data/assistant-api'
 import { readPresenceFrame, resetPresence } from './data/chat-presence'
 import { useOrbit } from './orbit-context'
 
@@ -71,6 +72,10 @@ export function useLiveUpdates() {
         // mail has its own topic, as on the web: the changed thread, the lists, the counts and the send views
         if (frame.type === 'event' && frame.topic === 'mail') {
           for (const queryKey of mailEventKeys(frame.event, workspaceId)) void queryClient.invalidateQueries({ queryKey })
+        }
+        // the assistant in chat: the member's prompts (approvals, held answers) changed
+        if (frame.type === 'event' && frame.topic === 'assistant') {
+          void queryClient.invalidateQueries({ queryKey: assistantKeys.chatPrompts(workspaceId) })
         }
         if (frame.type === 'event' && frame.topic === 'chat' && isChatEvent(frame.event)) {
           applyChatEvents(queryClient, workspaceId, [frame.event])

@@ -34,6 +34,9 @@ export interface MentionSuggestion {
   project?: string
 }
 
+/** `@Orbit`, the assistant, offered while it is ready for the member (not in the DM with Orbit, where every message asks it). */
+export const ORBIT_MENTION: MentionTarget = { id: '!orbit', name: 'Orbit', handle: 'the assistant' }
+
 /** `@channel` and `@here`, offered in a conversation (not in a thread). */
 export const GLOBAL_MENTIONS: readonly MentionTarget[] = [
   { id: '!channel', name: 'channel', handle: 'everyone here' },
@@ -98,7 +101,7 @@ export interface MentionMatch {
   /** `[start, end)` in the text: the `@` or `#` and the name. */
   start: number
   end: number
-  target: { kind: 'user'; id: string; name: string } | { kind: 'channel'; id: string; name: string } | { kind: 'global'; name: 'channel' | 'here' }
+  target: { kind: 'user'; id: string; name: string } | { kind: 'channel'; id: string; name: string } | { kind: 'global'; name: 'channel' | 'here' | 'orbit' }
 }
 
 /**
@@ -110,6 +113,8 @@ export function findMentions(text: string, people: readonly MentionTarget[], cha
   const globals: Candidate[] = [
     { label: 'channel', length: 7, target: { kind: 'global', name: 'channel' } },
     { label: 'here', length: 4, target: { kind: 'global', name: 'here' } },
+    // the assistant: a message with it asks Orbit, which answers in its thread
+    { label: 'orbit', length: 5, target: { kind: 'global', name: 'orbit' } },
   ]
   const users = [
     ...globals,

@@ -90,6 +90,8 @@ export type ChatAction =
   | { kind: 'remove-message'; conversationId: string; messageId: string }
   | { kind: 'state'; state: ConversationStateRecord }
   | { kind: 'invalidate'; keys: QueryKey[] }
+  /** A reply that only the user sees (Orbit's notices, an integration's answer): shown above the composer, never stored. */
+  | { kind: 'ephemeral'; message: MessageRecord }
 
 /**
  * Messages and read states are patched in place: they arrive whole. A new message also moves its conversation in the
@@ -114,6 +116,8 @@ export function chatActions(event: ChatEvent, workspaceId: string): ChatAction[]
       return [{ kind: 'invalidate', keys: [keys.conversations(workspaceId)] }]
     case 'categories.changed':
       return [{ kind: 'invalidate', keys: [keys.chatCategories(workspaceId)] }]
+    case 'message.ephemeral':
+      return [{ kind: 'ephemeral', message: event.message }]
     default:
       return []
   }

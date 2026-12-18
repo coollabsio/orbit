@@ -48,6 +48,11 @@ test('chat events patch messages and states, and refetch conversations', () => {
   expect(chatActions({ type: 'categories.changed', categories: [] }, 'w')).toEqual([{ kind: 'invalidate', keys: [['chat-categories', 'w']] }])
 })
 
+test('a reply only the user sees is kept apart from the messages', () => {
+  const message = { id: 'm9', conversation_id: 'c1' } as MessageRecord
+  expect(chatActions({ type: 'message.ephemeral', message }, 'w')).toEqual([{ kind: 'ephemeral', message }])
+})
+
 test('the live cursor resumes after the last event of the same epoch', () => {
   const cursor = new LiveCursor()
   expect(cursor.query()).toEqual({})

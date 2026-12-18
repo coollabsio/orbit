@@ -1,6 +1,7 @@
 import { describe, expect, it, test } from 'bun:test'
 
 import {
+  assistantConversationOf,
   buildMessageRows,
   channelNameFinal,
   mentionParts,
@@ -138,6 +139,16 @@ test('DM titles and mention tokens use names', () => {
   expect(conversationTitle(CONVERSATIONS[5]!, people, 'me')).toBe('Ada Lovelace')
   expect(conversationTitle(CONVERSATIONS[6]!, people, 'me')).toBe('Orbit Developer (you)')
   expect(decodeMentions('hi <@ada> see <#general>, <!here> <@zed>', people, [{ id: 'general', name: 'general' }])).toBe('hi @Ada Lovelace see #general, @here @unknown')
+})
+
+test('the DM with Orbit is titled Orbit, and <!orbit> shows as a mention of it', () => {
+  const people = [{ id: 'me', name: 'Orbit Developer' }]
+  expect(conversationTitle({ ...CONVERSATIONS[6]!, self_dm: false, assistant: true }, people, 'me')).toBe('Orbit')
+  expect(decodeMentions('<!orbit> what is due?', people, [])).toBe('@Orbit what is due?')
+  expect(mentionParts('@Orbit what is due?', people, [])).toEqual([
+    { text: '@Orbit', mention: true },
+    { text: ' what is due?', mention: false },
+  ])
 })
 
 test('rows: day separators, and a group continues for the same author within five minutes', () => {
@@ -480,4 +491,12 @@ describe('GIFs and stickers from KLIPY', () => {
     expect(fitSize(1, 4096, 260, 260)).toEqual({ width: 1, height: 260 })
     expect(fitSize(4096, 1, 260, 260)).toEqual({ width: 260, height: 1 })
   })
+})
+
+test('an answer of Orbit opens its assistant conversation; an integration\'s button does not', () => {
+  const open = { type: 'actions', elements: [{ type: 'button', text: { type: 'plain_text', text: 'Open in assistant' }, action_id: 'orbit_open_assistant', value: 'a1' }] }
+  const orbit = { kind: 'assistant', webhook_id: null, name: 'Orbit', icon_url: null } as MessageRecord['bot']
+  expect(assistantConversationOf(message('m1', { bot: orbit, blocks: [{ type: 'markdown', text: 'Done.' }, open] as MessageRecord['blocks'] }))).toBe('a1')
+  expect(assistantConversationOf(message('m2', { bot: { ...orbit!, kind: 'webhook' }, blocks: [open] as MessageRecord['blocks'] }))).toBeNull()
+  expect(assistantConversationOf(message('m3', { bot: orbit, blocks: null }))).toBeNull()
 })

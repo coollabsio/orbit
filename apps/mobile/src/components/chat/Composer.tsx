@@ -10,7 +10,8 @@ import { TextInput } from '../../ui/scaled'
 import { decodeMentions, klipyMedia, newNonce, type ThreadPages, upsertThreadMessage } from '../../data/chat'
 import * as chat from '../../data/chat-api'
 import type { CustomStickerRecord } from '../../data/custom-emoji-api'
-import { encodeMentions, GLOBAL_MENTIONS, type MentionTarget } from '../../data/mentions'
+import { encodeMentions, GLOBAL_MENTIONS, ORBIT_MENTION, type MentionTarget } from '../../data/mentions'
+import { useAssistantReady } from '../../hooks/assistant'
 import type { MessageRecord } from '../../data/orbit'
 import { showError, useKlipyEnabled } from '../../hooks/chat'
 import { useCustomStickers } from '../../hooks/custom-emoji'
@@ -76,9 +77,15 @@ export function useComposer(conversationId: string, threadRootId: string | null)
   const channels = useMemo<MentionTarget[]>(() => (conversations ?? []).filter((item) => item.kind !== 'dm').map(({ id, name }) => ({ id, name })), [conversations])
   // Who `@` offers: everybody in a public channel, the members of a private channel or a DM; `@channel` and `@here`
   // outside a thread.
+  // `@Orbit` while the assistant is ready, except in the DM with Orbit, where every message asks it
+  const assistantReady = useAssistantReady()
   const mentionPeople = useMemo(
-    () => [...mentionable.filter((person) => conversation?.kind === 'public' || conversation?.member_ids.includes(person.id)), ...(threadRootId === null ? GLOBAL_MENTIONS : [])],
-    [mentionable, conversation, threadRootId],
+    () => [
+      ...(assistantReady && !conversation?.assistant ? [ORBIT_MENTION] : []),
+      ...mentionable.filter((person) => conversation?.kind === 'public' || conversation?.member_ids.includes(person.id)),
+      ...(threadRootId === null ? GLOBAL_MENTIONS : []),
+    ],
+    [mentionable, conversation, threadRootId, assistantReady],
   )
 
   const upload = (key: string, picked: { uri: string; name: string; width?: number; height?: number }) =>

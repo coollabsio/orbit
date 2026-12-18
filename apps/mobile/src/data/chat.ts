@@ -38,6 +38,7 @@ export function chatBadge(
 export function conversationTitle(conversation: ConversationRecord, people: readonly Person[], userId: string): string {
   if (conversation.kind !== 'dm') return conversation.name
   const nameOf = (id: string) => people.find((person) => person.id === id)?.name ?? 'Unknown'
+  if (conversation.assistant) return 'Orbit'
   if (conversation.self_dm) return `${nameOf(userId)} (you)`
   const peers = conversation.member_ids.filter((id) => id !== userId)
   return peers.length === 0 ? 'Former member' : peers.map(nameOf).join(', ')
@@ -103,12 +104,12 @@ export function chatSections(
   return sections.filter((section) => section.conversations.length > 0)
 }
 
-const MENTION = /<@([^<>\s]+)>|<#([^<>\s]+)>|<!(channel|here)>/g
+const MENTION = /<@([^<>\s]+)>|<#([^<>\s]+)>|<!(channel|here|orbit)>/g
 
 /** Stored body to the text shown: `<@u1>` becomes `@Ada Lovelace`, `<#c1>` becomes `#general`. */
 export function decodeMentions(body: string, people: readonly Person[], conversations: readonly Person[]): string {
   return body.replace(MENTION, (_token, userId?: string, conversationId?: string, global?: string) => {
-    if (global) return `@${global}`
+    if (global) return global === 'orbit' ? '@Orbit' : `@${global}`
     if (userId) return `@${people.find((person) => person.id === userId)?.name ?? 'unknown'}`
     return `#${conversations.find((conversation) => conversation.id === conversationId)?.name ?? 'unknown'}`
   })
@@ -124,10 +125,10 @@ const mentionEnds = (char: string | undefined) => !char || /\s|[.,!?;:()[\]{}"'`
 
 /**
  * Shown text split at the mentions in it, as the web marks them: `@Name` of a person, `#name` of a conversation,
- * `@here` and `@channel`. The longest name wins, so `@Ada Lovelace` beats `@Ada`.
+ * `@here`, `@channel` and `@Orbit`. The longest name wins, so `@Ada Lovelace` beats `@Ada`.
  */
 export function mentionParts(text: string, people: readonly Person[], conversations: readonly Person[]): TextPart[] {
-  const labels = [...people.map((person) => `@${person.name}`), ...conversations.map((conversation) => `#${conversation.name}`), '@here', '@channel']
+  const labels = [...people.map((person) => `@${person.name}`), ...conversations.map((conversation) => `#${conversation.name}`), '@here', '@channel', '@Orbit']
     .filter((label) => label.length > 1)
     .sort((a, b) => b.length - a.length)
   const lower = text.toLowerCase()
@@ -148,6 +149,20 @@ export function mentionParts(text: string, people: readonly Person[], conversati
   }
   if (plain < text.length) parts.push({ text: text.slice(plain), mention: false })
   return parts
+}
+
+/** The action of the "Open in assistant" button under an answer of Orbit; its value is the assistant conversation. */
+export const OPEN_ASSISTANT_ACTION = 'orbit_open_assistant'
+
+/** The assistant conversation an answer of Orbit opens, or null (another message, or an integration's button). */
+export function assistantConversationOf(message: Pick<MessageRecord, 'bot' | 'blocks'>): string | null {
+  if (message.bot?.kind !== 'assistant') return null
+  for (const block of message.blocks ?? []) {
+    if (block.type !== 'actions') continue
+    const open = block.elements.find((element) => element.action_id === OPEN_ASSISTANT_ACTION && element.value)
+    if (open?.value) return open.value
+  }
+  return null
 }
 
 /** The main list of a conversation holds root messages and system rows; a thread reply only when also sent to the channel. */
