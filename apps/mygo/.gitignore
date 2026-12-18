@@ -1,1 +1,4 @@
 build/
+.mygo/
+/internal/shell/dist/*
+!/internal/shell/dist/.gitkeep
