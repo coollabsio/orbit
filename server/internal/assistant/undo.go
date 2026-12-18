@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/coollabsio/orbit/server/internal/apitokens"
+	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
@@ -234,6 +235,11 @@ func (r *Runner) Undo(ctx context.Context, ws, user, run id.ID, callID string) e
 	if err != nil {
 		return err
 	}
+	if grown, err := r.store.hasChildren(ctx, ws, inv); err != nil {
+		return err
+	} else if grown {
+		return ErrUndoChanged
+	}
 	if ok, err := r.store.claimUndo(ctx, ws, undoID); err != nil {
 		return err
 	} else if !ok {
@@ -360,4 +366,22 @@ func (s *Store) markUndone(ctx context.Context, ws, conv id.ID, callID string) e
 		return err
 	}
 	return tx.Commit()
+}
+
+// hasChildren says whether a created task or doc that inv would trash got live sub-issues or sub-pages since:
+// trashing it would trash them too, and adding one does not change its version.
+func (s *Store) hasChildren(ctx context.Context, ws id.ID, inv inverse) (bool, error) {
+	var query, key string
+	switch inv.Tool {
+	case "delete_task":
+		query, key = "SELECT EXISTS (SELECT 1 FROM tasks WHERE workspace_id = $1 AND parent_task_id = $2 AND deleted_at IS NULL)", "task_id"
+	case "delete_doc":
+		query, key = "SELECT EXISTS (SELECT 1 FROM pages WHERE workspace_id = $1 AND parent_id = $2 AND deleted_at IS NULL)", "page_id"
+	default:
+		return false, nil
+	}
+	parent, _ := inv.Input[key].(string)
+	var exists db.Flag
+	err := s.db.Pool().QueryRowContext(ctx, query, ws, parent).Scan(&exists)
+	return bool(exists), err
 }

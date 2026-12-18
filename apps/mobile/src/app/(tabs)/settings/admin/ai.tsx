@@ -1,11 +1,13 @@
+import { messageCount } from '@orbit/assistant'
 import { useState } from 'react'
 import { View } from 'react-native'
 
 import { ConfirmDialog, type ConfirmRequest } from '../../../../components/settings/Dialog'
 import { ModelForm } from '../../../../components/settings/ModelForm'
-import { AdminShell, Note, SettingsCard } from '../../../../components/settings/Shell'
+import { WorkspaceLimitForm } from '../../../../components/assistant/WorkspaceLimitForm'
+import { AdminShell, Note, RowText, SettingsCard, SettingsRow } from '../../../../components/settings/Shell'
 import type { AssistantInstanceSettings } from '../../../../data/assistant-api'
-import { useInstanceAI, useSaveInstanceAI, useTestInstanceAI } from '../../../../hooks/assistant'
+import { useInstanceAI, useSaveInstanceAI, useTestInstanceAI, useWorkspaceLimits } from '../../../../hooks/assistant'
 import { errorMessage } from '../../../../session-context'
 import { Button, Input } from '../../../../ui'
 
@@ -28,9 +30,44 @@ export default function AdminAIScreen() {
           {/* remount on save, so the form shows what the server stored */}
           <InstanceModelCard key={`${settings.data.provider}:${settings.data.model}:${settings.data.key_hint}`} settings={settings.data} />
           <LimitsCard key={`${settings.data.step_cap}:${settings.data.upload_limit_bytes}:${settings.data.user_runs_per_month}:${settings.data.workspace_runs_per_month}`} settings={settings.data} />
+          <WorkspacesCard instanceLimit={settings.data.workspace_runs_per_month ?? null} />
         </>
       ) : null}
     </AdminShell>
+  )
+}
+
+/** Each workspace's messages on the instance model this month, with an installation admin's limit for it. */
+function WorkspacesCard({ instanceLimit }: { instanceLimit: number | null }) {
+  const limits = useWorkspaceLimits()
+  const [editing, setEditing] = useState<string | null>(null)
+  return (
+    <SettingsCard title="Workspaces" description="Each workspace's messages on the instance model this month, the busiest first. Set a limit for one workspace in place of Messages per workspace each month." flush>
+      {limits.isPending ? <View className="px-4 py-3"><Note loading>Loading workspaces…</Note></View> : null}
+      {limits.isError ? (
+        <View className="flex-row items-center gap-2 px-4 py-3">
+          <Note error>{errorMessage(limits.error) || 'The workspaces could not be loaded.'}</Note>
+          <Button label="Retry" variant="ghost" onPress={() => void limits.refetch()} />
+        </View>
+      ) : null}
+      {limits.data?.items.map((item, index) => {
+        const own = item.runs_per_month_override
+        const limitLine = own !== null ? `Limit ${own} for this workspace` : instanceLimit !== null ? `Instance limit, ${instanceLimit}` : 'No limit'
+        return (
+          <View key={item.workspace_id}>
+            <SettingsRow first={index === 0}>
+              <RowText title={item.workspace_name} subtitle={`${messageCount(item.used)} this month. ${limitLine}.`} />
+              {editing !== item.workspace_id ? <Button label="Set limit" variant="ghost" size="sm" onPress={() => setEditing(item.workspace_id)} /> : null}
+            </SettingsRow>
+            {editing === item.workspace_id ? (
+              <View className="px-4 pb-3">
+                <WorkspaceLimitForm workspaceId={item.workspace_id} workspaceName={item.workspace_name} saved={own} onSaved={() => setEditing(null)} />
+              </View>
+            ) : null}
+          </View>
+        )
+      })}
+    </SettingsCard>
   )
 }
 
@@ -140,7 +177,7 @@ function LimitsCard({ settings }: { settings: AssistantInstanceSettings }) {
         />
         <Input
           label="Messages per workspace each month"
-          help="How many messages all members of one workspace may send together each calendar month (UTC), on the instance model. An installation administrator can change it for one workspace in its Settings → AI assistant. Empty: no limit."
+          help="How many messages all members of one workspace may send together each calendar month (UTC), on the instance model. Set another limit for one workspace under Workspaces below. Empty: no limit."
           keyboardType="number-pad"
           placeholder="No limit"
           value={workspaceRuns}

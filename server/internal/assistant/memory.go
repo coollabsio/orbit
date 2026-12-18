@@ -77,9 +77,9 @@ func scanMemory(row interface{ Scan(...any) error }) (Memory, error) {
 	return m, nil
 }
 
-// cleanMemory trims a memory and checks its length.
+// cleanMemory makes a memory one line (it is one line of the system prompt's list) and checks its length.
 func cleanMemory(content string) (string, error) {
-	content = strings.TrimSpace(content)
+	content = strings.Join(strings.Fields(content), " ")
 	if content == "" || utf8.RuneCountInString(content) > maxMemoryRunes {
 		return "", ErrMemoryInvalid
 	}

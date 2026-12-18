@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { DefaultChatTransport, type UIMessage } from 'ai'
+import { useCallback } from 'react'
 import {
   cancelAssistantRun,
   createAssistantConversation,
@@ -91,6 +92,18 @@ export async function undoCall(workspaceId: string, runId: string, toolCallId: s
   } catch (error) {
     throw new Error(error instanceof ApiProblem && error.detail ? error.detail : 'Could not undo. Try again.')
   }
+}
+
+/** undoCall, then a refresh of the workspace's data: the stored receipt says Undone, the task or doc changed back. */
+export function useUndoCall(workspaceId: string) {
+  const client = useQueryClient()
+  return useCallback(
+    async (runId: string, toolCallId: string) => {
+      await undoCall(workspaceId, runId, toolCallId)
+      void client.invalidateQueries({ queryKey: queryKeys.workspace(workspaceId) })
+    },
+    [client, workspaceId],
+  )
 }
 
 /** Uploads a file for the next message. A refusal throws an Error with what the member reads. */

@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Composer } from '../components/assistant/Composer'
 import { MessageList, type MessageActions } from '../components/assistant/MessageList'
 import { selectConversation, setFirstMessage, takeFirstMessage, useSelectedConversation } from '../components/assistant/store'
-import { type AssistantConversationDetail, assistantKeys, assistantTransport, cancelRun, pageContext, problemMessage, undoCall, uploadAssistantFile } from '../data/assistant-api'
+import { type AssistantConversationDetail, assistantKeys, assistantTransport, cancelRun, pageContext, problemMessage, refreshAfterUndo, undoCall, uploadAssistantFile } from '../data/assistant-api'
 import { useAssistantReady, useAssistantStatus, useConversation, useConversations, useCreateConversation, useDeleteConversation } from '../hooks/assistant'
 import { useOrbit } from '../orbit-context'
 import { useTheme } from '../theme'
@@ -64,9 +64,12 @@ function ChatView({ conversationId, detail, from, onReload }: { conversationId: 
       approve: (reply) => void addToolApprovalResponse(reply),
       answer: (toolCallId: string, answer: AskUserAnswer) => void addToolOutput({ tool: 'ask_user', toolCallId, output: answer }),
       reply: (text: string, data?: Record<string, unknown> | null) => void sendMessage({ text: data ? `${text}\n\n${JSON.stringify(data)}` : text }),
-      undo: (runId: string, toolCallId: string) => undoCall(client, workspaceId, runId, toolCallId),
+      undo: async (runId: string, toolCallId: string) => {
+        await undoCall(client, workspaceId, runId, toolCallId)
+        void refreshAfterUndo(queryClient, workspaceId)
+      },
     }),
-    [addToolApprovalResponse, addToolOutput, sendMessage, client, workspaceId],
+    [addToolApprovalResponse, addToolOutput, sendMessage, client, workspaceId, queryClient],
   )
 
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null)

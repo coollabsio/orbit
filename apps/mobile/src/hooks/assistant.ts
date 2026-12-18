@@ -137,14 +137,23 @@ export function useAssistantUsage(enabled = true) {
   return useQuery({ queryKey: assistantKeys.usage(workspaceId), queryFn: () => assistant.usage(client, workspaceId), enabled })
 }
 
-export function useSaveWorkspaceLimit() {
-  const { client, workspaceId } = useOrbit()
+/** An installation admin's monthly limit for a workspace: `target`, or the open one. */
+export function useSaveWorkspaceLimit(target?: string) {
+  const { client, workspaceId: open } = useOrbit()
+  const workspaceId = target ?? open
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (limit: number | null) => assistant.saveWorkspaceLimit(client, workspaceId, limit),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: assistantKeys.usage(workspaceId) })
       void queryClient.invalidateQueries({ queryKey: assistantKeys.status(workspaceId) })
+      void queryClient.invalidateQueries({ queryKey: assistantKeys.workspaceLimits })
     },
   })
+}
+
+/** Admin → AI: every workspace's messages on the instance model this month, with its own limit. */
+export function useWorkspaceLimits() {
+  const { client } = useOrbit()
+  return useQuery({ queryKey: assistantKeys.workspaceLimits, queryFn: () => assistant.workspaceLimits(client) })
 }

@@ -32,6 +32,7 @@ func RegisterSettings(r *httpx.Router, auth *session.Authenticator, settings *Se
 	r.Handle("POST /api/v1/workspaces/{workspace_id}/assistant/settings/test", h.testWorkspace)
 	r.Handle("GET /api/v1/workspaces/{workspace_id}/assistant/status", h.status)
 	r.Handle("GET /api/v1/workspaces/{workspace_id}/assistant/usage", h.usage)
+	r.Handle("GET /api/v1/admin/assistant/workspaces", h.listLimits)
 	r.Handle("PUT /api/v1/admin/assistant/workspaces/{workspace_id}", h.putLimit)
 }
 
@@ -287,6 +288,22 @@ func (h *settingsRoutes) usage(c *httpx.Ctx) error {
 		return httpx.Internal(err)
 	}
 	return c.OK(out)
+}
+
+// workspaceLimitsView is Admin → AI's list of workspaces with their monthly use and limit.
+type workspaceLimitsView struct {
+	Items []WorkspaceLimit `json:"items"`
+}
+
+func (h *settingsRoutes) listLimits(c *httpx.Ctx) error {
+	if err := h.requireAdmin(c); err != nil {
+		return err
+	}
+	items, err := h.settings.WorkspaceLimits(c.Context())
+	if err != nil {
+		return httpx.Internal(err)
+	}
+	return c.OK(workspaceLimitsView{Items: items})
 }
 
 func (h *settingsRoutes) putLimit(c *httpx.Ctx) error {

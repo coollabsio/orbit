@@ -11,6 +11,7 @@ import {
   deleteAssistantMemory,
   getAssistantPreferences,
   getAssistantUsage,
+  listAssistantWorkspaceLimits,
   listAssistantMemories,
   saveAssistantPreferences,
   saveAssistantWorkspaceLimit,
@@ -46,8 +47,11 @@ import type {
   AssistantStatus,
   AssistantUsage,
   AssistantWorkspaceBody,
+  AssistantWorkspaceLimitItem,
+  AssistantWorkspaceLimits,
   AssistantWorkspaceSettings,
 } from '@orbit/api/generated/types.gen'
+import type { QueryClient } from '@tanstack/react-query'
 import { DefaultChatTransport, type UIMessage } from 'ai'
 
 import type { OrbitClient } from './orbit'
@@ -65,6 +69,7 @@ export type {
   AssistantPreferences,
   AssistantStatus,
   AssistantUsage,
+  AssistantWorkspaceLimitItem,
   AssistantWorkspaceSettings,
 }
 
@@ -77,6 +82,7 @@ export const assistantKeys = {
   memories: (workspaceId: string) => ['assistant', workspaceId, 'memories'] as const,
   preferences: (workspaceId: string) => ['assistant', workspaceId, 'preferences'] as const,
   usage: (workspaceId: string) => ['assistant', workspaceId, 'usage'] as const,
+  workspaceLimits: ['admin', 'assistant', 'workspaces'] as const,
 }
 
 export async function assistantStatus(client: OrbitClient, workspaceId: string): Promise<AssistantStatus> {
@@ -106,6 +112,11 @@ export async function undoCall(client: OrbitClient, workspaceId: string, runId: 
   } catch (error) {
     throw new Error(problemMessage(error instanceof Error ? error : undefined) ?? 'Could not undo. Try again.')
   }
+}
+
+/** After an undo: every query of the workspace (keys are [kind, workspaceId, …]) may show what the undo changed. */
+export function refreshAfterUndo(queryClient: QueryClient, workspaceId: string): Promise<void> {
+  return queryClient.invalidateQueries({ predicate: (query) => query.queryKey[1] === workspaceId })
 }
 
 /** The member's own memories in the workspace, and how many they may keep. */
@@ -140,6 +151,11 @@ export async function savePreferences(client: OrbitClient, workspaceId: string, 
 /** This month's messages and tokens per member, with the limits (Workspace settings → AI). */
 export async function usage(client: OrbitClient, workspaceId: string): Promise<AssistantUsage> {
   return (await getAssistantUsage({ client, path: { workspace_id: workspaceId }, throwOnError: true })).data
+}
+
+/** Admin → AI: every workspace's messages on the instance model this month, the busiest first, with its own limit. */
+export async function workspaceLimits(client: OrbitClient): Promise<AssistantWorkspaceLimits> {
+  return (await listAssistantWorkspaceLimits({ client, throwOnError: true })).data
 }
 
 /** An installation admin's monthly limit for the workspace; null uses the instance's. */

@@ -189,10 +189,10 @@ type runState struct {
 	changed  bool // loaded changed since the last save
 	page     string
 	usage    []model.Usage
-	saves    int                  // the saves of the message, as its data-run part counts them
-	undo     []undoRecord         // the inverses of the writes since the last save
-	memory   bool                 // the member has memory on: the memory tools are offered
-	files    map[string]wire.Part // the member's files as the model reads them, by URL (modelFiles)
+	saves    int                         // the saves of the message, as its data-run part counts them
+	undo     []undoRecord                // the inverses of the writes since the last save
+	memory   bool                        // the member has memory on: the memory tools are offered
+	files    map[string]*modelFileSource // the member's files the model reads, by URL (modelFiles)
 }
 
 // runMark is the data of a message's data-run part: the run's status and how often the message was saved. The
@@ -290,7 +290,8 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (id.ID, error) {
 	if err != nil {
 		return id.ID{}, err
 	}
-	if err := r.settings.checkQuota(ctx, in.WorkspaceID, in.UserID, pre.resolved.KeySource, r.now()); err != nil {
+	limits, err := r.settings.quotaLimits(ctx, in.WorkspaceID, pre.resolved.KeySource)
+	if err != nil {
 		return id.ID{}, err
 	}
 	trigger := in.Trigger
@@ -319,6 +320,9 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (id.ID, error) {
 	}
 	if active {
 		return id.ID{}, ErrRunActive
+	}
+	if err := limits.check(ctx, tx, in.WorkspaceID, in.UserID, r.now()); err != nil {
+		return id.ID{}, err
 	}
 	if err := bindFiles(ctx, tx, in.WorkspaceID, in.UserID, in.ConversationID, &in.Message, fileIDs); err != nil {
 		return id.ID{}, err
@@ -417,7 +421,7 @@ func (r *Runner) loop(ctx context.Context, st *runState, emit func(wire.Chunk)) 
 		offered, tools := r.tools(p, st.loaded, st.memory)
 		emit(wire.Chunk{Type: wire.ChunkStartStep})
 		mark := len(st.chunks)
-		messages := forModel(append(slices.Clone(st.history), r.current(st)), modelBudget)
+		messages := forModel(append(slices.Clone(st.history), r.current(st)), modelBudget-fileTextBudget)
 		req := model.Request{System: st.system, Messages: r.modelFiles(ctx, st, messages), Tools: tools}
 		result, err := r.step(ctx, st, req, annotate(offered, r.missing(p), emit), mark)
 		if err != nil {

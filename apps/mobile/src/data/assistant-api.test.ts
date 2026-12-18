@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { CONTRACT_ID } from '@orbit/api/generated/contract'
 import type { UIMessage } from 'ai'
 
-import { addMemory, assistantFileUrl, assistantPaths, assistantTransport, clearMemories, connectedText, deleteMemory, editMemory, memories, memorySource, modelBody, pageContext, problemMessage, savedOverride, savePreferences, saveWorkspaceLimit, uploadAssistantFile, usage } from './assistant-api'
+import { addMemory, assistantFileUrl, assistantPaths, assistantTransport, clearMemories, connectedText, deleteMemory, editMemory, memories, memorySource, modelBody, pageContext, problemMessage, savedOverride, refreshAfterUndo, savePreferences, saveWorkspaceLimit, uploadAssistantFile, usage, workspaceLimits } from './assistant-api'
 
 type Call = { url: string; method: string; headers: Headers; body: unknown }
 
@@ -143,7 +143,12 @@ test('usage and an installation admin\'s workspace limit use their own routes', 
   })
   await usage(client, 'w1')
   await saveWorkspaceLimit(client, 'w1', null)
-  expect(seen).toEqual(['GET /api/v1/workspaces/w1/assistant/usage', 'PUT /api/v1/admin/assistant/workspaces/w1 {"runs_per_month_override":null}'])
+  await workspaceLimits(client)
+  expect(seen).toEqual([
+    'GET /api/v1/workspaces/w1/assistant/usage',
+    'PUT /api/v1/admin/assistant/workspaces/w1 {"runs_per_month_override":null}',
+    'GET /api/v1/admin/assistant/workspaces',
+  ])
 })
 
 test('a file uploads as one multipart part with the session token, and its url is read with the server', async () => {
@@ -175,4 +180,18 @@ test('a refused upload throws the server words', async () => {
       Response.json({ type: 'about:blank', title: 'The assistant cannot read this file', status: 415, code: 'assistant_file_type', detail: 'Attach an image, a PDF or a text file.', instance: '/x', request_id: 'r1' }, { status: 415, headers: { 'content-type': 'application/problem+json' } }),
   })
   await expect(uploadAssistantFile(client, 'w1', new File(['x'], 'a.zip'))).rejects.toThrow('Attach an image, a PDF or a text file.')
+})
+
+// After an undo the stored conversation (its receipt now says Undone) and the task or doc it changed are stale.
+test('an undo refreshes every query of the workspace, and only of it', async () => {
+  const { QueryClient } = await import('@tanstack/react-query')
+  const client = new QueryClient()
+  const conversation = ['assistant', 'w1', 'conversation', 'c1']
+  const task = ['task', 'w1', 'task-1']
+  const elsewhere = ['task', 'w2', 'task-9']
+  for (const key of [conversation, task, elsewhere]) client.setQueryData(key, {})
+  await refreshAfterUndo(client, 'w1')
+  expect(client.getQueryState(conversation)?.isInvalidated).toBe(true)
+  expect(client.getQueryState(task)?.isInvalidated).toBe(true)
+  expect(client.getQueryState(elsewhere)?.isInvalidated).toBe(false)
 })

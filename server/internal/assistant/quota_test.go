@@ -3,6 +3,7 @@ package assistant
 import (
 	"errors"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -220,6 +221,92 @@ func TestQuotaRoutes(t *testing.T) {
 		}
 		if status, _ := call(t, router, owner, "PUT", override, `{"runs_per_month_override":-3}`); status != http.StatusUnprocessableEntity {
 			t.Fatalf("negative override: %d", status)
+		}
+	})
+}
+
+func TestAdminListsWorkspaceLimits(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := quotaHarness(t, database, nil, ptr(int64(10)))
+		if err := h.startAs(h.f.owner); err != nil {
+			t.Fatal(err)
+		}
+		router := httpx.NewRouter()
+		RegisterSettings(router, session.NewAuthenticator(database, session.SecureCookies()), h.runner.settings)
+		h.runner.settings.now = func() time.Time { return december }
+		owner := testdb.Session(t, database, h.f.owner)
+		const list = "/api/v1/admin/assistant/workspaces"
+		if status, _ := call(t, router, owner, "GET", list, ""); status != http.StatusForbidden {
+			t.Fatalf("a workspace owner listed every workspace: %d", status)
+		}
+		makeInstallationAdmin(t, database, h.f.owner)
+		if status, _ := call(t, router, owner, "PUT", list+"/"+h.f.ws.String(), `{"runs_per_month_override":50}`); status != http.StatusOK {
+			t.Fatalf("override: %d", status)
+		}
+		status, got := call(t, router, owner, "GET", list, "")
+		items, _ := got["items"].([]any)
+		if status != http.StatusOK || len(items) == 0 {
+			t.Fatalf("list: %d %v", status, got)
+		}
+		first, _ := items[0].(map[string]any)
+		if first["workspace_id"] != h.f.ws.String() || first["workspace_name"] == "" || first["used"] != float64(1) ||
+			first["runs_per_month_override"] != float64(50) {
+			t.Fatalf("the busiest workspace first, with its use and override: %v", first)
+		}
+	})
+}
+
+func TestQuotaOfZeroSaysThereAreNoMessages(t *testing.T) {
+	january := time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
+	for scope, want := range map[string]string{
+		QuotaUser:      "You have no assistant messages for December. Resets on January 1.",
+		QuotaWorkspace: "This workspace has no assistant messages for December. Resets on January 1.",
+	} {
+		if got := (&QuotaError{Quota: Quota{Limit: 0, Scope: scope, ResetsAt: january}}).Error(); got != want {
+			t.Errorf("%s: %q", scope, got)
+		}
+	}
+}
+
+func TestQuotaHoldsWhenRunsStartTogether(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := quotaHarness(t, database, nil, ptr(int64(2)))
+		const starts = 8
+		convs := make([]id.ID, starts)
+		for i := range convs {
+			conv, err := h.store.CreateConversation(h.ctx, h.f.ws, h.f.owner, DefaultTitle)
+			if err != nil {
+				t.Fatal(err)
+			}
+			convs[i] = conv.ID
+			h.fake.Steps = append(h.fake.Steps, model.FakeStep{Text: "Done."})
+		}
+		var (
+			wg      sync.WaitGroup
+			mu      sync.Mutex
+			started int
+		)
+		for _, conv := range convs {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_, err := h.runner.Start(h.ctx, StartInput{WorkspaceID: h.f.ws, UserID: h.f.owner, ConversationID: conv,
+					Message: userMessage("Hi"), Trigger: OriginPanel})
+				var refused *QuotaError
+				if err != nil && !errors.As(err, &refused) {
+					t.Error(err)
+				}
+				if err == nil {
+					mu.Lock()
+					started++
+					mu.Unlock()
+				}
+			}()
+		}
+		wg.Wait()
+		h.runner.Wait()
+		if started != 2 {
+			t.Fatalf("%d runs started past a limit of 2", started)
 		}
 	})
 }

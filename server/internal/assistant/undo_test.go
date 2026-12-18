@@ -193,3 +193,38 @@ func TestUndoRoute(t *testing.T) {
 		}
 	})
 }
+
+func TestUndoWithADisabledCredentialIsUnavailable(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0)
+		runID, _ := createTaskRun(h, "Write docs")
+		if _, err := database.Pool().ExecContext(h.ctx, "UPDATE assistant_credentials SET disabled_at = 1 WHERE user_id = $1",
+			h.f.owner); err != nil {
+			t.Fatal(err)
+		}
+		router := routes(database, h.runner)
+		path := "/api/v1/workspaces/" + h.f.ws.String() + "/assistant/runs/" + runID.String() + "/calls/c1/undo"
+		response := send(t, router, testdb.Session(t, database, h.f.owner), "POST", path, "")
+		if response.Code != http.StatusForbidden || problemCode(t, response) != "assistant_unavailable" {
+			t.Fatalf("undo: %d %s", response.Code, response.Body)
+		}
+	})
+}
+
+func TestUndoRefusedOnceTheTaskHasSubIssues(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0)
+		runID, taskID := createTaskRun(h, "Write docs")
+		// a member adds a sub-issue: trashing the task would trash it too, and adding one leaves the version as it is
+		p := principalOf(t, h.store, h.f.ws, h.f.member)
+		task := callTool(t, h.box, p, "get_task", map[string]any{"task_id": taskID})
+		sub := callTool(t, h.box, p, "create_task", map[string]any{"project_id": task["project_id"],
+			"status_id": task["status_id"], "title": "Write the API page", "parent_task_id": taskID})
+		if err := h.runner.Undo(h.ctx, h.f.ws, h.f.owner, runID, "c1"); !errors.Is(err, ErrUndoChanged) {
+			t.Fatalf("Undo = %v", err)
+		}
+		if !h.taskExists(taskID) || !h.taskExists(sub["id"].(string)) {
+			t.Error("a refused undo trashed the task or its sub-issue")
+		}
+	})
+}

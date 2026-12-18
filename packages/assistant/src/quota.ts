@@ -14,6 +14,7 @@ export function quotaNotice(quota: Quota | null | undefined): string | null {
   const tail = `for ${monthName(month)}. Resets on ${monthName(resets)} 1.`
   const messages = quota.limit === 1 ? '1 assistant message' : `${quota.limit} assistant messages`
   const user = quota.scope === 'user'
+  if (quota.limit === 0) return user ? `You have no assistant messages ${tail}` : `This workspace has no assistant messages ${tail}`
   if (quota.used >= quota.limit) return user ? `You used your ${messages} ${tail}` : `This workspace used its ${messages} ${tail}`
   return user ? `You used ${quota.used} of your ${messages} ${tail}` : `This workspace used ${quota.used} of its ${messages} ${tail}`
 }

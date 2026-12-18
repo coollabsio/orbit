@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { limitsText, messageCount, usageLine } from '@orbit/assistant'
 import type { AssistantModelBody, AssistantUsage, AssistantWorkspaceSettings } from '@orbit/api/generated/types.gen'
@@ -6,11 +6,11 @@ import { UserAvatar } from '@/components/common/UserAvatar'
 import { InfoTip } from '@/components/common/InfoTip'
 import { SettingsCard } from '@/components/common/SettingsCard'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { LoadingText } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { ModelForm, problemText } from '@/features/assistant/ModelForm'
-import { useAssistantUsage, useSaveWorkspaceAI, useSaveWorkspaceLimit, useTestWorkspaceAI, useWorkspaceAI } from '@/features/assistant/settingsApi'
+import { useAssistantUsage, useSaveWorkspaceAI, useTestWorkspaceAI, useWorkspaceAI } from '@/features/assistant/settingsApi'
+import { WorkspaceLimitForm } from '@/features/assistant/WorkspaceLimitForm'
 import { userColor } from '@/features/workspaces/api'
 import { SettingsRow } from '@/features/settings/components/SettingsParts'
 import { useCan } from '@/features/workspaces/permissions'
@@ -72,36 +72,9 @@ function UsageRows({ workspaceId, usage }: { workspaceId: string; usage: Assista
       ))}
       <SettingsRow className="flex-col items-stretch gap-3">
         <span className="text-xs text-muted-foreground">{limitsText(usage.user_limit, usage.workspace_limit)}</span>
-        {usage.can_override ? <LimitForm workspaceId={workspaceId} saved={usage.override} /> : null}
+        {usage.can_override ? <WorkspaceLimitForm workspaceId={workspaceId} saved={usage.override} /> : null}
       </SettingsRow>
     </>
-  )
-}
-
-/** An installation admin's monthly limit for this workspace, in place of the instance's; empty uses the instance's. */
-function LimitForm({ workspaceId, saved }: { workspaceId: string; saved: number | null }) {
-  const save = useSaveWorkspaceLimit(workspaceId)
-  const [value, setValue] = useState(saved === null ? '' : String(saved))
-  const limit = value.trim() === '' ? null : Number(value)
-  const valid = limit === null || (Number.isInteger(limit) && limit >= 0)
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    if (!valid) return
-    save.mutate(limit, {
-      onSuccess: () => toast(limit === null ? 'Using the instance limit' : 'Limit saved'),
-      onError: (error) => toast.error(problemText(error, 'The limit could not be saved.')),
-    })
-  }
-  return (
-    <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
-      <label className="flex min-w-0 flex-col gap-1.5 text-[0.8125rem] font-medium" htmlFor="assistant-workspace-limit">
-        <span className="inline-flex items-center gap-1.5">
-          Monthly limit for this workspace <InfoTip text="Messages a month on the instance model, in place of the limit in Admin → AI. Only installation administrators see this. Leave empty to use the instance limit." />
-        </span>
-        <Input id="assistant-workspace-limit" inputMode="numeric" className="w-40" placeholder="Instance limit" value={value} aria-invalid={!valid} onChange={(event) => setValue(event.target.value)} />
-      </label>
-      <Button type="submit" variant="outline" size="sm" disabled={!valid || save.isPending}>Save limit</Button>
-    </form>
   )
 }
 

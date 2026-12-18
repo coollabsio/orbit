@@ -6,6 +6,7 @@ import {
   getAssistantInstanceSettings,
   getAssistantPreferences,
   getAssistantUsage,
+  listAssistantWorkspaceLimits,
   listAssistantMemories,
   saveAssistantPreferences,
   saveAssistantWorkspaceLimit,
@@ -130,6 +131,15 @@ export function useSaveWorkspaceLimit(workspaceId: string) {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: queryKeys.assistant.usage(workspaceId) })
       void client.invalidateQueries({ queryKey: queryKeys.assistant.status(workspaceId) })
+      void client.invalidateQueries({ queryKey: queryKeys.assistant.workspaceLimits })
     },
+  })
+}
+
+/** Admin → AI: every workspace's messages on the instance model this month, the busiest first, with its own limit. */
+export function useWorkspaceLimits() {
+  return useQuery({
+    queryKey: queryKeys.assistant.workspaceLimits,
+    queryFn: async () => (await listAssistantWorkspaceLimits({ client: apiClient, throwOnError: true })).data,
   })
 }

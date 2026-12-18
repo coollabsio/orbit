@@ -295,7 +295,7 @@ func (h *conversationRoutes) undo(c *httpx.Ctx) error {
 	case errors.Is(err, ErrUndoChanged):
 		return httpx.NewError(http.StatusConflict, "assistant_undo_changed", "Changed since",
 			"It changed after the assistant's change. Open it to undo by hand.")
-	case errors.Is(err, ErrRunActive):
+	case errors.Is(err, ErrRunActive), errors.Is(err, ErrUnavailable):
 		return runError(err)
 	case errors.As(err, &failed):
 		return httpx.NewError(http.StatusConflict, "assistant_undo_failed", "Cannot undo", failed.Text)

@@ -13,10 +13,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -43,8 +43,8 @@ func (r *Runner) WithFiles(f *Files) *Runner {
 	box := r.toolbox
 	box.Register(mcp.ToolDef{Name: ToolAttachFile, Group: "files", Core: true, Renders: "ChangeReceipt",
 		InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["file_id","task_id"],` +
-			`"properties":{"file_id":{"type":"string","description":"The id of a file the member attached in this ` +
-			`conversation: the last segment of its url."},"task_id":{"type":"string","description":"Task id, or its ` +
+			`"properties":{"file_id":{"type":"string","description":"The file_id shown next to a file the member ` +
+			`attached in this conversation."},"task_id":{"type":"string","description":"Task id, or its ` +
 			`identifier such as ENG-12."},"comment_id":{"type":["string","null"],"description":"Attach the file to ` +
 			`this comment of the task instead of the task itself."}}}`),
 		Description: "Attach a file the member gave you in this conversation to a task, or to one of its comments " +
@@ -71,7 +71,9 @@ func (r *Runner) WithFiles(f *Files) *Runner {
 				commentID = &parsed
 			}
 			file, err := f.load(ctx, p.WorkspaceID, p.ActorID, fileID)
-			if errors.Is(err, ErrNotFound) || (err == nil && file.deleted) {
+			conv := conversationOf(ctx)
+			if errors.Is(err, ErrNotFound) || (err == nil && (file.deleted || conv == nil || file.conversation == nil ||
+				*file.conversation != *conv)) {
 				return nil, errors.New("No such file in this conversation")
 			}
 			if err != nil {
@@ -95,6 +97,15 @@ const (
 	maxFileText = 100_000
 	// unsentFileKeep is how long an uploaded file that no message sent stays.
 	unsentFileKeep = 24 * time.Hour
+	// maxNativeFile is the largest image or PDF the model gets as a file (Anthropic refuses images over 5 MB).
+	maxNativeFile = 5 << 20
+	// nativeFileBudget is the most bytes of images and PDFs in one model request, newest first.
+	nativeFileBudget = 8 << 20
+	// fileTextBudget is the most bytes of file text in one model request, newest first; the history budget
+	// leaves room for it.
+	fileTextBudget = 150_000
+	// maxPDFPages is the most pages of a PDF read for its text.
+	maxPDFPages = 500
 )
 
 var (
@@ -202,16 +213,23 @@ func fileText(mediaType string, data []byte) *string {
 		return nil
 	}
 	if len(text) > maxFileText {
-		cut := maxFileText
-		for cut > 0 && !utf8.RuneStart(text[cut]) {
-			cut--
-		}
-		text = text[:cut] + "\n[The rest of the file is left out.]"
+		text = cutText(text, maxFileText) + "\n[The rest of the file is left out.]"
 	}
 	return &text
 }
 
-// pdfText is the text of a PDF, or "" when it cannot be read. A malformed PDF can make the reader panic.
+// cutText is the start of text, at most n bytes, cut between two characters.
+func cutText(text string, n int) string {
+	if len(text) <= n {
+		return text
+	}
+	for n > 0 && !utf8.RuneStart(text[n]) {
+		n--
+	}
+	return text[:n]
+}
+
+// pdfText is the text of a PDF (its first maxPDFPages pages), or "" when it cannot be read. A malformed PDF can make the reader panic.
 func pdfText(data []byte) (text string) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -223,15 +241,16 @@ func pdfText(data []byte) (text string) {
 	if err != nil {
 		return ""
 	}
-	plain, err := reader.GetPlainText()
-	if err != nil {
-		return ""
+	// page by page, so a long PDF is read only until its text is enough, and never past maxPDFPages
+	var out strings.Builder
+	for page := 1; page <= min(reader.NumPage(), maxPDFPages) && out.Len() < maxFileText*2; page++ {
+		text, err := reader.Page(page).GetPlainText(nil)
+		if err != nil {
+			return ""
+		}
+		out.WriteString(text)
 	}
-	out, err := io.ReadAll(io.LimitReader(plain, maxFileText*2))
-	if err != nil {
-		return ""
-	}
-	return strings.ToValidUTF8(string(out), "")
+	return strings.ToValidUTF8(out.String(), "")
 }
 
 // Upload stores a file of user (a member, not a guest) for a message that is about to be sent. The caller has
@@ -314,7 +333,9 @@ func (f *Files) Download(ctx context.Context, ws, user, file id.ID) (*files.Blob
 // storedFile is a file as the runner reads it.
 type storedFile struct {
 	name, mediaType, storageKey string
+	size                        int64
 	text                        *string
+	conversation                *id.ID // nil until a message sends it
 	deleted                     bool
 }
 
@@ -324,10 +345,10 @@ func (f *Files) load(ctx context.Context, ws, user, file id.ID) (storedFile, err
 		out       storedFile
 		deletedAt *int64
 	)
-	err := f.db.Pool().QueryRowContext(ctx, "SELECT f.name, f.media_type, b.storage_key, b.deleted_at, f.extracted_text "+
-		"FROM assistant_files f JOIN attachment_blobs b ON b.id = f.blob_id "+
+	err := f.db.Pool().QueryRowContext(ctx, "SELECT f.name, f.media_type, b.storage_key, b.byte_size, b.deleted_at, "+
+		"f.extracted_text, f.conversation_id FROM assistant_files f JOIN attachment_blobs b ON b.id = f.blob_id "+
 		"WHERE f.id = $1 AND f.workspace_id = $2 AND f.user_id = $3", file, ws, user).
-		Scan(&out.name, &out.mediaType, &out.storageKey, &deletedAt, &out.text)
+		Scan(&out.name, &out.mediaType, &out.storageKey, &out.size, &deletedAt, &out.text, &out.conversation)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, ErrNotFound
 	}
@@ -490,83 +511,143 @@ func (f *Files) purge(ctx context.Context, ws id.ID, batch []id.ID, before int64
 }
 
 // modelFiles puts the member's files into messages as the model can read them: an image or a PDF as a file when
-// the model reads that type, any other file as its text, and a note when there is nothing the model can read.
-// Each file is read once per run (cache).
+// the model reads that type, any other file as its text, and a note when there is nothing the model can read. Each
+// file goes with its file_id (attach_file takes it). Files share one request's room, newest first: past
+// nativeFileBudget and fileTextBudget, older files become notes. messages is not changed.
 func (r *Runner) modelFiles(ctx context.Context, st *runState, messages []wire.Message) []wire.Message {
-	out := make([]wire.Message, len(messages))
-	for i, m := range messages {
-		out[i] = m
-		if m.Role != wire.RoleUser {
+	budget := fileBudget{text: fileTextBudget, native: nativeFileBudget}
+	out := slices.Clone(messages)
+	for i := len(out) - 1; i >= 0; i-- {
+		m := out[i]
+		if m.Role != wire.RoleUser || !slices.ContainsFunc(m.Parts, isFilePart) {
 			continue
 		}
-		var parts []wire.Part
-		for j, part := range m.Parts {
-			file, ok := part.(wire.FilePart)
-			if !ok {
-				if parts != nil {
-					parts = append(parts, part)
+		parts := make([]wire.Part, 0, len(m.Parts)+maxMessageFiles)
+		for _, part := range m.Parts {
+			if file, ok := part.(wire.FilePart); ok {
+				parts = append(parts, r.modelFile(ctx, st, file, &budget)...)
+			} else {
+				parts = append(parts, part)
+			}
+		}
+		out[i].Parts = parts
+	}
+	return out
+}
+
+func isFilePart(part wire.Part) bool {
+	_, ok := part.(wire.FilePart)
+	return ok
+}
+
+// fileBudget is the room left for files in one model request, in bytes.
+type fileBudget struct{ text, native int }
+
+// modelFileSource is a file of a run's message, read once per run.
+type modelFileSource struct {
+	id      id.ID
+	file    storedFile
+	dataURL string // the bytes as a data URL, once the model got them as a file
+}
+
+// fileFrame finds a closing tag of a file's frame inside its text, which comes from outside Orbit.
+var fileFrame = regexp.MustCompile(`(?i)</file`)
+
+func (r *Runner) modelFile(ctx context.Context, st *runState, part wire.FilePart, budget *fileBudget) []wire.Part {
+	note := func(format string, args ...any) []wire.Part {
+		return []wire.Part{wire.TextPart{Text: fmt.Sprintf(format, args...)}}
+	}
+	source := r.modelFileSource(ctx, st, part.URL)
+	if source == nil {
+		name := "a file"
+		if part.Filename != nil {
+			name = *part.Filename
+		}
+		return note("[The member attached %s, which is no longer available.]", name)
+	}
+	file := source.file
+	label := fmt.Sprintf("%q (file_id %s)", file.name, source.id)
+	image := strings.HasPrefix(file.mediaType, "image/")
+	caps := st.resolved.Capabilities
+	textSize := 0
+	if file.text != nil {
+		textSize = len(*file.text)
+	}
+	if (image && caps.Images) || (file.mediaType == "application/pdf" && caps.PDFs) {
+		switch {
+		case file.size > maxNativeFile:
+			if image {
+				return note("[The member attached the image %s, but it is over 5 MB, too large for this AI model to "+
+					"see. Say so if the answer needs it.]", label)
+			}
+		// a PDF's pages cost the model about as much as their text
+		case int(file.size) <= budget.native && (image || textSize <= budget.text):
+			if url := r.fileDataURL(ctx, source); url != "" {
+				budget.native -= int(file.size)
+				if !image {
+					budget.text -= textSize
 				}
-				continue
+				filename := file.name
+				return []wire.Part{wire.TextPart{Text: fmt.Sprintf("[File %s:]", label)},
+					wire.FilePart{MediaType: file.mediaType, Filename: &filename, URL: url}}
 			}
-			if parts == nil {
-				parts = append(make([]wire.Part, 0, len(m.Parts)), m.Parts[:j]...)
-			}
-			parts = append(parts, r.modelFile(ctx, st, file))
-		}
-		if parts != nil {
-			out[i].Parts = parts
 		}
 	}
-	return out
+	if file.text != nil {
+		text := *file.text
+		if len(text) > budget.text {
+			if budget.text < 1_000 {
+				return note("[The member attached %s earlier; its text is left out to save room. Ask them to attach "+
+					"it again if you need it.]", label)
+			}
+			text = cutText(text, budget.text) + "\n[The rest of the file is left out to save room.]"
+		}
+		budget.text -= len(text)
+		return note("<file name=%q id=%q>\n%s\n</file>", fileFrame.ReplaceAllString(file.name, `<\/file`),
+			source.id.String(), fileFrame.ReplaceAllString(text, `<\/file`))
+	}
+	if image && caps.Images {
+		return note("[The member attached the image %s earlier; it is left out to save room. Ask them to attach it "+
+			"again if you need it.]", label)
+	}
+	if image {
+		return note("[The member attached the image %s, but this AI model cannot see images. Say so if the answer "+
+			"needs it.]", label)
+	}
+	return note("[The member attached %s, but it has no text this AI model can read.]", label)
 }
 
-func (r *Runner) modelFile(ctx context.Context, st *runState, part wire.FilePart) wire.Part {
-	if cached, ok := st.files[part.URL]; ok {
-		return cached
+// modelFileSource is the file a message part names, or nil when it is gone. Cached for the run.
+func (r *Runner) modelFileSource(ctx context.Context, st *runState, url string) *modelFileSource {
+	if source, ok := st.files[url]; ok {
+		return source
 	}
-	name := "a file"
-	if part.Filename != nil {
-		name = *part.Filename
-	}
-	out := r.readModelFile(ctx, st, part.URL, name)
-	if st.files == nil {
-		st.files = map[string]wire.Part{}
-	}
-	st.files[part.URL] = out
-	return out
-}
-
-func (r *Runner) readModelFile(ctx context.Context, st *runState, url, name string) wire.Part {
-	note := func(text string) wire.Part { return wire.TextPart{Text: text} }
-	fileID, ok := fileIDOf(st.row.WorkspaceID, url)
-	if !ok || r.files == nil {
-		return note(fmt.Sprintf("[The member attached %s, which is no longer available.]", name))
-	}
-	file, err := r.files.load(ctx, st.row.WorkspaceID, st.row.UserID, fileID)
-	if err != nil || file.deleted {
+	var source *modelFileSource
+	if fileID, ok := fileIDOf(st.row.WorkspaceID, url); ok && r.files != nil {
+		file, err := r.files.load(ctx, st.row.WorkspaceID, st.row.UserID, fileID)
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			slog.Warn("assistant file", "file", fileID, "error", err)
 		}
-		return note(fmt.Sprintf("[The member attached %s, which is no longer available.]", name))
-	}
-	caps := st.resolved.Capabilities
-	native := (strings.HasPrefix(file.mediaType, "image/") && caps.Images) ||
-		(file.mediaType == "application/pdf" && caps.PDFs)
-	if native {
-		data, err := r.files.uploads.ReadBlob(ctx, file.storageKey)
-		if err == nil {
-			filename := file.name
-			return wire.FilePart{MediaType: file.mediaType, Filename: &filename,
-				URL: "data:" + file.mediaType + ";base64," + base64.StdEncoding.EncodeToString(data)}
+		if err == nil && !file.deleted {
+			source = &modelFileSource{id: fileID, file: file}
 		}
-		slog.Warn("assistant file bytes", "file", fileID, "error", err)
 	}
-	if file.text != nil {
-		return note(fmt.Sprintf("<file name=%q>\n%s\n</file>", file.name, *file.text))
+	if st.files == nil {
+		st.files = map[string]*modelFileSource{}
 	}
-	if strings.HasPrefix(file.mediaType, "image/") {
-		return note(fmt.Sprintf("[The member attached the image %s, but this AI model cannot see images. Say so if "+
-			"the answer needs it.]", file.name))
+	st.files[url] = source
+	return source
+}
+
+// fileDataURL is the file's bytes as a data URL, or "" when they cannot be read.
+func (r *Runner) fileDataURL(ctx context.Context, source *modelFileSource) string {
+	if source.dataURL == "" {
+		data, err := r.files.uploads.ReadBlob(ctx, source.file.storageKey)
+		if err != nil {
+			slog.Warn("assistant file bytes", "file", source.id, "error", err)
+			return ""
+		}
+		source.dataURL = "data:" + source.file.mediaType + ";base64," + base64.StdEncoding.EncodeToString(data)
 	}
-	return note(fmt.Sprintf("[The member attached %s, but it has no text this AI model can read.]", file.name))
+	return source.dataURL
 }

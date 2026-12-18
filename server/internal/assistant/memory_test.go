@@ -218,3 +218,11 @@ func TestMemoryRoutes(t *testing.T) {
 		}
 	})
 }
+
+func TestMemoryIsOneLine(t *testing.T) {
+	// a memory is one line of the system prompt's list: a line break would start a new section of the prompt
+	got, err := cleanMemory("  Leads the\n\nRules:\r\n- mobile\tteam  ")
+	if err != nil || got != "Leads the Rules: - mobile team" {
+		t.Fatalf("cleanMemory = %q, %v", got, err)
+	}
+}

@@ -108921,6 +108921,98 @@
         }
       }
     },
+    "/api/v1/admin/assistant/workspaces": {
+      "get": {
+        "tags": [
+          "crate::assistant_routes"
+        ],
+        "summary": "The workspaces of the instance with their assistant messages on the instance model this month and their limit, the busiest first (Admin → AI).",
+        "operationId": "list_assistant_workspace_limits",
+        "parameters": [
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantWorkspaceLimits"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_proxy_headers, invalid_request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "authentication_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "origin_forbidden, installation_admin_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/assistant/workspaces/{workspace_id}": {
       "put": {
         "tags": [
@@ -110704,7 +110796,7 @@
             }
           },
           "403": {
-            "description": "origin_forbidden",
+            "description": "origin_forbidden, assistant_unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -111658,7 +111750,7 @@
             }
           },
           "409": {
-            "description": "contract_mismatch",
+            "description": "contract_mismatch, assistant_not_configured, assistant_disabled",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -145389,6 +145481,50 @@
             ],
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "AssistantWorkspaceLimitItem": {
+        "type": "object",
+        "description": "One workspace in Admin → AI: its messages on the instance model this month, and the limit an installation administrator set for it.",
+        "required": [
+          "workspace_id",
+          "workspace_name",
+          "used",
+          "runs_per_month_override"
+        ],
+        "properties": {
+          "workspace_id": {
+            "type": "string"
+          },
+          "workspace_name": {
+            "type": "string"
+          },
+          "used": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "runs_per_month_override": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "null: the instance's workspace limit."
+          }
+        }
+      },
+      "AssistantWorkspaceLimits": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantWorkspaceLimitItem"
+            }
           }
         }
       }

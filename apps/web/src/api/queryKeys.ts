@@ -15,6 +15,8 @@ export const queryKeys = {
     usage: (workspaceId: string) => [...workspace(workspaceId), 'assistant', 'usage'] as const,
     /** Admin → AI. */
     instance: ['admin', 'assistant'] as const,
+    /** Admin → AI: every workspace's messages this month and its own limit. */
+    workspaceLimits: ['admin', 'assistant', 'workspaces'] as const,
     /** The caller's own memories and switches (Account → Assistant). */
     memories: (workspaceId: string) => [...workspace(workspaceId), 'assistant', 'memories'] as const,
     preferences: (workspaceId: string) => [...workspace(workspaceId), 'assistant', 'preferences'] as const,

@@ -14036,6 +14036,23 @@ export type AssistantWorkspaceLimit = {
     runs_per_month_override: number | null;
 };
 
+/**
+ * One workspace in Admin → AI: its messages on the instance model this month, and the limit an installation administrator set for it.
+ */
+export type AssistantWorkspaceLimitItem = {
+    workspace_id: string;
+    workspace_name: string;
+    used: number;
+    /**
+     * null: the instance's workspace limit.
+     */
+    runs_per_month_override: number | null;
+};
+
+export type AssistantWorkspaceLimits = {
+    items: Array<AssistantWorkspaceLimitItem>;
+};
+
 export type PublicCreateExportData = {
     body: PublicCreateExportBody;
     headers?: {
@@ -62990,6 +63007,54 @@ export type TestAssistantInstanceModelResponses = {
 
 export type TestAssistantInstanceModelResponse = TestAssistantInstanceModelResponses[keyof TestAssistantInstanceModelResponses];
 
+export type ListAssistantWorkspaceLimitsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/assistant/workspaces';
+};
+
+export type ListAssistantWorkspaceLimitsErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, installation_admin_required
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type ListAssistantWorkspaceLimitsError = ListAssistantWorkspaceLimitsErrors[keyof ListAssistantWorkspaceLimitsErrors];
+
+export type ListAssistantWorkspaceLimitsResponses = {
+    200: AssistantWorkspaceLimits;
+};
+
+export type ListAssistantWorkspaceLimitsResponse = ListAssistantWorkspaceLimitsResponses[keyof ListAssistantWorkspaceLimitsResponses];
+
 export type SaveAssistantWorkspaceLimitData = {
     body: AssistantWorkspaceLimit;
     headers?: {
@@ -63820,7 +63885,7 @@ export type UndoAssistantCallErrors = {
      */
     401: WorkspaceProblem;
     /**
-     * origin_forbidden
+     * origin_forbidden, assistant_unavailable
      */
     403: WorkspaceProblem;
     /**
@@ -64270,7 +64335,7 @@ export type UploadAssistantFileErrors = {
      */
     404: WorkspaceProblem;
     /**
-     * contract_mismatch
+     * contract_mismatch, assistant_not_configured, assistant_disabled
      */
     409: WorkspaceProblem;
     /**

@@ -5,7 +5,8 @@ import { View } from 'react-native'
 import { ModelForm } from '../../../components/settings/ModelForm'
 import { Note, OptionHint, OptionText, SettingsCard, SettingsRow, SettingsShell, Toggle, WORKSPACE_NAV } from '../../../components/settings/Shell'
 import { type AssistantUsage, type AssistantWorkspaceSettings, savedOverride } from '../../../data/assistant-api'
-import { useAssistantUsage, useSaveWorkspaceAI, useSaveWorkspaceLimit, useTestWorkspaceAI, useWorkspaceAI } from '../../../hooks/assistant'
+import { WorkspaceLimitForm } from '../../../components/assistant/WorkspaceLimitForm'
+import { useAssistantUsage, useSaveWorkspaceAI, useTestWorkspaceAI, useWorkspaceAI } from '../../../hooks/assistant'
 import { useOrbit } from '../../../orbit-context'
 import { errorMessage } from '../../../session-context'
 import { Avatar, Button, Input, Text } from '../../../ui'
@@ -130,38 +131,10 @@ function UsageRows({ usage }: { usage: AssistantUsage }) {
       <SettingsRow first={usage.members.length === 0}>
         <View className="flex-1 min-w-0 gap-3">
           <Text className="text-[12px] leading-[17px] text-muted-foreground">{limitsText(usage.user_limit, usage.workspace_limit)}</Text>
-          {usage.can_override ? <LimitForm saved={usage.override} /> : null}
+          {usage.can_override ? <WorkspaceLimitForm saved={usage.override} /> : null}
         </View>
       </SettingsRow>
     </>
   )
 }
 
-/** An installation admin's monthly limit for this workspace, in place of the instance's; empty uses the instance's. */
-function LimitForm({ saved }: { saved: number | null }) {
-  const save = useSaveWorkspaceLimit()
-  const [value, setValue] = useState(saved === null ? '' : String(saved))
-  const limit = value.trim() === '' ? null : Number(value)
-  const valid = limit === null || (Number.isInteger(limit) && limit >= 0)
-  return (
-    <View className="gap-2">
-      <Input
-        label="Monthly limit for this workspace"
-        help="Messages a month on the instance model, in place of the limit in Admin → AI. Only installation administrators see this. Leave empty to use the instance limit."
-        keyboardType="number-pad"
-        placeholder="Instance limit"
-        value={value}
-        onChangeText={(text) => {
-          save.reset()
-          setValue(text)
-        }}
-      />
-      {!valid ? <Note error>Enter a whole number, or leave the field empty.</Note> : null}
-      {save.isError ? <Note error>{errorMessage(save.error)}</Note> : null}
-      {save.isSuccess ? <Note>{limit === null ? 'Using the instance limit.' : 'Limit saved.'}</Note> : null}
-      <View className="flex-row justify-end">
-        <Button label="Save limit" variant="outline" size="sm" loading={save.isPending} disabled={!valid} onPress={() => save.mutate(limit)} />
-      </View>
-    </View>
-  )
-}

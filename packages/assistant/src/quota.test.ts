@@ -18,6 +18,11 @@ test('at the limit it says what the server says when it refuses', () => {
   expect(quotaNotice({ used: 1, limit: 1, scope: 'user', resets_at: Date.UTC(2026, 11, 1) })).toBe('You used your 1 assistant message for November. Resets on December 1.')
 })
 
+test('a limit of 0 says there are no messages this month', () => {
+  expect(quotaNotice({ used: 0, limit: 0, scope: 'user', resets_at: january })).toBe('You have no assistant messages for December. Resets on January 1.')
+  expect(quotaNotice({ used: 3, limit: 0, scope: 'workspace', resets_at: january })).toBe('This workspace has no assistant messages for December. Resets on January 1.')
+})
+
 test('a member\'s usage reads as messages and tokens', () => {
   expect(usageLine(2, 1200 + 300)).toBe('2 messages, 1.5K tokens')
   expect(usageLine(1, 0)).toBe('1 message, 0 tokens')

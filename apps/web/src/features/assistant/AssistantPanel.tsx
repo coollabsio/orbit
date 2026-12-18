@@ -12,7 +12,7 @@ import { Tip } from '@/components/common/Tip'
 import { useIsGuest } from '@/features/workspaces/permissions'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { useCommand } from '@/shortcuts/useCommand'
-import { assistantTransport, cancelRun, problemMessage, undoCall, uploadFile, useAssistantStatus, useConversation, useConversations, useCreateConversation } from './api'
+import { assistantTransport, cancelRun, problemMessage, uploadFile, useAssistantStatus, useConversation, useConversations, useCreateConversation, useUndoCall } from './api'
 import { Composer } from './Composer'
 import { ConversationPicker } from './ConversationPicker'
 import { MessageList, type MessageActions } from './MessageList'
@@ -77,14 +77,15 @@ function ChatView({ workspaceId, conversationId, detail, onReload }: { workspace
   const waitingFor = lastStatus === 'awaiting_approval' ? 'approval' : lastStatus === 'awaiting_input' ? 'input' : null
   const busy = status === 'submitted' || status === 'streaming'
 
+  const undo = useUndoCall(workspaceId)
   const actions: MessageActions = useMemo(
     () => ({
       addToolApprovalResponse,
       answer: (toolCallId: string, answer: AskUserAnswer) => void addToolOutput({ tool: 'ask_user', toolCallId, output: answer }),
       reply: (text: string, data?: Record<string, unknown> | null) => void sendMessage({ text: data ? `${text}\n\n${JSON.stringify(data)}` : text }),
-      undo: (runId: string, toolCallId: string) => undoCall(workspaceId, runId, toolCallId),
+      undo,
     }),
-    [addToolApprovalResponse, addToolOutput, sendMessage, workspaceId],
+    [addToolApprovalResponse, addToolOutput, sendMessage, undo],
   )
 
   const scroller = useRef<HTMLDivElement>(null)

@@ -96,3 +96,33 @@ test('Limits saves the largest file members may attach, in MB', async () => {
   await userEvent.click(view.getByRole('button', { name: 'Save limits' }))
   await waitFor(() => expect(puts).toMatchObject([{ upload_limit_bytes: 5 * 1024 * 1024 }]))
 })
+
+test('Workspaces lists each workspace with its messages this month and sets its own limit', async () => {
+  const puts: { path: string; body: unknown }[] = []
+  stub(() => Response.json({ tools: true, images: false, pdfs: false }))
+  const inner = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const request = input as Request
+    const path = new URL(request.url).pathname
+    if (request.method === 'GET' && path === '/api/v1/admin/assistant/workspaces') {
+      return Response.json({ items: [
+        { workspace_id: 'ws-1', workspace_name: 'Acme', used: 3, runs_per_month_override: null },
+        { workspace_id: 'ws-2', workspace_name: 'Globex', used: 0, runs_per_month_override: 40 },
+      ] })
+    }
+    if (request.method === 'PUT' && path.startsWith('/api/v1/admin/assistant/workspaces/')) {
+      const body = await request.json()
+      puts.push({ path, body })
+      return Response.json(body)
+    }
+    return inner(input)
+  }) as typeof fetch
+  const view = renderWithWorkspace(<AdminAIPage />)
+  const acme = await view.findByRole('listitem', { name: 'Acme' })
+  expect(acme.textContent).toContain('3 messages this month')
+  expect(view.getByRole('listitem', { name: 'Globex' }).textContent).toContain('Limit 40')
+  await userEvent.click(view.getByRole('button', { name: 'Set limit for Acme' }))
+  await userEvent.type(view.getByLabelText(/^Monthly limit for Acme/), '20')
+  await userEvent.click(view.getByRole('button', { name: 'Save limit' }))
+  await waitFor(() => expect(puts).toEqual([{ path: '/api/v1/admin/assistant/workspaces/ws-1', body: { runs_per_month_override: 20 } }]))
+})

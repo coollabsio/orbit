@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
@@ -37,6 +38,12 @@ func (e *QuotaError) Error() string {
 	messages := fmt.Sprintf("%d assistant messages", e.Quota.Limit)
 	if e.Quota.Limit == 1 {
 		messages = "1 assistant message"
+	}
+	if e.Quota.Limit == 0 {
+		if e.Quota.Scope == QuotaUser {
+			return fmt.Sprintf("You have no assistant messages for %s. Resets on %s 1.", month, resets.Month())
+		}
+		return fmt.Sprintf("This workspace has no assistant messages for %s. Resets on %s 1.", month, resets.Month())
 	}
 	if e.Quota.Scope == QuotaUser {
 		return fmt.Sprintf("You used your %s for %s. Resets on %s 1.", messages, month, resets.Month())
@@ -78,37 +85,47 @@ func (s *Settings) Quota(ctx context.Context, ws, user id.ID, now time.Time) (*Q
 	if err != nil {
 		return nil, nil
 	}
-	return s.quota(ctx, ws, user, resolved.KeySource, now)
-}
-
-func (s *Settings) quota(ctx context.Context, ws, user id.ID, keySource string, now time.Time) (*Quota, error) {
-	if keySource != KeyInstance {
-		return nil, nil
-	}
-	userLimit, workspaceLimit, _, err := s.limits(ctx, ws)
+	limits, err := s.quotaLimits(ctx, ws, resolved.KeySource)
 	if err != nil {
 		return nil, err
 	}
+	return limits.quota(ctx, s.db.Pool(), ws, user, now)
+}
+
+// quotaLimits are the monthly run limits of a member and of a workspace; nil is no limit.
+type quotaLimits struct{ user, workspace *int64 }
+
+// quotaLimits are the limits of runs in ws with a key of keySource: none on the workspace's own key.
+func (s *Settings) quotaLimits(ctx context.Context, ws id.ID, keySource string) (quotaLimits, error) {
+	if keySource != KeyInstance {
+		return quotaLimits{}, nil
+	}
+	user, workspace, _, err := s.limits(ctx, ws)
+	return quotaLimits{user: user, workspace: workspace}, err
+}
+
+// quota counts the instance-key runs of this month with q: the limit closest to its end, or nil.
+func (l quotaLimits) quota(ctx context.Context, q db.Querier, ws, user id.ID, now time.Time) (*Quota, error) {
 	start, next := month(now)
 	var closest *Quota
 	consider := func(limit *int64, scope, query string, args ...any) error {
 		if limit == nil {
 			return nil
 		}
-		q := Quota{Limit: *limit, Scope: scope, ResetsAt: next}
-		if err := s.db.Pool().QueryRowContext(ctx, query, args...).Scan(&q.Used); err != nil {
+		got := Quota{Limit: *limit, Scope: scope, ResetsAt: next}
+		if err := q.QueryRowContext(ctx, query, args...).Scan(&got.Used); err != nil {
 			return err
 		}
-		if closest == nil || (q.spent() && !closest.spent()) || (q.spent() == closest.spent() && fraction(q) > fraction(*closest)) {
-			closest = &q
+		if closest == nil || (got.spent() && !closest.spent()) || (got.spent() == closest.spent() && fraction(got) > fraction(*closest)) {
+			closest = &got
 		}
 		return nil
 	}
 	const runs = "SELECT COUNT(*) FROM assistant_runs WHERE workspace_id = $1 AND key_source = 'instance' AND started_at >= $2"
-	if err := consider(userLimit, QuotaUser, runs+" AND user_id = $3", ws, start, user); err != nil {
+	if err := consider(l.user, QuotaUser, runs+" AND user_id = $3", ws, start, user); err != nil {
 		return nil, err
 	}
-	if err := consider(workspaceLimit, QuotaWorkspace, runs, ws, start); err != nil {
+	if err := consider(l.workspace, QuotaWorkspace, runs, ws, start); err != nil {
 		return nil, err
 	}
 	return closest, nil
@@ -121,15 +138,15 @@ func fraction(q Quota) float64 {
 	return float64(q.Used) / float64(q.Limit)
 }
 
-// checkQuota refuses a run of user in ws that its quota does not allow. Soft under concurrency: runs that start
-// together may pass the limit by a few.
-func (s *Settings) checkQuota(ctx context.Context, ws, user id.ID, keySource string, now time.Time) error {
-	q, err := s.quota(ctx, ws, user, keySource, now)
+// check refuses a run of user in ws that the limits do not allow. q is the transaction that saves the run, under
+// the workspace's write lock: runs that start together are counted one after the other.
+func (l quotaLimits) check(ctx context.Context, q db.Querier, ws, user id.ID, now time.Time) error {
+	got, err := l.quota(ctx, q, ws, user, now)
 	if err != nil {
 		return err
 	}
-	if q != nil && q.spent() {
-		return &QuotaError{Quota: *q}
+	if got != nil && got.spent() {
+		return &QuotaError{Quota: *got}
 	}
 	return nil
 }
@@ -224,4 +241,45 @@ func (s *Settings) Usage(ctx context.Context, ws id.ID, now time.Time) (Usage, e
 		}
 	}
 	return out, tokens.Err()
+}
+
+// WorkspaceLimit is one workspace in Admin → AI: its messages on the instance model this month, and the limit an
+// instance admin set for it (nil: the instance's workspace limit).
+type WorkspaceLimit struct {
+	WorkspaceID          id.ID  `json:"workspace_id"`
+	WorkspaceName        string `json:"workspace_name"`
+	Used                 int64  `json:"used"`
+	RunsPerMonthOverride *int64 `json:"runs_per_month_override"`
+}
+
+// maxWorkspaceLimits is the most workspaces WorkspaceLimits lists.
+const maxWorkspaceLimits = 500
+
+// WorkspaceLimits is the workspaces of the instance, the busiest on the instance model this month first.
+func (s *Settings) WorkspaceLimits(ctx context.Context) ([]WorkspaceLimit, error) {
+	start, _ := month(s.now())
+	rows, err := s.db.Pool().QueryContext(ctx, "SELECT w.id, w.name, COALESCE(r.used, 0), o.runs_per_month_override "+
+		"FROM workspaces w LEFT JOIN (SELECT workspace_id, COUNT(*) AS used FROM assistant_runs WHERE key_source = "+
+		"'instance' AND started_at >= $1 GROUP BY workspace_id) r ON r.workspace_id = w.id "+
+		"LEFT JOIN assistant_workspace_settings o ON o.workspace_id = w.id WHERE w.deleted_at IS NULL "+
+		"ORDER BY COALESCE(r.used, 0) DESC, lower(w.name), w.id LIMIT $2", start, maxWorkspaceLimits)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []WorkspaceLimit{}
+	for rows.Next() {
+		var (
+			item     WorkspaceLimit
+			override sql.NullInt64
+		)
+		if err := rows.Scan(&item.WorkspaceID, &item.WorkspaceName, &item.Used, &override); err != nil {
+			return nil, err
+		}
+		if override.Valid {
+			item.RunsPerMonthOverride = &override.Int64
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
 }

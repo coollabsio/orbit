@@ -63,6 +63,10 @@ func (h *fileRoutes) upload(c *httpx.Ctx) error {
 	if actor.IsGuest() {
 		return unavailable()
 	}
+	// a file is only for a message, so none while the assistant cannot run here
+	if _, err := h.files.settings.Resolve(c.Context(), ws); err != nil {
+		return runError(err)
+	}
 	limit, err := h.files.Limit(c.Context())
 	if err != nil {
 		return httpx.Internal(err)

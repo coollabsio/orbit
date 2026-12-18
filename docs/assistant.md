@@ -65,8 +65,9 @@ Orbit's own pickers. The run waits until the member answers.
 Every change shows in the task's activity as made by the member "via Orbit assistant".
 
 A change receipt (a task or doc the assistant created or updated, a comment it wrote, a memory) has **Undo**. Undo
-trashes what the assistant created, or puts back the fields it changed. It works once, and only while the item is as
-the assistant left it: after someone else changes it, Orbit refuses and asks you to undo it by hand.
+trashes the task or doc the assistant created, deletes the comment it wrote for good, or puts back the fields it
+changed. It works once, and only while the item is as the assistant left it: after someone else changes it, Orbit
+refuses and asks you to undo it by hand.
 
 ## Memory
 
@@ -84,15 +85,18 @@ conversation.
 Members attach up to 5 files to one message: paste them, drop them on the composer or use the paperclip on the web,
 and pick a photo, take one or choose a document on mobile. The assistant reads:
 
-- **Images** (PNG, JPEG, GIF, WebP) when the model sees images. **Test connection** shows whether it does. With a
-  model that does not, the assistant is told an image was attached and says it cannot see it.
+- **Images** (PNG, JPEG, GIF, WebP) up to 5 MB when the model sees images. **Test connection** shows whether it
+  does. With a model that does not, or a larger image, the assistant is told an image was attached and says it cannot
+  see it.
 - **PDFs**: the file itself when the model reads PDFs, else the text Orbit extracts from it.
 - **Text, Markdown and CSV** files, as text (UTF-8).
 
-A file's text is cut after 100,000 characters. **Admin → AI → Limits → Largest file (MB)** sets the largest file (10
-MB by default, at most 100 MB), and files count toward the workspace's storage. Only the member who attached a file
-can open it. The assistant can attach a file of the conversation to a task (`attach_file`), like any other change with
-a receipt. A file that was uploaded but never sent is deleted after a day; a sent file stays with its conversation.
+A file's text is cut after 100 KB. Files share the room of each request with the conversation: the newest files go to
+the model first, and the text of older ones is left out when they do not fit (the assistant says so). **Admin → AI →
+Limits → Largest file (MB)** sets the largest file (10 MB by default, at most 100 MB), and files count toward the
+workspace's storage. Only the member who attached a file can open it. The assistant can attach a file of the
+conversation to a task (`attach_file`), like any other change with a receipt. A file that was uploaded but never sent
+is deleted after a day; a sent file stays with its conversation.
 
 ## Limits
 
@@ -100,11 +104,12 @@ a receipt. A file that was uploaded but never sent is deleted after a day; a sen
 An answer that reaches it stops and says so. A member can stop a running answer at any time.
 
 **Messages per member each month** and **Messages per workspace each month** (in the same card) limit how many
-messages members may send on the instance model in a calendar month (UTC). Empty means no limit. A workspace that
-uses its own model and key has no limit. When a limit is reached, the assistant says whose limit it is and when it
-resets, and sends nothing to the model; the panel warns from 80 %. An installation admin can set another workspace
-limit for one workspace in its **Settings → AI assistant**. That page also shows **Usage this month**: the messages
-and tokens of each member, on either model.
+messages members may send on the instance model in a calendar month (UTC). Empty means no limit. A workspace that uses
+its own model and key has no limit. When a limit is reached, the assistant says whose limit it is and when it resets,
+and sends nothing to the model; the panel warns from 80 %. The **Workspaces** card of **Admin → AI** lists each
+workspace's messages this month, the busiest first, and sets another limit for one workspace with **Set limit**. A
+workspace's **Settings → AI assistant** shows **Usage this month**: the messages and tokens of each member, on either
+model.
 
 A tool result over 200 KB is not given to the model: it gets an error that asks for less (a filter, a smaller limit or
 the next page), so one result cannot crowd out the conversation.

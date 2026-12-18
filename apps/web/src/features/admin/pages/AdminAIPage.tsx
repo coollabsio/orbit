@@ -9,7 +9,9 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { LoadingText } from '@/components/ui/spinner'
 import { ModelForm, problemText } from '@/features/assistant/ModelForm'
-import { useInstanceAI, useSaveInstanceAI, useTestInstanceAI } from '@/features/assistant/settingsApi'
+import { messageCount } from '@orbit/assistant'
+import { useInstanceAI, useSaveInstanceAI, useTestInstanceAI, useWorkspaceLimits } from '@/features/assistant/settingsApi'
+import { WorkspaceLimitForm } from '@/features/assistant/WorkspaceLimitForm'
 import { FieldGrid } from '@/features/settings/components/SettingsParts'
 
 /** Admin → AI: the model every workspace uses unless it sets its own, and the limits of the assistant. */
@@ -22,7 +24,47 @@ export function AdminAIPage() {
       {/* remount on save, so the form shows what the server stored */}
       <InstanceModelCard key={`${settings.data.provider}:${settings.data.model}:${settings.data.key_hint}`} settings={settings.data} />
       <LimitsCard key={`${settings.data.step_cap}:${settings.data.upload_limit_bytes}:${settings.data.user_runs_per_month}:${settings.data.workspace_runs_per_month}`} settings={settings.data} />
+      <WorkspacesCard instanceLimit={settings.data.workspace_runs_per_month ?? null} />
     </>
+  )
+}
+
+/** Each workspace's messages on the instance model this month, with an installation admin's limit for it. */
+function WorkspacesCard({ instanceLimit }: { instanceLimit: number | null }) {
+  const limits = useWorkspaceLimits()
+  const [editing, setEditing] = useState<string | null>(null)
+  return (
+    <SettingsCard title="Workspaces" description="Each workspace's messages on the instance model this month, the busiest first. Set a limit for one workspace in place of Messages per workspace each month." flush>
+      {limits.isPending ? <p className="m-0 p-4 text-sm text-muted-foreground"><LoadingText>Loading workspaces…</LoadingText></p> : null}
+      {limits.isError ? (
+        <p role="alert" className="m-0 p-4 text-sm text-destructive">
+          {problemText(limits.error, 'The workspaces could not be loaded.')} <Button variant="ghost" onClick={() => void limits.refetch()}>Retry</Button>
+        </p>
+      ) : null}
+      <ul className="m-0 flex list-none flex-col divide-y p-0">
+        {limits.data?.items.map((item) => {
+          const own = item.runs_per_month_override
+          const limitLine = own !== null ? `Limit ${own} for this workspace` : instanceLimit !== null ? `Instance limit, ${instanceLimit}` : 'No limit'
+          return (
+            <li key={item.workspace_id} aria-label={item.workspace_name} className="flex flex-col gap-3 px-4 py-3">
+              <div className="flex items-start gap-3">
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="truncate text-[0.8125rem] font-medium text-foreground">{item.workspace_name}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">{messageCount(item.used)} this month</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">{limitLine}</span>
+                </div>
+                {editing !== item.workspace_id ? (
+                  <Button type="button" variant="ghost" size="sm" aria-label={`Set limit for ${item.workspace_name}`} onClick={() => setEditing(item.workspace_id)}>Set limit</Button>
+                ) : null}
+              </div>
+              {editing === item.workspace_id ? (
+                <WorkspaceLimitForm workspaceId={item.workspace_id} workspaceName={item.workspace_name} saved={own} onSaved={() => setEditing(null)} />
+              ) : null}
+            </li>
+          )
+        })}
+      </ul>
+    </SettingsCard>
   )
 }
 
@@ -115,7 +157,7 @@ function LimitsCard({ settings }: { settings: AssistantInstanceSettings }) {
             <Input id="ai-user-runs" type="number" min={0} placeholder="No limit" value={userRuns} onChange={(event) => setUserRuns(event.target.value)} />
           </Field>
           <Field>
-            <FieldLabel htmlFor="ai-workspace-runs">Messages per workspace each month <InfoTip text="How many messages all members of one workspace may send together each calendar month (UTC), on the instance model. An installation administrator can change it for one workspace in its Settings → AI assistant. Empty: no limit." /></FieldLabel>
+            <FieldLabel htmlFor="ai-workspace-runs">Messages per workspace each month <InfoTip text="How many messages all members of one workspace may send together each calendar month (UTC), on the instance model. Set another limit for one workspace under Workspaces below. Empty: no limit." /></FieldLabel>
             <Input id="ai-workspace-runs" type="number" min={0} placeholder="No limit" value={workspaceRuns} onChange={(event) => setWorkspaceRuns(event.target.value)} />
           </Field>
         </FieldGrid>
