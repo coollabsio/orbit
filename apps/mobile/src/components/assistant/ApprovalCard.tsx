@@ -1,8 +1,67 @@
-import { actionTitle, describeInput } from '@orbit/assistant'
+import { actionTitle, describeInput, mailText } from '@orbit/assistant'
+import type { ReactNode } from 'react'
 import { View } from 'react-native'
 
+import { useDraft, useFromAddresses } from '../../hooks/mail'
 import { Button, Text } from '../../ui'
 import { EntityRefView } from './refs'
+
+function Line({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <View className="flex-row gap-4">
+      <Text className="w-24 text-[12px] leading-[19px] text-muted-foreground">{label}</Text>
+      <View className="min-w-0 flex-1 flex-row flex-wrap gap-x-3 gap-y-1">{children}</View>
+    </View>
+  )
+}
+
+const value = 'text-[13px] leading-[19px]'
+
+/** A mail draft as the lines of what its send does: from, to whom, the subject and the start of the text. */
+function DraftLines({ id }: { id: string }) {
+  const draft = useDraft(id).data
+  const from = useFromAddresses(draft?.thread_id ?? undefined).data?.find((a) => a.address_id === draft?.from_address_id)
+  if (!draft) {
+    return (
+      <Line label="Draft">
+        <Text className={`${value} text-muted-foreground`}>Loading the draft…</Text>
+      </Line>
+    )
+  }
+  const text = mailText(draft.body_html)
+  const recipients = (label: string, addresses: string[]) =>
+    addresses.length ? (
+      <Line label={label}>
+        {addresses.map((address) => (
+          <Text key={address} className={value}>
+            {address}
+          </Text>
+        ))}
+      </Line>
+    ) : null
+  return (
+    <>
+      {from ? (
+        <Line label="From">
+          <Text className={value}>{from.display_name ? `${from.display_name} <${from.address}>` : from.address}</Text>
+        </Line>
+      ) : null}
+      {recipients('To', draft.to)}
+      {recipients('Cc', draft.cc)}
+      {recipients('Bcc', draft.bcc)}
+      <Line label="Subject">
+        <Text className={value}>{draft.subject || 'No subject'}</Text>
+      </Line>
+      {text ? (
+        <Line label="Message">
+          <Text className={value} numberOfLines={4}>
+            {text}
+          </Text>
+        </Line>
+      ) : null}
+    </>
+  )
+}
 
 type Approval = { id: string; approved?: boolean; reason?: string }
 
@@ -18,14 +77,15 @@ export function ApprovalCard({ name, input, state, approval, onAnswer }: { name:
       <Text className="px-3 pt-2.5 pb-2 font-noto-medium text-[14px]">{actionTitle(name)}</Text>
       {lines.length ? (
         <View className="gap-1.5 border-t border-border px-3 py-2">
-          {lines.map((line) => (
-            <View key={line.key} className="flex-row gap-4">
-              <Text className="w-24 text-[12px] leading-[19px] text-muted-foreground">{line.label}</Text>
-              <View className="min-w-0 flex-1 flex-row flex-wrap gap-x-3 gap-y-1">
-                {line.ref ? line.value.split(', ').map((id) => <EntityRefView key={id} kind={line.ref!} id={id} />) : <Text className="text-[13px] leading-[19px]">{line.value}</Text>}
-              </View>
-            </View>
-          ))}
+          {lines.map((line) =>
+            line.ref === 'draft' ? (
+              <DraftLines key={line.key} id={line.value} />
+            ) : (
+              <Line key={line.key} label={line.label}>
+                {line.ref ? line.value.split(', ').map((id) => <EntityRefView key={id} kind={line.ref!} id={id} />) : <Text className={value}>{line.value}</Text>}
+              </Line>
+            ),
+          )}
         </View>
       ) : null}
       <View className="flex-row items-center gap-2 border-t border-border px-3 py-2">

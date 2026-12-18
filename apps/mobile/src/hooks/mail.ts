@@ -86,6 +86,12 @@ export function useOutbound(view: 'scheduled' | 'outbox', enabled = true) {
   return useQuery({ queryKey: mailKeys.outbound(workspaceId, view), queryFn: () => mail.outbound(client, workspaceId, view), enabled, staleTime: LIVE_STALE_MS })
 }
 
+/** One saved draft. */
+export function useDraft(draftId: string) {
+  const { client, workspaceId } = useOrbit()
+  return useQuery({ queryKey: mailKeys.draft(workspaceId, draftId), queryFn: () => mail.draft(client, workspaceId, draftId), staleTime: Infinity })
+}
+
 export function useFromAddresses(threadId?: string) {
   const { client, workspaceId } = useOrbit()
   return useQuery({ queryKey: mailKeys.fromAddresses(workspaceId, threadId), queryFn: () => mail.fromAddresses(client, workspaceId, threadId) })

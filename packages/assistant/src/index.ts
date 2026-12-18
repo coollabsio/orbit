@@ -35,6 +35,7 @@ export {
   followUp,
   doneTitle,
   isToolPart,
+  mailText,
   requestMessage,
   runStatus,
   runError,

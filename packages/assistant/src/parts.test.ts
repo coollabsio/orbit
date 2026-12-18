@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { UIMessage } from 'ai'
-import { describeInput, actionTitle, doneTitle, runStatus, runTrace, shouldContinue, toolInfo } from './parts'
+import { describeInput, mailText, actionTitle, doneTitle, runStatus, runTrace, shouldContinue, toolInfo } from './parts'
 
 type Part = UIMessage['parts'][number]
 
@@ -57,6 +57,14 @@ test('an approval says what will happen, with the arguments in words', () => {
     { key: 'note', label: 'Note', value: 'Done' },
     { key: 'extra', label: 'Extra', value: '{"a":1}' },
   ])
+})
+
+test('a mail draft id is the draft, shown by what it sends', () => {
+  expect(describeInput({ draft_id: 'd1' })).toEqual([{ key: 'draft_id', label: 'Draft', value: 'd1', ref: 'draft' }])
+  expect(mailText('<p>The team offsite moves to <b>Friday</b>.</p><p>See&nbsp;you &amp; bye &lt;3</p><style>p{}</style>')).toBe(
+    'The team offsite moves to Friday. See you & bye <3',
+  )
+  expect(mailText(`<p>${'word '.repeat(100)}</p>`, 20)).toBe('word word word word…')
 })
 
 test('the chat continues on its own once every approval or answer is in, and only then', () => {

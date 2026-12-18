@@ -1,7 +1,54 @@
-import { actionTitle, describeInput } from '@orbit/assistant'
+import type { ReactNode } from 'react'
+import { actionTitle, describeInput, mailText } from '@orbit/assistant'
 import type { ChatAddToolApproveResponseFunction } from 'ai'
 import { Button } from '@/components/ui/button'
+import { useDraft, useFromAddresses } from '@/features/mail/api/queries'
 import { EntityRefView } from './refs'
+
+function Line({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="contents">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 break-words">{children}</dd>
+    </div>
+  )
+}
+
+/** A mail draft as the lines of what its send does: from, to whom, the subject and the start of the text. */
+function DraftLines({ id }: { id: string }) {
+  const draft = useDraft(id).data
+  const from = useFromAddresses(draft?.thread_id ?? undefined).data?.find((a) => a.address_id === draft?.from_address_id)
+  if (!draft) {
+    return (
+      <Line label="Draft">
+        <span className="text-muted-foreground">Loading the draft…</span>
+      </Line>
+    )
+  }
+  const text = mailText(draft.body_html)
+  const recipients = (label: string, addresses: string[]) =>
+    addresses.length ? (
+      <Line label={label}>
+        {addresses.map((address) => (
+          <span key={address}>{address}</span>
+        ))}
+      </Line>
+    ) : null
+  return (
+    <>
+      {from ? <Line label="From">{from.display_name ? `${from.display_name} <${from.address}>` : from.address}</Line> : null}
+      {recipients('To', draft.to)}
+      {recipients('Cc', draft.cc)}
+      {recipients('Bcc', draft.bcc)}
+      <Line label="Subject">{draft.subject || 'No subject'}</Line>
+      {text ? (
+        <Line label="Message">
+          <span className="line-clamp-4">{text}</span>
+        </Line>
+      ) : null}
+    </>
+  )
+}
 
 type Approval = { id: string; approved?: boolean; reason?: string }
 
@@ -29,16 +76,15 @@ export function ApprovalCard({
       <header className="px-3 pt-2.5 pb-2 font-medium">{actionTitle(name)}</header>
       {lines.length ? (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 border-t border-border px-3 py-2 text-xs">
-          {lines.map((line) => (
-            <div key={line.key} className="contents">
-              <dt className="text-muted-foreground">{line.label}</dt>
-              <dd className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 break-words">
-                {line.ref
-                  ? line.value.split(', ').map((id) => <EntityRefView key={id} kind={line.ref!} id={id} />)
-                  : line.value}
-              </dd>
-            </div>
-          ))}
+          {lines.map((line) =>
+            line.ref === 'draft' ? (
+              <DraftLines key={line.key} id={line.value} />
+            ) : (
+              <Line key={line.key} label={line.label}>
+                {line.ref ? line.value.split(', ').map((id) => <EntityRefView key={id} kind={line.ref!} id={id} />) : line.value}
+              </Line>
+            ),
+          )}
         </dl>
       ) : null}
       <footer className="flex items-center gap-2 border-t border-border px-3 py-2">

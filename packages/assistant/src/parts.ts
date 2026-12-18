@@ -165,7 +165,7 @@ export function runTrace(message: UIMessage): string[] {
 }
 
 export type InputLine = { key: string; label: string; value: string; ref?: EntityRef }
-export type EntityRef = 'task' | 'doc' | 'person' | 'project' | 'label' | 'status' | 'mail'
+export type EntityRef = 'task' | 'doc' | 'person' | 'project' | 'label' | 'status' | 'mail' | 'draft'
 
 // Arguments the person has no use for in an approval.
 const hiddenInputs = new Set(['expected_version', 'version', 'cursor', 'limit'])
@@ -182,6 +182,7 @@ const refKinds: Record<string, EntityRef> = {
   label: 'label',
   status: 'status',
   thread: 'mail',
+  draft: 'draft',
 }
 
 function words(key: string): string {
@@ -195,6 +196,24 @@ function show(value: unknown): string {
   if (typeof value === 'number') return String(value)
   if (Array.isArray(value) && value.every((v) => typeof v === 'string' || typeof v === 'number')) return value.join(', ')
   return JSON.stringify(value)
+}
+
+const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'", nbsp: ' ' }
+
+/** The text of a mail body, on one line and at most max characters long: what an approval shows of a draft. */
+export function mailText(html: string, max = 280): string {
+  const text = html
+    .replace(/<(style|script|head)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<\/(p|div|li|h[1-6]|blockquote|tr)>|<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(#39|[a-z]+);/gi, (match, name: string) => entities[name.toLowerCase()] ?? match)
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (text.length <= max) return text
+  const cut = text.slice(0, max - 1)
+  // keep whole words: a cut that ends in the middle of one drops it
+  const space = text[max - 1] === ' ' ? -1 : cut.lastIndexOf(' ')
+  return (space > 0 ? cut.slice(0, space) : cut).trimEnd() + '…'
 }
 
 // A tool's arguments as label and value lines. An id argument keeps its kind,
