@@ -74,7 +74,8 @@ const ACTION_LOOK: Record<MessageAction, { label: string; icon: IconName; destru
   delete: { label: 'Delete', icon: 'trash', destructive: true },
 }
 
-// iOS drops a focus that happens while the action sheet's Modal is still on screen.
+// iOS drops a focus that happens while the action sheet's Modal is still on screen, and it does not present a second
+// Modal then: the picker stayed hidden and its invisible Modal blocked every touch.
 const AFTER_SHEET = Platform.OS === 'web' ? 0 : 350
 
 /**
@@ -142,7 +143,7 @@ export function useMessageSheet({ inThread, composer, loaded, onMarkedUnread }: 
         onMarkedUnread?.()
         return void run('Could not mark as unread', (client, workspaceId) => chat.markUnread(client, workspaceId, message.id))
       case 'report':
-        return setReporting(message)
+        return void setTimeout(() => setReporting(message), AFTER_SHEET)
       case 'block':
       case 'unblock':
         return void setBlocked({ id: message.author_id, name: words.nameOf(message.author_id) }, action === 'block')
@@ -173,8 +174,9 @@ export function useMessageSheet({ inThread, composer, loaded, onMarkedUnread }: 
                 setSelected(null)
               }}
               onMore={() => {
-                setPicking(selected)
+                const message = selected
                 setSelected(null)
+                setTimeout(() => setPicking(message), AFTER_SHEET)
               }}
             />
           ) : undefined
