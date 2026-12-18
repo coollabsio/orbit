@@ -127,7 +127,27 @@ Asked a question about task counts ("open tasks per assignee", "tasks done each 
 `aggregate_tasks` and answers with a bar, line, area or donut chart, with a table of the same numbers under it. MCP
 clients get the same counts from the `aggregate_tasks` tool.
 
+## In chat
+
+Members ask the assistant in chat by mentioning **@Orbit** in a channel, a thread or a direct message, or by writing
+to Orbit itself: **New message → Orbit** opens a direct message with Orbit that only the member sees. Orbit answers
+with the access of the member who asked, never more, and its message shows who asked.
+
+- A mention in a channel is answered in the thread of that message, and a mention in a thread in that thread. Each
+  member's questions in one thread are one assistant conversation, so a follow-up mention continues it. Orbit reads the
+  thread and up to 30 channel messages before it as context.
+- Each answer has **Open in assistant**, which opens the conversation in the assistant panel (or the assistant screen
+  on mobile) to go on there.
+- Changes that need approval show a card above the composer, to the member who asked only, with the exact changes:
+  **Approve** (or **Approve all**) and **Deny**. When the assistant asks a question, the card offers **Continue in
+  assistant**.
+- Before an answer goes into a channel, Orbit checks what it used: tasks of projects, docs and chat conversations
+  every member of that channel can open are shared; anything else (mail, private projects, attached files) holds the
+  answer. Only the member who asked sees a held answer, with **Post in thread** and **Keep private** (which sends it
+  to their direct message with Orbit). Answers in the direct message with Orbit are never held.
+- Short notices go only to the member who asked: the assistant is off, there is no model yet, the member reached a
+  limit, or the answer failed. Charts and other views are not drawn in chat; the answer points to the assistant.
+
 ## Not in this version yet
 
-- The assistant in chat channels and direct messages.
 - Scheduled and background runs.

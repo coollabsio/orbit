@@ -214,7 +214,14 @@ function messageCreated(queryClient: QueryClient, workspaceId: string, message: 
           replyCount: root.replyCount + 1,
           lastReplyAt: message.createdAt,
           replyUserIds: root.replyUserIds.includes(message.authorId) ? root.replyUserIds : [...root.replyUserIds, message.authorId],
-          lastReply: { authorId: message.authorId, body: message.body, ...wordlessContentOf(message), createdAt: message.createdAt },
+          lastReply: {
+            authorId: message.authorId,
+            body: message.body,
+            ...wordlessContentOf(message),
+            createdAt: message.createdAt,
+            botName: message.bot?.name ?? null,
+            botKind: message.bot?.kind ?? null,
+          },
         },
   )
   queryClient.setQueryData<FollowedThread[]>(chatKeys.followedThreads(workspaceId), (threads) =>

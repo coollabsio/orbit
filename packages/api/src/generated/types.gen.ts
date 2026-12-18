@@ -11374,6 +11374,10 @@ export type ReplyPreviewRecord = {
     author_id: string;
     body: string;
     /**
+     * What posted the reply when a bot did: `webhook` or `assistant` (Orbit).
+     */
+    bot_kind: 'webhook' | 'assistant' | null;
+    /**
      * The integration's name when an integration posted the reply: `author_id` is then only the
      * member who set it up.
      */

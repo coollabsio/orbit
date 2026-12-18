@@ -261,7 +261,11 @@ function ReplySummary({ message, handlers }: { message: MessageRecord; handlers:
       <View className="border-l-2 border-border pl-2.5 gap-1">
         {reply ? (
           <View className="flex-row items-center gap-1.5 min-w-0">
-            <Avatar id={reply.bot_name ? `bot:${reply.bot_name}` : reply.author_id} name={reply.bot_name ?? handlers.nameOf(reply.author_id)} size={16} />
+            {reply.bot_kind === 'assistant' ? (
+              <OrbitMark size={16} />
+            ) : (
+              <Avatar id={reply.bot_name ? `bot:${reply.bot_name}` : reply.author_id} name={reply.bot_name ?? handlers.nameOf(reply.author_id)} size={16} />
+            )}
             <Text numberOfLines={1} className="font-noto-medium text-[12px] leading-[16px] shrink-0 text-foreground/90">
               {reply.bot_name ?? handlers.nameOf(reply.author_id)}
             </Text>

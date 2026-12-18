@@ -162,6 +162,7 @@ export function toMessage(record: MessageRecord): Message {
       gif: record.last_reply.gif,
       createdAt: millis(record.last_reply.created_at),
       botName: record.last_reply.bot_name,
+      botKind: record.last_reply.bot_kind,
     },
     bot: record.bot && { kind: record.bot.kind, webhookId: record.bot.webhook_id, name: record.bot.name, iconUrl: record.bot.icon_url, iconEmoji: record.bot.icon_emoji, interactive: record.bot.interactive },
     blocks: record.blocks,

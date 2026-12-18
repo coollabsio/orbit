@@ -212,6 +212,8 @@ type ReplyPreviewRecord struct {
 	Gif       bool             `json:"gif"`
 	CreatedAt timestamp.Millis `json:"created_at"`
 	BotName   *string          `json:"bot_name"`
+	// What posted the reply when a bot did: `webhook` or `assistant` (Orbit).
+	BotKind *string `json:"bot_kind"`
 }
 
 // ReplyToRecord is the message that a message quotes, shown above it.

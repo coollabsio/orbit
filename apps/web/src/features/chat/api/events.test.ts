@@ -91,6 +91,13 @@ test('an event that comes while a list loads is applied again when the load ends
   expect(items.map((message) => [message.id, message.body])).toEqual([['m1', testMessage({ id: 'm1' }).body], ['m2', 'edited']])
 })
 
+test('a reply from Orbit shows as Orbit in its root’s summary', () => {
+  const { client, find } = setup()
+  const bot = { kind: 'assistant' as const, webhookId: null, name: 'Orbit', iconUrl: null, iconEmoji: null, interactive: false }
+  applyChatEvent(client, W, { type: 'message.created', message: testMessage({ id: 'm8', threadRootId: 'm1', authorId: 'u2', createdAt: 300, bot }) })
+  expect(find('m1')?.lastReply).toMatchObject({ authorId: 'u2', botName: 'Orbit', botKind: 'assistant' })
+})
+
 test('a reply goes to its thread and updates the root’s summary in the conversation list, once', () => {
   const { client, root, ids, find } = setup()
   const threadKey = chatKeys.thread(W, 'm1')

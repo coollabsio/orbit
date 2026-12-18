@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import type { ChatEvent as WireEvent, ConversationRecord, MessageRecord } from '@orbit/api/generated/types.gen'
 import { ApiProblem } from '@orbit/api/problem'
 import { ChatError } from './types'
-import { toChatError, toEvent } from './wire'
+import { toChatError, toEvent, toMessage } from './wire'
 
 const message: MessageRecord = {
   id: 'm2',
@@ -34,7 +34,7 @@ const message: MessageRecord = {
   reply_count: 2,
   last_reply_at: '2026-10-02T08:02:00.000Z',
   reply_user_ids: ['u1'],
-  last_reply: { author_id: 'u1', body: 'Thanks', sticker: false, gif: false, created_at: '2026-10-02T08:02:00.000Z', bot_name: null },
+  last_reply: { author_id: 'u1', body: 'Thanks', sticker: false, gif: false, created_at: '2026-10-02T08:02:00.000Z', bot_name: null, bot_kind: null },
 }
 
 const conversation: ConversationRecord = {
@@ -85,7 +85,7 @@ test('a wire message becomes a chat message with millisecond times', () => {
       replyCount: 2,
       lastReplyAt: Date.UTC(2026, 9, 2, 8, 2),
       replyUserIds: ['u1'],
-      lastReply: { authorId: 'u1', body: 'Thanks', sticker: false, gif: false, createdAt: Date.UTC(2026, 9, 2, 8, 2), botName: null },
+      lastReply: { authorId: 'u1', body: 'Thanks', sticker: false, gif: false, createdAt: Date.UTC(2026, 9, 2, 8, 2), botName: null, botKind: null },
       bot: null,
       blocks: null,
     },
@@ -167,6 +167,11 @@ test('a message carries its GIF from KLIPY, and its quote and newest reply say t
     'u1',
   )
   expect(event).toMatchObject({ message: { body: '', media, replyTo: { gif: true, sticker: false }, lastReply: { gif: true, sticker: false } } })
+})
+
+test('the newest reply says which kind of bot posted it', () => {
+  const record = { ...message, last_reply: { ...message.last_reply!, bot_name: 'Orbit', bot_kind: 'assistant' as const } }
+  expect(toMessage(record).lastReply).toMatchObject({ botName: 'Orbit', botKind: 'assistant' })
 })
 
 test('stickers.changed has no payload', () => {

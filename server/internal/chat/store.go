@@ -469,7 +469,7 @@ const messageSelect = "SELECT m.id, m.conversation_id, m.thread_root_id, m.kind,
 	"m.body, m.mention_channel, m.mention_here, m.also_in_channel, m.nonce, m.pinned_at, " +
 	"m.edited_at, m.deleted_at, m.created_at, m.reply_count, m.reply_user_ids, m.last_reply_id, " +
 	"l.author_id AS last_author_id, l.body AS last_body, l.created_at AS last_created_at, " +
-	"l.bot_name AS last_bot_name, " +
+	"l.bot_name AS last_bot_name, l.bot_kind AS last_bot_kind, " +
 	"(l.sticker_id IS NOT NULL OR COALESCE(l.media_kind, '') = 'sticker') AS last_sticker, " +
 	"COALESCE(l.media_kind, '') = 'gif' AS last_gif, " +
 	"(q.sticker_id IS NOT NULL OR COALESCE(q.media_kind, '') = 'sticker') AS quoted_sticker, " +
@@ -501,7 +501,7 @@ type messageRow struct {
 	lastAuthorID                                        *id.ID
 	lastBody                                            *string
 	lastCreatedAt                                       *int64
-	lastBotName                                         *string
+	lastBotName, lastBotKind                            *string
 	lastSticker, lastGif, quotedSticker, quotedGif      db.Flag
 	replyToID, quotedAuthorID                           *id.ID
 	quotedBody                                          *string
@@ -523,7 +523,7 @@ func (r *messageRow) dest() []any {
 	return []any{&r.id, &r.conversationID, &r.threadRootID, &r.kind, &r.authorID, &r.body, &r.mentionChannel,
 		&r.mentionHere, &r.alsoInChannel, &r.nonce, &r.pinnedAt, &r.editedAt, &r.deletedAt, &r.createdAt,
 		&r.replyCount, &r.replyUserIDs, &r.lastReplyID, &r.lastAuthorID, &r.lastBody, &r.lastCreatedAt,
-		&r.lastBotName, &r.lastSticker, &r.lastGif, &r.quotedSticker, &r.quotedGif, &r.replyToID, &r.quotedAuthorID, &r.quotedBody,
+		&r.lastBotName, &r.lastBotKind, &r.lastSticker, &r.lastGif, &r.quotedSticker, &r.quotedGif, &r.replyToID, &r.quotedAuthorID, &r.quotedBody,
 		&r.forwardOfID, &r.forwardConversationID, &r.forwardAuthorID, &r.forwardCreatedAt, &r.forwardBotName,
 		&r.quotedBotName, &r.webhookID, &r.botName, &r.botIconURL, &r.botIconEmoji, &r.botInteractive,
 		&r.blocks, &r.stickerID, &r.stickerWorkspaceID, &r.stickerName, &r.mediaKind, &r.mediaURL, &r.mediaWidth,
@@ -575,6 +575,7 @@ func (r *messageRow) record() (MessageRecord, error) {
 			Gif:       bool(r.lastGif),
 			CreatedAt: timestamp.FromMillis(createdAt),
 			BotName:   r.lastBotName,
+			BotKind:   r.lastBotKind,
 		}
 	}
 	// A deleted root stays empty: it quotes nothing, is no forward and shows no sticker.

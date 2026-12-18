@@ -68,6 +68,17 @@ func TestPostAsAssistantInThread(t *testing.T) {
 		bot := replies[len(replies)-1]["bot"].(map[string]any)
 		a1Eq(t, "bot kind", bot["kind"], "assistant")
 		a1Eq(t, "no webhook", bot["webhook_id"], nil)
+		// The root's preview of its newest reply says Orbit wrote it, so it shows Orbit's mark.
+		var preview map[string]any
+		for _, m := range objects(me.must(http.StatusOK, "GET", "/chat/conversations/"+channel+"/messages", nil)["items"]) {
+			if m["id"] == root {
+				preview, _ = m["last_reply"].(map[string]any)
+			}
+		}
+		if preview == nil {
+			t.Fatal("the root has no reply preview")
+		}
+		a1Eq(t, "preview bot kind", preview["bot_kind"], "assistant")
 		// The asker must still be able to write there.
 		post.AskerID = outsider.id
 		if _, err := store.PostAsAssistant(ctx, post); !errors.Is(err, chat.ErrNotFound) {

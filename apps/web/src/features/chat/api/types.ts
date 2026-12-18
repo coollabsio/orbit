@@ -99,6 +99,8 @@ export interface ReplyPreview {
   createdAt: number
   /** The integration that posted the reply; `authorId` is then only the member who set it up. */
   botName?: string | null
+  /** What posted the reply when a bot did: an integration, or Orbit (`authorId` is then the member who asked). */
+  botKind?: MessageBot['kind'] | null
 }
 
 /** `pin`, `join` and `leave` are one-line system rows; `authorId` is the member who did it. */

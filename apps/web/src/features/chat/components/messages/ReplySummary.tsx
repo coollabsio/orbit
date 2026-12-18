@@ -33,7 +33,7 @@ export function ReplySummary({ message }: { message: Message }) {
       <span className="flex min-w-0 flex-col gap-1 border-l-2 border-border pl-2.5">
         {reply?.botName ? (
           <span data-slot="reply-preview" className="flex min-w-0 items-center gap-1.5">
-            <BotAvatar bot={{ name: reply.botName, iconUrl: null, iconEmoji: null }} size={16} />
+            <BotAvatar bot={{ name: reply.botName, iconUrl: null, iconEmoji: null, kind: reply.botKind ?? undefined }} size={16} />
             <span className="shrink-0 font-medium text-foreground/90">{reply.botName}</span>
             <span className="truncate text-[0.8125rem]">{text || wordlessPreview(reply)}</span>
           </span>
