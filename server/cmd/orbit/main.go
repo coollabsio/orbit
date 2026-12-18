@@ -34,6 +34,7 @@ var commands = map[string][]string{
 	"root":          {"show", "set"},
 	"openapi":       nil,
 	"setup-token":   {"init", "rotate"},
+	"push-relay":    {"healthcheck"},
 	"version":       nil,
 }
 
@@ -43,7 +44,7 @@ Usage: orbit [OPTIONS] <COMMAND>
 
 Commands:
   serve, healthcheck, config, migrate, backup, attachments, db-reset, seed, db,
-  recovery-link, root, openapi, setup-token, version
+  recovery-link, root, openapi, setup-token, push-relay, version
 
 Options:
       --database <DATABASE>
@@ -142,7 +143,7 @@ func run(args []string) int {
 		return 2
 	}
 	path := command
-	if subcommands != nil {
+	if subcommands != nil && (len(parsed.words) > 1 || !rootCommand.sub(command).runsAlone) {
 		if len(parsed.words) < 2 || !contains(subcommands, parsed.words[1]) {
 			fmt.Fprintf(os.Stderr, "error: 'orbit %s' requires a subcommand: %s\n", command, strings.Join(subcommands, ", "))
 			return 2
@@ -166,6 +167,8 @@ func run(args []string) int {
 		return 0
 	case "serve", "healthcheck", "openapi":
 		return runServerCommand(path, parsed)
+	case "push-relay", "push-relay healthcheck":
+		return runPushRelay(path, parsed)
 	case "setup-token init", "setup-token rotate", "root show", "root set", "recovery-link":
 		return runIdentityCommand(path, parsed, parsed.email)
 	case "config check", "config show", "attachments compress", "attachments forget-bucket", "db-reset", "seed", "db":

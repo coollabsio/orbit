@@ -94,7 +94,7 @@ func (f *fakeSender) tries(endpoint string) int {
 	return n
 }
 
-// fakePhones records the pushes to phones. A token that starts with "dead" answers as one the service no longer
+// fakePhones records the pushes to phones. A token (or relay blob) that starts with "dead" answers as one the service no longer
 // takes; one that starts with "b0" or "busy" is busy the first time.
 type fakePhones struct {
 	mu    sync.Mutex
@@ -125,7 +125,7 @@ func (f *fakePhones) result(token string) error {
 func (f *fakePhones) Send(_ context.Context, device ApnsDevice, message ApnsMessage) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	err := f.result(device.Token)
+	err := f.result(device.Device)
 	if err == nil {
 		f.apns, f.apnsM = append(f.apns, device), append(f.apnsM, message)
 	}
@@ -629,49 +629,50 @@ func TestABusyPushServiceGetsThePushAgainAndASubscriptionThatKeepsFailingGoes(t 
 	})
 }
 
-func TestPhonesRegisterWithApnsGetPushesAndGoWithTheirTokenOrSession(t *testing.T) {
+func TestPhonesRegisterWithTheRelayGetPushesAndGoWithTheirDeviceOrSession(t *testing.T) {
 	eachBackend(t, func(t *testing.T, database *db.Database) {
 		f := newFixture(t, database)
 		ctx := context.Background()
 		ada, adaTok := f.member("ada")
 		owner := f.ownerTok
-		good := strings.Repeat("AB", 32)
-		dead := "dead" + strings.Repeat("00", 30)
-		busyToken := "b0" + strings.Repeat("11", 31)
-		register := func(token, tokenOf, environment string) (int, map[string]any) {
+		goodKey, deadKey, busyKey := strings.Repeat("AB", 32), strings.Repeat("cd", 32), strings.Repeat("ef", 32)
+		good := "good-" + strings.Repeat("Q_9", 600)
+		dead := "dead" + strings.Repeat("A", 60)
+		busyDevice := "b0" + strings.Repeat("B", 60)
+		register := func(token, deviceKey, device string) (int, map[string]any) {
 			status, body := f.call("POST", "/api/v1/push/apns", token,
-				map[string]any{"token": tokenOf, "environment": environment, "label": "iPhone · iOS 26.1"})
+				map[string]any{"device": device, "device_key": deviceKey, "label": "iPhone · iOS 26.1"})
 			record, _ := body.(map[string]any)
 			return status, record
 		}
 
-		// A server without an APNs key says so.
-		if status, problem := register(owner, good, "production"); status != 503 || problem["code"] != "push_not_configured" {
-			t.Fatalf("no key: %d %v", status, problem)
+		// A server with the relay off says so.
+		if status, problem := register(owner, goodKey, good); status != 503 || problem["code"] != "push_not_configured" {
+			t.Fatalf("relay off: %d %v", status, problem)
 		}
 		phones := &fakePhones{}
 		f.push.SetApnsSender(phones)
-		for _, token := range []string{"abc", strings.Repeat("zz", 32), strings.Repeat("a", 63)} {
-			if status, problem := register(owner, token, "production"); status != 422 || problem["code"] != "invalid_token" {
-				t.Fatalf("%s: %d %v", token, status, problem)
+		for _, bad := range []struct{ key, device string }{
+			{"abc", good}, {strings.Repeat("zz", 32), good}, {strings.Repeat("a", 63), good}, {"", good},
+			{goodKey, ""}, {goodKey, strings.Repeat("A", 2049)}, {goodKey, "not+base64/url="}, {goodKey, "a b"},
+		} {
+			if status, problem := register(owner, bad.key, bad.device); status != 422 || problem["code"] != "invalid_token" {
+				t.Fatalf("%q %q: %d %v", bad.key, bad.device[:min(len(bad.device), 20)], status, problem)
 			}
 		}
-		if status, _ := register(owner, good, "staging"); status != 400 {
-			t.Fatalf("staging: %d", status)
-		}
-		status, record := register(owner, good, "sandbox")
-		if status != 200 || record["label"] != "iPhone · iOS 26.1" || record["environment"] != "sandbox" {
+		status, record := register(owner, goodKey, "old"+good[:100])
+		if status != 200 || record["label"] != "iPhone · iOS 26.1" || len(record) != 3 {
 			t.Fatalf("register: %d %v", status, record)
 		}
 		if _, ok := record["created_at"].(string); !ok {
 			t.Fatalf("created_at %v", record["created_at"])
 		}
-		// The same phone again, now a production build: still one row, the same id.
-		if _, again := register(owner, good, "production"); again["id"] != record["id"] {
+		// The same phone again, with a new blob: still one row, the same id, and the new blob.
+		if _, again := register(owner, strings.ToLower(goodKey), good); again["id"] != record["id"] {
 			t.Fatalf("again %v", again)
 		}
-		register(owner, dead, "production")
-		register(owner, busyToken, "production")
+		register(owner, deadKey, dead)
+		register(owner, busyKey, busyDevice)
 		if n := len(f.list("/api/v1/push/apns", owner)); n != 3 {
 			t.Fatalf("%d phones", n)
 		}
@@ -679,7 +680,7 @@ func TestPhonesRegisterWithApnsGetPushesAndGoWithTheirTokenOrSession(t *testing.
 			t.Fatalf("ada sees %d", n)
 		}
 
-		// A test push reaches the good phone and, on the second try, the busy one; the dead token goes.
+		// A test push reaches the good phone and, on the second try, the busy one; the dead device goes.
 		if _, result := f.call("POST", "/api/v1/push/test", owner, nil); result.(map[string]any)["sent"] != 2.0 {
 			t.Fatalf("test push %v", result)
 		}
@@ -688,12 +689,13 @@ func TestPhonesRegisterWithApnsGetPushesAndGoWithTheirTokenOrSession(t *testing.
 		phones.apns, phones.apnsM = nil, nil
 		phones.mu.Unlock()
 		if len(devices) != 2 {
-			t.Fatalf("sent to %v", devices)
+			t.Fatalf("sent to %d phones", len(devices))
 		}
-		i := slices.IndexFunc(devices, func(d ApnsDevice) bool { return d.Token == strings.Repeat("ab", 32) })
-		if i < 0 || devices[i].Environment != ApnsProduction || messages[i].CollapseID != "test" ||
-			string(messages[i].Payload) != `{"aps":{"alert":{"body":"Push notifications work on this device.","title":"Orbit"},"sound":"default","thread-id":"test"},"url":"/profile/notifications","user_id":"`+f.owner.String()+`"}` {
-			t.Fatalf("good phone: %v %s", devices, messages[max(i, 0)].Payload)
+		i := slices.IndexFunc(devices, func(d ApnsDevice) bool { return d.Device == good })
+		want := ApnsMessage{Title: "Orbit", Body: "Push notifications work on this device.", ThreadID: "test",
+			URL: "/profile/notifications", UserID: f.owner.String()}
+		if i < 0 || messages[i] != want {
+			t.Fatalf("good phone: %d %v", i, messages)
 		}
 		if n := len(f.list("/api/v1/push/apns", owner)); n != 2 {
 			t.Fatalf("%d phones after the dead one", n)
@@ -712,8 +714,8 @@ func TestPhonesRegisterWithApnsGetPushesAndGoWithTheirTokenOrSession(t *testing.
 			t.Fatalf("%d after delete", n)
 		}
 
-		// A phone signed in to another account: the token moves to that user and session.
-		register(adaTok, busyToken, "production")
+		// A phone signed in to another account: the row moves to that user and session.
+		register(adaTok, busyKey, busyDevice)
 		if n := len(f.list("/api/v1/push/apns", owner)); n != 0 {
 			t.Fatalf("owner still has %d", n)
 		}
@@ -739,7 +741,7 @@ func TestPhonesRegisterWithApnsGetPushesAndGoWithTheirTokenOrSession(t *testing.
 		}
 		hub.SetAway(f.ws, tab.ID, ada, true)
 		_ = f.push.Notify(ctx, ada, DirectMessages, testNotice())
-		if got := takeApns(); len(got) != 1 || got[0].CollapseID != "chat:1" {
+		if got := takeApns(); len(got) != 1 || got[0].ThreadID != "chat:1" {
 			t.Fatalf("away: %v", got)
 		}
 		hub.Disconnect(f.ws, tab.ID, ada)

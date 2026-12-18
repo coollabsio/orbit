@@ -150,6 +150,43 @@ func TestWarnings(t *testing.T) {
 	}
 }
 
+func TestThePushRelayIsOnByDefaultAndTakesOffOrAnHTTPURL(t *testing.T) {
+	for value, want := range map[string]string{
+		"":                             "https://push.orbit.so",
+		"off":                          "",
+		"https://relay.example/":       "https://relay.example",
+		" http://127.0.0.1:8090/push ": "http://127.0.0.1:8090/push",
+	} {
+		env := production(nil)
+		if value != "" {
+			env["ORBIT_PUSH_RELAY_URL"] = value
+		}
+		config, err := FromEnvironment(env)
+		if err != nil || config.PushRelayURL != want {
+			t.Fatalf("%q: %v %q", value, err, config.PushRelayURL)
+		}
+	}
+	for _, bad := range []string{"push.orbit.so", "ftp://relay.example", "https://relay.example/?a=1", "Off"} {
+		if key := invalidKey(t, production(map[string]string{"ORBIT_PUSH_RELAY_URL": bad})); key != "ORBIT_PUSH_RELAY_URL" {
+			t.Fatal(bad, key)
+		}
+	}
+}
+
+func TestTheServerIgnoresTheRelayVariablesAndWarns(t *testing.T) {
+	config, err := FromEnvironment(production(map[string]string{"ORBIT_APNS_KEY": "not read",
+		"ORBIT_APNS_KEY_FILE": "/missing", "ORBIT_APNS_TEAM_ID": "TEAM"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	warnings := config.Warnings()
+	if len(warnings) != 1 || !strings.HasPrefix(warnings[0],
+		"ORBIT_APNS_KEY, ORBIT_APNS_KEY_FILE, ORBIT_APNS_TEAM_ID: the server ignores") ||
+		!strings.Contains(warnings[0], "orbit push-relay") {
+		t.Fatal(warnings)
+	}
+}
+
 func TestInstanceGroups(t *testing.T) {
 	for want, env := range map[string]map[string]string{
 		"ORBIT_SMTP_FROM":            {"ORBIT_SMTP_HOST": "smtp.example.com"},

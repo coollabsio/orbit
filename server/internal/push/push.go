@@ -157,10 +157,9 @@ type PushSubscriptionRecord struct {
 
 // ApnsDeviceRecord is a phone the user gets pushes on through APNs.
 type ApnsDeviceRecord struct {
-	ID          id.ID            `json:"id"`
-	Label       string           `json:"label"`
-	Environment ApnsEnvironment  `json:"environment"`
-	CreatedAt   timestamp.Millis `json:"created_at"`
+	ID        id.ID            `json:"id"`
+	Label     string           `json:"label"`
+	CreatedAt timestamp.Millis `json:"created_at"`
 }
 
 // NotificationPrefs is which events notify the user. They are all on until the user turns one off.
@@ -201,6 +200,8 @@ func (e *SendError) Error() string {
 	}
 	return e.Reason
 }
+
+func noRedirects(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 func gone() *SendError                { return &SendError{Kind: Gone} }
 func busy(reason string) *SendError   { return &SendError{Kind: Busy, Reason: reason} }
@@ -332,7 +333,7 @@ type Service struct {
 
 	mu      sync.Mutex
 	subject string
-	// Set when the server has an APNs key (or a test set a fake one); the first one set stays.
+	// Set when the server uses a push relay (or a test set a fake one); the first one set stays.
 	apns ApnsSender
 	// Set when the server has an FCM service account (or a test set a fake one); the first one set stays.
 	fcm FcmSender
@@ -525,7 +526,7 @@ func (s *Service) Unsubscribe(ctx context.Context, userID id.ID, rowID string) e
 
 func (s *Service) ApnsDevices(ctx context.Context, userID id.ID) ([]ApnsDeviceRecord, error) {
 	rows, err := s.database.Pool().QueryContext(ctx,
-		"SELECT id, label, environment, created_at FROM apns_devices WHERE user_id = $1 ORDER BY id", userID)
+		"SELECT id, label, created_at FROM apns_devices WHERE user_id = $1 ORDER BY id", userID)
 	if err != nil {
 		return nil, err
 	}
@@ -533,30 +534,26 @@ func (s *Service) ApnsDevices(ctx context.Context, userID id.ID) ([]ApnsDeviceRe
 	records := []ApnsDeviceRecord{}
 	for rows.Next() {
 		var r ApnsDeviceRecord
-		var environment string
-		if err := rows.Scan(&r.ID, &r.Label, &environment, &r.CreatedAt); err != nil {
+		if err := rows.Scan(&r.ID, &r.Label, &r.CreatedAt); err != nil {
 			return nil, err
-		}
-		if r.Environment, _ = ParseApnsEnvironment(environment); r.Environment == "" {
-			r.Environment = ApnsProduction
 		}
 		records = append(records, r)
 	}
 	return records, rows.Err()
 }
 
-// RegisterApns stores a phone's device token for the user and the session. A phone has one token: its row moves
-// to whoever registers it last. A user keeps the newest MaxSubscriptions phones only. Callers check the token
-// first (ParseApnsToken).
-func (s *Service) RegisterApns(ctx context.Context, userID, sessionID id.ID, token string,
-	environment ApnsEnvironment, label string, now timestamp.Millis) (ApnsDeviceRecord, error) {
-	record := ApnsDeviceRecord{Label: label, Environment: environment}
+// RegisterApns stores a phone's relay blob for the user and the session. deviceKey is the same for each
+// registration of one phone, so its row moves to whoever registers it last. A user keeps the newest
+// MaxSubscriptions phones only. Callers check both values first (ParseApnsDeviceKey, ValidApnsDevice).
+func (s *Service) RegisterApns(ctx context.Context, userID, sessionID id.ID, deviceKey, device, label string,
+	now timestamp.Millis) (ApnsDeviceRecord, error) {
+	record := ApnsDeviceRecord{Label: label}
 	err := s.upsertNewest(ctx, "apns_devices", userID, &record.ID, &record.CreatedAt,
-		"INSERT INTO apns_devices (id, user_id, session_id, token, environment, label, created_at) "+
-			"VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (token) DO UPDATE SET "+
+		"INSERT INTO apns_devices (id, user_id, session_id, device_key, device, label, created_at) "+
+			"VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (device_key) DO UPDATE SET "+
 			"user_id = excluded.user_id, session_id = excluded.session_id, "+
-			"environment = excluded.environment, label = excluded.label RETURNING id, created_at",
-		id.New(), userID, sessionID, token, string(environment), label, now)
+			"device = excluded.device, label = excluded.label RETURNING id, created_at",
+		id.New(), userID, sessionID, deviceKey, device, label, now)
 	return record, err
 }
 
@@ -759,19 +756,17 @@ func (s *Service) deliverApns(ctx context.Context, userID id.ID, notice Notice) 
 		return 0, nil
 	}
 	var devices []ApnsDevice
-	err := s.liveDevices(ctx, "SELECT devices.id, devices.token, devices.environment FROM apns_devices AS devices "+
+	err := s.liveDevices(ctx, "SELECT devices.id, devices.device FROM apns_devices AS devices "+
 		"JOIN sessions ON sessions.id = devices.session_id "+
 		"WHERE devices.user_id = $1 AND sessions.revoked_at IS NULL "+
 		"AND sessions.idle_expires_at > $2 AND sessions.absolute_expires_at > $3", userID,
 		func(rows *sql.Rows) error {
-			var rowID, token, environment string
-			if err := rows.Scan(&rowID, &token, &environment); err != nil {
+			var rowID, device string
+			if err := rows.Scan(&rowID, &device); err != nil {
 				return err
 			}
-			deviceID, err := id.Parse(rowID)
-			env, ok := ParseApnsEnvironment(environment)
-			if err == nil && ok {
-				devices = append(devices, ApnsDevice{ID: deviceID, Token: token, Environment: env})
+			if deviceID, err := id.Parse(rowID); err == nil {
+				devices = append(devices, ApnsDevice{ID: deviceID, Device: device})
 			}
 			return nil
 		})
@@ -779,12 +774,8 @@ func (s *Service) deliverApns(ctx context.Context, userID id.ID, notice Notice) 
 		return 0, err
 	}
 	message := apnsMessage(notice, userID)
-	if len(message.Payload) > ApnsMaxPayloadBytes {
-		slog.Warn("APNs push not sent: the notice is too large", "bytes", len(message.Payload))
-		return 0, nil
-	}
 	results := sendAll(len(devices), func(i int) error {
-		// A busy APNs (or an expired provider token) gets the push once more.
+		// A busy relay or APNs gets the push once more.
 		return sendTwice(ctx, func() error { return sender.Send(ctx, devices[i], message) })
 	})
 	sent := 0
@@ -799,7 +790,7 @@ func (s *Service) deliverApns(ctx context.Context, userID id.ID, notice Notice) 
 				return 0, err
 			}
 		default:
-			// A refusal here is mostly the server's (its key, its topic): the phone stays.
+			// A refusal here is mostly the relay's (its key, its topic, its limit): the phone stays.
 			slog.Warn("APNs push not sent", "reason", reason)
 		}
 	}

@@ -65,19 +65,15 @@ const (
 	trialTasksEnv             = "ORBIT_TRIAL_TASKS"
 	trialPagesEnv             = "ORBIT_TRIAL_PAGES"
 	trialMembersEnv           = "ORBIT_TRIAL_MEMBERS"
-	apnsKeyEnv                = "ORBIT_APNS_KEY"
-	apnsKeyFileEnv            = "ORBIT_APNS_KEY_FILE"
-	apnsKeyIDEnv              = "ORBIT_APNS_KEY_ID"
-	apnsTeamIDEnv             = "ORBIT_APNS_TEAM_ID"
-	apnsTopicEnv              = "ORBIT_APNS_TOPIC"
+	pushRelayURLEnv           = "ORBIT_PUSH_RELAY_URL"
 	fcmServiceAccountEnv      = "ORBIT_FCM_SERVICE_ACCOUNT"
 	fcmServiceAccountFileEnv  = "ORBIT_FCM_SERVICE_ACCOUNT_FILE"
 
 	// Let's Encrypt production.
 	defaultACMEDirectory = "https://acme-v02.api.letsencrypt.org/directory"
-	// The bundle id of the Orbit iOS app.
-	apnsDefaultTopic = "io.coollabs.orbit"
-	StripeAPIBase    = "https://api.stripe.com"
+	// The coollabs relay that holds the APNs key of the Orbit iOS app.
+	defaultPushRelayURL = "https://push.orbit.so"
+	StripeAPIBase       = "https://api.stripe.com"
 )
 
 // The default Docker bridge gateway: every container on the bridge seems to connect from it.
@@ -85,6 +81,13 @@ var dockerGateway = netip.MustParseAddr("172.17.0.1")
 
 // Variables that scripts and tests use, not the server.
 var ignoredEnvPrefixes = []string{"ORBIT_DEV_", "ORBIT_TEST_"}
+
+// Variables of `orbit push-relay`. The server ignores them and warns, as older servers read ORBIT_APNS_*.
+var pushRelayOnlyEnv = map[string]bool{
+	"ORBIT_APNS_KEY": true, "ORBIT_APNS_KEY_FILE": true, "ORBIT_APNS_KEY_ID": true, "ORBIT_APNS_TEAM_ID": true,
+	"ORBIT_APNS_TOPIC": true, "ORBIT_PUSH_RELAY_SEAL_KEY": true, "ORBIT_PUSH_RELAY_ADDR": true,
+	"ORBIT_PUSH_RELAY_TRUST_PROXY": true, "ORBIT_PUSH_RELAY_CLIENT_IP_HEADER": true,
+}
 
 type Config struct {
 	Environment EnvironmentMode
@@ -99,8 +102,11 @@ type Config struct {
 	AppKey *AppKey
 	// Stripe billing for Orbit Cloud (ORBIT_CLOUD=true); nil on a self-hosted server.
 	Billing *BillingConfig
-	// Native iOS pushes (ORBIT_APNS_*); nil when the key is not set.
-	APNS *APNSConfig
+	// The push relay that sends native iOS pushes (ORBIT_PUSH_RELAY_URL), without a trailing slash; empty when
+	// it is off.
+	PushRelayURL string
+	// Variables of `orbit push-relay` that are set here, sorted; Warnings names them.
+	IgnoredPushRelayEnv []string
 	// Native Android pushes (ORBIT_FCM_SERVICE_ACCOUNT); nil when it is not set.
 	FCM *FCMConfig
 	// Instance settings from the environment: each one replaces the value saved in Admin.
@@ -123,8 +129,9 @@ func Default() Config {
 			Attachments: "data/attachments",
 			Backups:     "backups",
 		},
-		Jobs:    JobsConfig{Concurrency: 4},
-		Uploads: UploadConfig{MaxFileBytes: 25 * 1024 * 1024, MaxRequestBytes: 100 * 1024 * 1024},
+		PushRelayURL: defaultPushRelayURL,
+		Jobs:         JobsConfig{Concurrency: 4},
+		Uploads:      UploadConfig{MaxFileBytes: 25 * 1024 * 1024, MaxRequestBytes: 100 * 1024 * 1024},
 		RateLimits: RateLimitConfig{
 			AuthenticationPerMinute:            30,
 			RecoveryPerMinute:                  10,
@@ -387,38 +394,8 @@ func (Secret) String() string   { return "[REDACTED]" }
 func (Secret) GoString() string { return "[REDACTED]" }
 func (s Secret) Expose() string { return string(s) }
 
-// APNSConfig is the server's identity towards APNs: a token signing key (.p8) of the Apple developer team.
-type APNSConfig struct {
-	Key    Secret
-	KeyID  string
-	TeamID string
-	Topic  string
-}
-
 // FCMConfig is the JSON key of a Google service account of the Firebase project.
 type FCMConfig struct{ ServiceAccount Secret }
-
-type apnsEnvironment struct{ key, keyID, teamID, topic *string }
-
-func (a apnsEnvironment) config() (*APNSConfig, error) {
-	missing := []struct {
-		key     string
-		missing bool
-	}{{apnsKeyEnv, a.key == nil}, {apnsKeyIDEnv, a.keyID == nil}, {apnsTeamIDEnv, a.teamID == nil}}
-	if missing[0].missing && missing[1].missing && missing[2].missing {
-		return nil, nil
-	}
-	for _, m := range missing {
-		if m.missing {
-			return nil, invalid(m.key, "ORBIT_APNS_KEY, ORBIT_APNS_KEY_ID and ORBIT_APNS_TEAM_ID are set together")
-		}
-	}
-	topic := apnsDefaultTopic
-	if a.topic != nil && *a.topic != "" {
-		topic = *a.topic
-	}
-	return &APNSConfig{Key: Secret(*a.key), KeyID: *a.keyID, TeamID: *a.teamID, Topic: topic}, nil
-}
 
 // BillingConfig is Orbit Cloud billing: every workspace needs a Stripe subscription to write.
 type BillingConfig struct {
@@ -618,7 +595,25 @@ func (c *Config) Warnings() []string {
 		warnings = append(warnings, fmt.Sprintf("%s=%s is not a loopback address: /metrics has no "+
 			"authentication, so only the monitoring network may reach it.", metricsListenEnv, c.Metrics.Listen))
 	}
+	if len(c.IgnoredPushRelayEnv) > 0 {
+		warnings = append(warnings, fmt.Sprintf("%s: the server ignores these variables. They belong to "+
+			"`orbit push-relay`; for your own app build, run a relay and set %s.",
+			strings.Join(c.IgnoredPushRelayEnv, ", "), pushRelayURLEnv))
+	}
 	return warnings
+}
+
+// parsePushRelayURL is "" for off, else an http(s) URL with no query, without its trailing slash.
+func parsePushRelayURL(key, value string) (string, error) {
+	if value == "off" {
+		return "", nil
+	}
+	u, err := url.Parse(value)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Opaque != "" ||
+		u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(value, " \t\r\n") {
+		return "", invalid(key, "an http(s) URL such as https://push.orbit.so, or off")
+	}
+	return strings.TrimRight(value, "/"), nil
 }
 
 func (c *Config) Validate() error {
@@ -707,7 +702,7 @@ func isHTTPOrigin(value string) bool {
 }
 
 func applyEnvironment(config *Config, env map[string]string) error {
-	for _, key := range []string{appKeyEnv, stripeSecretKeyEnv, stripeWebhookSecretEnv, apnsKeyEnv, fcmServiceAccountEnv} {
+	for _, key := range []string{appKeyEnv, stripeSecretKeyEnv, stripeWebhookSecretEnv, fcmServiceAccountEnv} {
 		_, plain := env[key]
 		_, file := env[key+"_FILE"]
 		if plain && file {
@@ -715,7 +710,6 @@ func applyEnvironment(config *Config, env map[string]string) error {
 		}
 	}
 	var billing billingEnvironment
-	var apns apnsEnvironment
 
 	keys := make([]string, 0, len(env))
 	for key := range env {
@@ -846,16 +840,8 @@ func applyEnvironment(config *Config, env map[string]string) error {
 			billing.trialPages = &valueCopy
 		case trialMembersEnv:
 			billing.trialMembers = &valueCopy
-		case apnsKeyEnv:
-			apns.key = &valueCopy
-		case apnsKeyFileEnv:
-			apns.key, err = readSecretFilePtr(key, value)
-		case apnsKeyIDEnv:
-			apns.keyID = &trimmed
-		case apnsTeamIDEnv:
-			apns.teamID = &trimmed
-		case apnsTopicEnv:
-			apns.topic = &trimmed
+		case pushRelayURLEnv:
+			config.PushRelayURL, err = parsePushRelayURL(key, trimmed)
 		case fcmServiceAccountEnv:
 			config.FCM = &FCMConfig{ServiceAccount: Secret(value)}
 		case fcmServiceAccountFileEnv:
@@ -874,6 +860,10 @@ func applyEnvironment(config *Config, env map[string]string) error {
 				// Read below, as a group.
 				break
 			}
+			if pushRelayOnlyEnv[key] {
+				config.IgnoredPushRelayEnv = append(config.IgnoredPushRelayEnv, key)
+				break
+			}
 			if strings.HasPrefix(key, "ORBIT_") && !hasAnyPrefix(key, ignoredEnvPrefixes) {
 				err = &UnknownEnvironmentError{Key: key}
 			}
@@ -884,9 +874,6 @@ func applyEnvironment(config *Config, env map[string]string) error {
 	}
 	var err error
 	if config.Billing, err = billing.config(); err != nil {
-		return err
-	}
-	if config.APNS, err = apns.config(); err != nil {
 		return err
 	}
 	if config.Instance, err = instanceFromEnvironment(env); err != nil {
