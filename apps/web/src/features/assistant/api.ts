@@ -7,13 +7,14 @@ import {
   deleteAssistantConversation,
   getAssistantConversation,
   getAssistantStatus,
+  listAssistantChatPrompts,
   listAssistantConversations,
   renameAssistantConversation,
   undoAssistantCall,
   uploadAssistantFile,
 } from '@orbit/api/generated/sdk.gen'
 import type { AssistantFile, AssistantPageContext } from '@orbit/api/generated/types.gen'
-import { requestMessage } from '@orbit/assistant'
+import { requestMessage, type ChatPrompt } from '@orbit/assistant'
 import { ApiProblem } from '@orbit/api/problem'
 import { apiClient, CONTRACT_ID } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
@@ -143,4 +144,15 @@ export function problemMessage(error: Error | undefined): string | null {
     // a network error or a plain-text message
   }
   return error.message || 'The assistant could not answer.'
+}
+
+/** What waits for the member in a chat conversation; the live `assistant` signal refreshes it. */
+export function useChatPrompts(workspaceId: string, conversationId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.assistant.chatPrompts(workspaceId, conversationId),
+    queryFn: async () =>
+      (await listAssistantChatPrompts({ client: apiClient, path: { workspace_id: workspaceId }, query: { conversation_id: conversationId }, throwOnError: true })).data
+        .prompts as ChatPrompt[],
+    enabled,
+  })
 }

@@ -1,0 +1,63 @@
+import { afterEach, expect, test } from 'bun:test'
+import { waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { render } from '@/test/render'
+import { ChatPrompts } from './ChatPrompts'
+import { stubFetch, Wrapper } from './testing'
+import { resetAssistantPanel, useAssistantPanel } from './useAssistantContext'
+
+const originalFetch = globalThis.fetch
+afterEach(() => {
+  globalThis.fetch = originalFetch
+  resetAssistantPanel()
+  document.body.innerHTML = ''
+})
+
+const ready = (url: URL) => (url.pathname.endsWith('/assistant/status') ? Response.json({ state: 'ready', can_configure: false }) : undefined)
+const base = { conversation_id: 'a1', chat_conversation_id: 'c1', text: '', expires_at: 0, calls: [] }
+const held = { ...base, run_id: 'r1', thread_root_id: 'm1', kind: 'held', text: 'You have the **Secret** project.' }
+const approval = { ...base, run_id: 'r2', conversation_id: 'a2', thread_root_id: 'm2', kind: 'approval', calls: [{ id: 'k1', tool: 'delete_task', input: { permanent: true } }] }
+const question = { ...base, run_id: 'r3', conversation_id: 'a3', thread_root_id: 'm3', kind: 'input', calls: [{ id: 'k2', tool: 'ask_user', input: {} }] }
+const prompts = (url: URL) => (url.pathname.endsWith('/assistant/chat/prompts') ? Response.json({ prompts: [held, approval, question] }) : undefined)
+
+function Panel() {
+  const { open, conversationId } = useAssistantPanel()
+  return <output data-testid="panel">{open ? conversationId : 'closed'}</output>
+}
+
+test('a held answer shows only to the asker, who posts it in the thread', async () => {
+  const requests = stubFetch(ready, prompts, (url, request) =>
+    request.method === 'POST' && url.pathname.endsWith('/runs/r1/reply') ? new Response(null, { status: 204 }) : undefined,
+  )
+  const user = userEvent.setup()
+  const view = render(<Wrapper><ChatPrompts conversationId="c1" threadRootId="m1" /></Wrapper>)
+  await view.findByText('Only you can see this answer')
+  expect(view.getByText('Secret').tagName).toBe('STRONG')
+  expect(view.queryByText('Orbit asks to delete a task')).toBeNull()
+  await user.click(view.getByRole('button', { name: 'Post in thread' }))
+  await waitFor(() => expect(requests.some((r) => r.method === 'POST' && r.url.endsWith('/runs/r1/reply'))).toBe(true))
+  const sent = requests.find((r) => r.url.endsWith('/runs/r1/reply'))!
+  expect(await sent.json()).toEqual({ to: 'channel' })
+})
+
+test('an approval answers every waiting call of its conversation', async () => {
+  const requests = stubFetch(ready, prompts, (url, request) =>
+    request.method === 'POST' && url.pathname.endsWith('/conversations/a2/approval') ? Response.json({ run_id: 'r2' }) : undefined,
+  )
+  const user = userEvent.setup()
+  const view = render(<Wrapper><ChatPrompts conversationId="c1" /></Wrapper>)
+  await view.findByText('Orbit asks to delete a task')
+  expect(view.getByText('Permanent')).toBeTruthy()
+  await user.click(view.getByRole('button', { name: 'Deny' }))
+  await waitFor(() => expect(requests.some((r) => r.url.endsWith('/conversations/a2/approval'))).toBe(true))
+  expect(await requests.find((r) => r.url.endsWith('/conversations/a2/approval'))!.json()).toEqual({ approved: false })
+})
+
+test('a question continues in the assistant, on its conversation', async () => {
+  stubFetch(ready, prompts)
+  const user = userEvent.setup()
+  const view = render(<Wrapper><ChatPrompts conversationId="c1" threadRootId="m3" /><Panel /></Wrapper>)
+  await view.findByText('Orbit has a question')
+  await user.click(view.getByRole('button', { name: 'Continue in assistant' }))
+  expect(view.getByTestId('panel').textContent).toBe('a3')
+})

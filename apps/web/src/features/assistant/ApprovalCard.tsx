@@ -52,6 +52,25 @@ function DraftLines({ id }: { id: string }) {
 
 type Approval = { id: string; approved?: boolean; reason?: string }
 
+/** A call's arguments in words, ids as the live entities: what an approval approves. */
+export function CallLines({ input }: { input: unknown }) {
+  const lines = describeInput(input)
+  if (!lines.length) return null
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 border-t border-border px-3 py-2 text-xs">
+      {lines.map((line) =>
+        line.ref === 'draft' ? (
+          <DraftLines key={line.key} id={line.value} />
+        ) : (
+          <Line key={line.key} label={line.label}>
+            {line.ref ? line.value.split(', ').map((id) => <EntityRefView key={id} kind={line.ref!} id={id} />) : line.value}
+          </Line>
+        ),
+      )}
+    </dl>
+  )
+}
+
 /**
  * A risky call that waits for the person: what it will do, its arguments in words (ids as the live entities), and
  * Approve or Deny. The answer keeps the action's name ("Approved", "Denied").
@@ -72,24 +91,11 @@ export function ApprovalCard({
   closed?: boolean
   addToolApprovalResponse: ChatAddToolApproveResponseFunction
 }) {
-  const lines = describeInput(input)
   const waiting = state === 'approval-requested' && !closed
   return (
     <section data-assistant-card aria-label={actionTitle(name)} className="min-w-0 rounded-lg border border-primary/40 bg-card text-[13px]">
       <header className="px-3 pt-2.5 pb-2 font-medium">{actionTitle(name)}</header>
-      {lines.length ? (
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 border-t border-border px-3 py-2 text-xs">
-          {lines.map((line) =>
-            line.ref === 'draft' ? (
-              <DraftLines key={line.key} id={line.value} />
-            ) : (
-              <Line key={line.key} label={line.label}>
-                {line.ref ? line.value.split(', ').map((id) => <EntityRefView key={id} kind={line.ref!} id={id} />) : line.value}
-              </Line>
-            ),
-          )}
-        </dl>
-      ) : null}
+      <CallLines input={input} />
       <footer className="flex items-center gap-2 border-t border-border px-3 py-2">
         {waiting ? (
           <>

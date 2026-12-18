@@ -3,6 +3,7 @@ import { UserAvatar, UserAvatarStack } from '@/components/common/UserAvatar'
 import type { Conversation } from '@/features/chat/api/types'
 import { dmPeerIds, isSelfDm } from '@/features/chat/lib/sidebar'
 import { presenceOf, usePresence } from '@/features/realtime/presence'
+import { OrbitAvatar } from '@/features/chat/components/messages/BotAvatar'
 import type { User } from '@/features/workspaces/models'
 
 /**
@@ -35,6 +36,7 @@ export function ConversationIcon({
       </span>
     )
   }
+  if (conversation.assistant) return <OrbitAvatar size={size} />
   const peerIds = dmPeerIds(conversation, currentUserId ?? '')
   if (peerIds.length <= 1) {
     // the DM with yourself shows your avatar without a presence dot; a DM whose other members left has no avatar

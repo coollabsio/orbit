@@ -8,8 +8,9 @@ import { MessageBody } from './MessageBody'
  * An integration's replies that only the user sees (Slack's ephemeral messages), above the composer. They are not
  * stored: a reload or Dismiss takes them away. Their buttons do nothing, as the message does not exist on the server.
  */
-export function EphemeralMessages({ conversationId }: { conversationId: string }) {
-  const messages = useEphemeralMessages(conversationId)
+export function EphemeralMessages({ conversationId, threadRootId = null }: { conversationId: string; /** In a thread: only its own. */ threadRootId?: string | null }) {
+  const all = useEphemeralMessages(conversationId)
+  const messages = threadRootId === null ? all : all.filter((message) => message.threadRootId === threadRootId)
   const dismiss = useDismissEphemeral()
   if (messages.length === 0) return null
   return (
@@ -20,7 +21,7 @@ export function EphemeralMessages({ conversationId }: { conversationId: string }
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className="truncate font-medium text-foreground">{message.bot?.name}</span>
-              <BotBadge />
+              {message.bot?.kind === 'assistant' ? null : <BotBadge />}
               <span className="shrink-0 text-xs text-muted-foreground">Only visible to you</span>
               <Button type="button" variant="ghost" size="xs" className="ml-auto text-muted-foreground" onClick={() => dismiss(message)}>
                 Dismiss

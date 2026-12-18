@@ -16,6 +16,15 @@ export function ConversationStart({ conversation }: { conversation: Conversation
   const title = conversationTitle(conversation, people, currentUserId)
   const membersOpen = useOpenPane() === 'members'
 
+  if (conversation.assistant) {
+    return (
+      <div data-slot="conversation-start" className="flex flex-col items-start gap-1 px-4 pt-8 pb-4 max-[899px]:px-3">
+        <p className="text-base font-semibold">Ask Orbit anything</p>
+        <p className="max-w-[90ch] text-sm text-muted-foreground">Orbit answers every message here with your access. Only you can see this conversation.</p>
+      </div>
+    )
+  }
+
   if (isSelfDm(conversation)) {
     return (
       <div data-slot="conversation-start" className="flex flex-col items-start gap-1 px-4 pt-8 pb-4 max-[899px]:px-3">

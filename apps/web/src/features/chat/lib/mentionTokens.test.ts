@@ -53,3 +53,9 @@ test('a letter that is longer in lower case does not move the match', () => {
   expect(encodeMentions('İyi günler @Ada', people, [])).toBe('İyi günler <@u1>')
   expect(encodeMentions('@İpek!', people, [])).toBe('<@u2>!')
 })
+
+test('@Orbit is the assistant token, shown as @Orbit and not a mention of people', () => {
+  expect(encodeMentions('@Orbit what is due? and @orbital', people, channels)).toBe('<!orbit> what is due? and @orbital')
+  expect(decodeMentions('<!orbit> what is due?', people, channels)).toBe('@Orbit what is due?')
+  expect(extractMentions('<!orbit> hi')).toEqual({ userIds: [], channel: false, here: false })
+})

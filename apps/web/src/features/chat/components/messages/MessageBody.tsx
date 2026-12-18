@@ -59,7 +59,7 @@ export function MessageBody({ message }: { message: Message }) {
   if (message.blocks && message.blocks.length > 0) {
     return (
       <div data-slot="message-body" className="min-w-0">
-        <MessageBlocks blocks={message.blocks} messageId={message.id} interactive={message.bot?.interactive === true} />
+        <MessageBlocks blocks={message.blocks} messageId={message.id} interactive={message.bot?.interactive === true} orbit={message.bot?.kind === 'assistant'} />
       </div>
     )
   }

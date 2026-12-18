@@ -19,6 +19,8 @@ import { firstLine } from '../messages/messageText'
 import { conversationTitle, useChatPeople } from '../messages/people'
 import { notifyMarkedUnread } from '../messages/unreadSignal'
 import { ThreadHeader } from './ThreadHeader'
+import { EphemeralMessages } from '../messages/EphemeralMessages'
+import { ChatPrompts } from '@/features/assistant/ChatPrompts'
 import { forgetThreadScroll, keepThreadScroll, keptThreadScroll } from './threadScroll'
 
 interface ThreadViewProps {
@@ -111,6 +113,8 @@ function ThreadBody({ conversation, root, state, focusMessageId, announce, list 
       />
       {canWrite ? (
         <>
+          <ChatPrompts conversationId={conversation.id} threadRootId={rootId} />
+          <EphemeralMessages conversationId={conversation.id} threadRootId={rootId} />
           <TypingLine conversationId={conversation.id} threadRootId={rootId} />
           <ConnectionLine />
           <Composer

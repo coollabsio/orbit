@@ -2,9 +2,12 @@ import type { ActionElement, AttachmentBlock, ContextElement, MessageBlock } fro
 import { createContext, useContext, useEffect, useState } from 'react'
 import { proxiedImageUrl } from '@orbit/editor/outsideUrl'
 import { toast } from 'sonner'
+import { MagicStar } from 'reicon-react'
 import { buttonVariants } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { useClickAction } from '../../api/mutations'
+import { openAssistantTarget } from '../../lib/blocks'
+import { openAssistant } from '@/features/assistant/useAssistantContext'
 import { ChatError } from '../../api/types'
 import { Separator } from '@/components/ui/separator'
 import { renderMarkdownBlocks } from '@/lib/markdown'
@@ -144,18 +147,20 @@ function AttachmentBox({ attachment, id }: { attachment: AttachmentBlock; id: st
 /** What the buttons of one message need: whether they send clicks, and which click is on its way. */
 interface ButtonsState {
   interactive: boolean
+  /** The message is Orbit's: its "Open in assistant" button opens the panel. */
+  orbit: boolean
   pending: string | null
   click: (blockId: string, actionId: string) => void
 }
 
-const ButtonsContext = createContext<ButtonsState>({ interactive: false, pending: null, click: () => {} })
+const ButtonsContext = createContext<ButtonsState>({ interactive: false, orbit: false, pending: null, click: () => {} })
 
 /**
  * A Block Kit button. With a `url` it opens the link. Without one it sends a click to the integration, which answers
  * through the live socket (a new card, a reply). It is disabled when the integration takes no clicks.
  */
 function BlockButton({ element, blockId }: { element: ActionElement; blockId: string | null | undefined }) {
-  const { interactive, pending, click } = useContext(ButtonsContext)
+  const { interactive, orbit, pending, click } = useContext(ButtonsContext)
   const variant = element.style === 'danger' ? 'destructive' : element.style === 'primary' ? 'default' : 'outline'
   const className = buttonVariants({ variant, size: 'sm', className: 'max-w-full' })
   const label = <span className="truncate">{element.text.text}</span>
@@ -164,6 +169,15 @@ function BlockButton({ element, blockId }: { element: ActionElement; blockId: st
       <a data-slot="message-block-button" href={element.url} target="_blank" rel="noopener noreferrer" className={className}>
         {label}
       </a>
+    )
+  }
+  const conversation = openAssistantTarget(element, orbit)
+  if (conversation) {
+    return (
+      <button data-slot="message-block-button" type="button" className={className} onClick={() => openAssistant(conversation)}>
+        <MagicStar data-icon="inline-start" aria-hidden="true" />
+        {label}
+      </button>
     )
   }
   const actionId = element.action_id
@@ -256,7 +270,18 @@ function Block({ block, id }: { block: MessageBlock; id: string }) {
 }
 
 /** An integration's layout blocks, as Slack shows them: stacked in the message, in place of its text. */
-export function MessageBlocks({ blocks, messageId, interactive = false }: { blocks: MessageBlock[]; messageId: string; interactive?: boolean }) {
+export function MessageBlocks({
+  blocks,
+  messageId,
+  interactive = false,
+  orbit = false,
+}: {
+  blocks: MessageBlock[]
+  messageId: string
+  interactive?: boolean
+  /** The message is Orbit's answer. */
+  orbit?: boolean
+}) {
   const [emojiIndex, setEmojiIndex] = useState<readonly EmojiShortcode[] | null>(null)
   const [pending, setPending] = useState<string | null>(null)
   const clickAction = useClickAction()
@@ -276,7 +301,7 @@ export function MessageBlocks({ blocks, messageId, interactive = false }: { bloc
   }
   return (
     <EmojiIndexContext value={emojiIndex}>
-      <ButtonsContext value={{ interactive, pending, click }}>
+      <ButtonsContext value={{ interactive, orbit, pending, click }}>
         <div data-slot="message-blocks" className="grid max-w-[600px] min-w-0 gap-2">
           {blocks.map((block, index) => (
             <Block key={index} block={block} id={`${messageId}-b${index}`} />

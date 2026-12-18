@@ -46,6 +46,7 @@ function clientFor(workspaceId: string, currentUserId: string, queryClient: Quer
       onNotify: (notice) => void handleNotice(notice).catch(() => {}),
       // Mail shares the live socket: its topic keeps the mail lists, threads and counts current.
       onMailEvent: (event) => liveHandlers.onMailEvent?.(queryClient, workspaceId, event),
+      onAssistantPrompts: () => void queryClient.invalidateQueries({ queryKey: queryKeys.assistant.chatPrompts(workspaceId) }),
     })
     clients.set(key, client)
   }

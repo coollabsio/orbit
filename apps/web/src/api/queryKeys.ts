@@ -9,6 +9,9 @@ export const queryKeys = {
     /** The list; a conversation's own key is apart from it, so refreshing the list leaves open chats alone. */
     conversations: (workspaceId: string) => [...workspace(workspaceId), 'assistant', 'conversation-list'] as const,
     conversation: (workspaceId: string, conversationId: string) => [...workspace(workspaceId), 'assistant', 'conversation', conversationId] as const,
+    /** What waits for the member in chat (approvals, held answers); with a chat conversation, its own. */
+    chatPrompts: (workspaceId: string, chatConversationId?: string) =>
+      chatConversationId ? ([...workspace(workspaceId), 'assistant', 'chat-prompts', chatConversationId] as const) : ([...workspace(workspaceId), 'assistant', 'chat-prompts'] as const),
     /** Workspace settings → AI. */
     settings: (workspaceId: string) => [...workspace(workspaceId), 'assistant', 'settings'] as const,
     /** Workspace settings → AI: this month's messages and tokens per member. */

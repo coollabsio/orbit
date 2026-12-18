@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useChatContext } from '@/features/chat/api/chatContext'
-import { useOpenDm } from '@/features/chat/api/mutations'
+import { useOpenDm, useOpenOrbitDm } from '@/features/chat/api/mutations'
+import { OrbitAvatar } from '@/features/chat/components/messages/BotAvatar'
+import { useAssistantReady } from '@/features/assistant/ready'
 import { useConversations } from '@/features/chat/api/queries'
 import { useChatNavigation } from '@/features/chat/useChatNavigation'
 import { useMembers } from '@/features/workspaces/api'
@@ -37,8 +39,21 @@ function NewMessageForm({ onDone }: { onDone: () => void }) {
   const members = useMembers(workspaceId).data ?? []
   const conversations = useConversations().data ?? []
   const openDm = useOpenDm()
+  const openOrbit = useOpenOrbitDm()
+  const assistantReady = useAssistantReady()
   const { openConversation } = useChatNavigation()
   const [selectedIds, setSelectedIds] = useState<string[]>([])
+
+  const messageOrbit = async () => {
+    if (openOrbit.isPending) return
+    try {
+      const conversation = await openOrbit.mutateAsync()
+      onDone()
+      openConversation(conversation.id)
+    } catch {
+      // the error shows above the buttons
+    }
+  }
 
   const submit = async () => {
     if (selectedIds.length === 0 || openDm.isPending) return
@@ -60,6 +75,26 @@ function NewMessageForm({ onDone }: { onDone: () => void }) {
         void submit()
       }}
     >
+      {assistantReady ? (
+        <button
+          type="button"
+          data-slot="message-orbit"
+          disabled={openOrbit.isPending}
+          onClick={() => void messageOrbit()}
+          className="flex items-center gap-3 rounded-lg border border-border px-3 py-2 text-left transition-[background-color,transform] duration-150 ease-out outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] disabled:opacity-60"
+        >
+          <OrbitAvatar size={28} />
+          <span className="min-w-0">
+            <span className="block text-sm font-medium">Orbit</span>
+            <span className="block truncate text-xs text-muted-foreground">Ask the assistant in a private conversation</span>
+          </span>
+        </button>
+      ) : null}
+      {openOrbit.isError ? (
+        <p role="alert" className="text-sm text-destructive">
+          The conversation with Orbit was not opened. Try again.
+        </p>
+      ) : null}
       <MemberPicker
         autoFocus
         label="To"

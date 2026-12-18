@@ -43,6 +43,7 @@ import { StickerPicker } from './StickerPicker'
 import { useAutosize } from './useAutosize'
 import { useEmojiAutocomplete } from './useEmojiAutocomplete'
 import { useUploads } from './useUploads'
+import { useAssistantReady } from '@/features/assistant/ready'
 
 /** The counter shows when this few characters are left. */
 const COUNTER_FROM = 200
@@ -117,8 +118,11 @@ export function Composer({ ref, conversation, threadRootId = null, replyTo = nul
         { id: '!channel', name: 'channel', handle: 'everyone here' },
         { id: '!here', name: 'here', handle: 'everyone online' },
       ]
+  // in the DM with Orbit every message asks it already
+  const assistantReady = useAssistantReady()
+  const orbit = assistantReady && !conversation.assistant ? [{ id: '!orbit', name: 'Orbit', handle: 'the assistant' }] : []
   const { taskKeys } = useChatHost()
-  const mention = useMentionAutocomplete([...candidates, ...everyone], text, setText, input, undefined, undefined, people.channels, workspaceId)
+  const mention = useMentionAutocomplete([...orbit, ...candidates, ...everyone], text, setText, input, undefined, undefined, people.channels, workspaceId)
   const emoji = useEmojiAutocomplete(text, setText, input)
   const emojiListId = useId()
 

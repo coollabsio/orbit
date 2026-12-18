@@ -9,21 +9,16 @@ import type { AssistantConversationDetail } from '@orbit/api/generated/types.gen
 import { queryKeys } from '@/api/queryKeys'
 import { Spinner } from '@/components/ui/spinner'
 import { Tip } from '@/components/common/Tip'
-import { useIsGuest } from '@/features/workspaces/permissions'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { useCommand } from '@/shortcuts/useCommand'
 import { assistantTransport, cancelRun, problemMessage, uploadFile, useAssistantStatus, useConversation, useConversations, useCreateConversation, useUndoCall } from './api'
 import { Composer } from './Composer'
 import { ConversationPicker } from './ConversationPicker'
 import { MessageList, type MessageActions } from './MessageList'
+import { useAssistantReady } from './ready'
 import { closeAssistant, currentEntity, selectConversation, toggleAssistant, useAssistantPanel } from './useAssistantContext'
 
-/** Whether the assistant can run here for this member: the panel, its button and ⌘J exist only then. */
-export function useAssistantReady(): boolean {
-  const { workspace } = useWorkspace()
-  const guest = useIsGuest()
-  return useAssistantStatus(workspace.id, !guest).data?.state === 'ready' && !guest
-}
+export { useAssistantReady }
 
 /** ⌘J opens and closes the panel, with no animation: a key pressed many times a day answers at once. */
 export function useAssistantCommand(): void {

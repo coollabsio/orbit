@@ -177,6 +177,25 @@ test('a notify signal goes to the notify callback only, not to the chat subscrib
   expect(events).toEqual([])
 })
 
+test('an assistant signal refreshes the chat prompts only', () => {
+  let live!: LiveSocketOptions
+  let prompts = 0
+  const client = createHttpChatClient({
+    workspaceId: 'w1',
+    currentUserId: 'u1',
+    onAssistantPrompts: () => (prompts += 1),
+    openSocket: (options) => {
+      live = options
+      return { send() {}, seen: () => false, reconnected: () => Promise.resolve(), close() {} }
+    },
+  })
+  const events: ChatEvent[] = []
+  client.subscribe((event) => events.push(event))
+  live.onEvent('assistant', { type: 'prompts' })
+  expect(prompts).toBe(1)
+  expect(events).toEqual([])
+})
+
 test('a link preview comes in chat form, and a URL with nothing to show gives null', async () => {
   const post = { url: 'https://x.com/jack/status/20', kind: 'x', description: 'just setting up my twttr', author_handle: 'jack', large_image: false, video_url: 'https://video.twimg.com/v.mp4', created_at: 1142974214, likes: 3 }
   const { client, requests } = setup(() => Response.json({ preview: post }))

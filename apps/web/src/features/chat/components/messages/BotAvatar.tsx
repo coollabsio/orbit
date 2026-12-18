@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from 'react'
-import { Cpu } from 'reicon-react'
+import { Cpu, MagicStar } from 'reicon-react'
 import { proxiedImageUrl } from '@orbit/editor/outsideUrl'
 import { Emoji } from '@/components/common/Emoji'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -19,9 +19,21 @@ function useNamedEmoji(name: string | null | undefined): string | null {
   return custom.has(name) ? `:${name}:` : standard
 }
 
-/** The avatar of an integration's message: its emoji or icon, or a chip on the muted surface. */
-export function BotAvatar({ bot, size = 24 }: { bot: Pick<MessageBot, 'name' | 'iconUrl' | 'iconEmoji'>; size?: number }) {
-  const emoji = useNamedEmoji(bot.iconEmoji)
+/** Orbit, the assistant: its sparkle on the accent, the same mark as the assistant button. */
+export function OrbitAvatar({ size = 24 }: { size?: number }) {
+  return (
+    <Avatar data-slot="orbit-avatar" className="after:border-transparent" style={{ width: size, height: size }} title="Orbit">
+      <AvatarFallback className="bg-primary/12 text-primary">
+        <MagicStar aria-hidden="true" style={{ width: Math.round(size * 0.58), height: Math.round(size * 0.58) }} />
+      </AvatarFallback>
+    </Avatar>
+  )
+}
+
+/** The avatar of an integration's message: its emoji or icon, or a chip on the muted surface. Orbit's messages show Orbit. */
+export function BotAvatar({ bot, size = 24 }: { bot: Pick<MessageBot, 'name' | 'iconUrl' | 'iconEmoji' | 'kind'>; size?: number }) {
+  const emoji = useNamedEmoji(bot.kind === 'assistant' ? null : bot.iconEmoji)
+  if (bot.kind === 'assistant') return <OrbitAvatar size={size} />
   return (
     <Avatar data-slot="bot-avatar" className="after:border-transparent" style={{ width: size, height: size }} title={bot.name}>
       {bot.iconUrl && !emoji ? <AvatarImage src={proxiedImageUrl(bot.iconUrl, window.location.origin)} alt="" loading="eager" referrerPolicy="no-referrer" /> : null}

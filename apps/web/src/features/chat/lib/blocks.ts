@@ -1,4 +1,4 @@
-import type { BlockText, RichElement, RichInline, TextStyle } from '@orbit/api/generated/types.gen'
+import type { ActionElement, BlockText, RichElement, RichInline, TextStyle } from '@orbit/api/generated/types.gen'
 
 /** Markdown characters that a backslash keeps as text. `:` stays, so `:name:` is still an emoji, as in Slack. */
 const MARKDOWN_SPECIAL = /[\\`*_~[\]|<>#!-]/g
@@ -81,4 +81,12 @@ export function richTextMarkdown(elements: readonly RichElement[]): string {
       }
     })
     .join('\n')
+}
+
+/** The action id of the "Open in assistant" button under an answer of Orbit; its value is the assistant conversation. */
+export const OPEN_ASSISTANT_ACTION = 'orbit_open_assistant'
+
+/** The assistant conversation a button of Orbit opens, or null for any other button (a click for an integration). */
+export function openAssistantTarget(element: Pick<ActionElement, 'action_id' | 'value'>, fromOrbit: boolean): string | null {
+  return fromOrbit && element.action_id === OPEN_ASSISTANT_ACTION && element.value ? element.value : null
 }
