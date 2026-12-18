@@ -111200,7 +111200,7 @@
             }
           },
           "409": {
-            "description": "contract_mismatch",
+            "description": "contract_mismatch, assistant_reply_unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {

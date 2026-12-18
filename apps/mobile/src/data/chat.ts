@@ -155,8 +155,9 @@ export function mentionParts(text: string, people: readonly Person[], conversati
 export const OPEN_ASSISTANT_ACTION = 'orbit_open_assistant'
 
 /** The assistant conversation an answer of Orbit opens, or null (another message, or an integration's button). */
-export function assistantConversationOf(message: Pick<MessageRecord, 'bot' | 'blocks'>): string | null {
-  if (message.bot?.kind !== 'assistant') return null
+export function assistantConversationOf(message: Pick<MessageRecord, 'bot' | 'blocks' | 'author_id'>, readerId: string): string | null {
+  // the conversation is the asker's own (the author of Orbit's message): no one else can open it
+  if (message.bot?.kind !== 'assistant' || message.author_id !== readerId) return null
   for (const block of message.blocks ?? []) {
     if (block.type !== 'actions') continue
     const open = block.elements.find((element) => element.action_id === OPEN_ASSISTANT_ACTION && element.value)

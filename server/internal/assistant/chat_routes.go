@@ -115,6 +115,9 @@ func (h *chatRoutes) reply(c *httpx.Ctx) error {
 	switch err := h.answers.Reply(c.Context(), ws, user, run, body.To == "channel"); {
 	case errors.Is(err, ErrNotFound):
 		return notFound()
+	case errors.Is(err, ErrReplyUnavailable):
+		return httpx.NewError(http.StatusConflict, "assistant_reply_unavailable", "Orbit can no longer post there",
+			"You can no longer write in this conversation. Keep the answer private instead.")
 	case err != nil:
 		return httpx.Internal(err)
 	}

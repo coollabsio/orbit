@@ -496,7 +496,9 @@ describe('GIFs and stickers from KLIPY', () => {
 test('an answer of Orbit opens its assistant conversation; an integration\'s button does not', () => {
   const open = { type: 'actions', elements: [{ type: 'button', text: { type: 'plain_text', text: 'Open in assistant' }, action_id: 'orbit_open_assistant', value: 'a1' }] }
   const orbit = { kind: 'assistant', webhook_id: null, name: 'Orbit', icon_url: null } as MessageRecord['bot']
-  expect(assistantConversationOf(message('m1', { bot: orbit, blocks: [{ type: 'markdown', text: 'Done.' }, open] as MessageRecord['blocks'] }))).toBe('a1')
-  expect(assistantConversationOf(message('m2', { bot: { ...orbit!, kind: 'webhook' }, blocks: [open] as MessageRecord['blocks'] }))).toBeNull()
-  expect(assistantConversationOf(message('m3', { bot: orbit, blocks: null }))).toBeNull()
+  expect(assistantConversationOf(message('m1', { bot: orbit, blocks: [{ type: 'markdown', text: 'Done.' }, open] as MessageRecord['blocks'] }), 'ada')).toBe('a1')
+  expect(assistantConversationOf(message('m2', { bot: { ...orbit!, kind: 'webhook' }, blocks: [open] as MessageRecord['blocks'] }), 'ada')).toBeNull()
+  expect(assistantConversationOf(message('m3', { bot: orbit, blocks: null }), 'ada')).toBeNull()
+  // the conversation is the asker's own: another reader gets no button
+  expect(assistantConversationOf(message('m4', { bot: orbit, blocks: [open] as MessageRecord['blocks'] }), 'bob')).toBeNull()
 })

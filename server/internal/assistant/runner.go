@@ -37,6 +37,8 @@ var (
 	ErrApprovalExpired = errors.New("assistant: the approval expired")
 	// ErrNeedsAssistant: a call waits for a form (ask_user), which only the assistant panel shows.
 	ErrNeedsAssistant = errors.New("assistant: a question waits that is answered in the assistant")
+	// ErrReplyUnavailable: the asker can no longer post a held answer where it was asked.
+	ErrReplyUnavailable = errors.New("assistant: the held answer can no longer be posted there")
 )
 
 const (
@@ -199,6 +201,18 @@ type runState struct {
 	undo     []undoRecord                // the inverses of the writes since the last save
 	memory   bool                        // the member has memory on: the memory tools are offered
 	files    map[string]*modelFileSource // the member's files the model reads, by URL (modelFiles)
+	// shared is a run in a channel or thread (Conversation.shared): every write waits for the member's approval.
+	shared bool
+}
+
+// decide is the policy for a call of def in this run. In a shared chat anyone in the channel wrote the text the
+// model reads, so an ordinary write parks as a delete does: the member sees every change before it happens.
+func (st *runState) decide(def mcp.ToolDef) Decision {
+	d := Decide(def)
+	if st.shared && d == DecideReceipt {
+		return DecidePark
+	}
+	return d
 }
 
 // runMark is the data of a message's data-run part: the run's status and how often the message was saved. The
@@ -249,6 +263,7 @@ type prepared struct {
 	conv     Conversation
 	messages []Message
 	memory   bool // the member has memory on
+	shared   bool // the run answers in a channel or thread (Conversation.shared)
 }
 
 func (r *Runner) prepare(ctx context.Context, ws, user, conv id.ID, page *PageContext) (prepared, error) {
@@ -274,10 +289,14 @@ func (r *Runner) prepare(ctx context.Context, ws, user, conv id.ID, page *PageCo
 		return out, err
 	}
 	facts.Now = r.now()
-	if out.memory, facts.Memories, err = r.store.memoryPrompt(ctx, ws, user); err != nil {
-		return out, err
+	// The member's memories are private: a run whose answer others read neither sees nor saves them.
+	if out.shared = out.conv.shared(); !out.shared {
+		if out.memory, facts.Memories, err = r.store.memoryPrompt(ctx, ws, user); err != nil {
+			return out, err
+		}
 	}
 	facts.MemoryOn = out.memory
+	facts.Shared = out.shared
 	out.page = pageSummary(ctx, r.toolbox, p, page)
 	facts.Page = out.page
 	if out.conv.ChatConversationID != nil && r.chatContext != nil {
@@ -367,7 +386,7 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (id.ID, error) {
 	}
 	st := &runState{row: row, resolved: pre.resolved, model: pre.model, system: pre.system, history: history,
 		message: wire.Message{ID: assistant.ID, Role: wire.RoleAssistant, Parts: []wire.Part{}}, seq: assistant.Seq,
-		loaded: pre.conv.LoadedGroups, page: pre.page, memory: pre.memory}
+		loaded: pre.conv.LoadedGroups, page: pre.page, memory: pre.memory, shared: pre.shared}
 	r.launch(runCtx, release, st, func(_ context.Context, emit func(wire.Chunk)) {
 		if st.page != "" {
 			emit(wire.Data("context", map[string]string{"summary": st.page}, false))
@@ -582,7 +601,7 @@ func (r *Runner) execute(ctx context.Context, st *runState, p *apitokens.Princip
 		toolError(emit, c.ID, "The arguments of "+c.Name+" must be a JSON object.")
 		return nil
 	}
-	switch Decide(def) {
+	switch st.decide(def) {
 	case DecideClient:
 		if err := ValidateAskUserInput(c.Input); err != nil {
 			toolError(emit, c.ID, "Invalid form: "+err.Error())
@@ -1011,7 +1030,7 @@ func (r *Runner) Continue(ctx context.Context, conv id.ID, answers wire.Message)
 		history = append(history, m)
 	}
 	st := &runState{row: claimed, resolved: pre.resolved, model: pre.model, system: pre.system, seq: waiting.Seq,
-		loaded: pre.conv.LoadedGroups, memory: pre.memory}
+		loaded: pre.conv.LoadedGroups, memory: pre.memory, shared: pre.shared}
 	if saved == nil {
 		release()
 		return id.ID{}, ErrNotFound

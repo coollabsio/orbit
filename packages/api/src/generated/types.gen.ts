@@ -64143,7 +64143,7 @@ export type ReplyAssistantHeldAnswerErrors = {
      */
     404: WorkspaceProblem;
     /**
-     * contract_mismatch
+     * contract_mismatch, assistant_reply_unavailable
      */
     409: WorkspaceProblem;
     /**

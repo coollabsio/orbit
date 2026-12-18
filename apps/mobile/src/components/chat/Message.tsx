@@ -49,7 +49,7 @@ export function MessageItem({ message, groupStart, highlighted = false, handlers
   const author = handlers.nameOf(message.author_id)
   // Orbit answers as itself; its message's author is the member who asked
   const orbit = message.bot?.kind === 'assistant'
-  const openConversation = assistantConversationOf(message)
+  const openConversation = assistantConversationOf(message, user.id)
   // the web's `data-mentioned` row: it mentions you, `@channel` or `@here`
   const mentioned = message.mentions.user_ids.includes(user.id) || message.mentions.channel || message.mentions.here
 

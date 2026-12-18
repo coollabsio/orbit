@@ -74,6 +74,12 @@ type Conversation struct {
 	ChatThreadRootID   *id.ID `json:"-"`
 }
 
+// shared says the conversation answers in a channel or thread that others read (not the panel or the Orbit DM):
+// others wrote the chat it reads, and others read what it posts.
+func (c Conversation) shared() bool {
+	return c.ChatConversationID != nil && c.ChatThreadRootID != nil
+}
+
 // Message is one AI SDK UIMessage: its JSON is {"id","role","parts"}. Seq is its place in the conversation.
 type Message struct {
 	ID    string          `json:"id"`
@@ -151,10 +157,10 @@ func (s *Store) CreateConversation(ctx context.Context, ws, user id.ID, title st
 
 // chatConversation is the member's conversation for a chat thread (root) or their DM with Orbit (root nil), made
 // with title when there is none.
-func (s *Store) chatConversation(ctx context.Context, ws, user, chatConversation id.ID, root *id.ID, title string) (id.ID, error) {
+func (s *Store) chatConversation(ctx context.Context, ws, user, chatConversation id.ID, root *id.ID, title string) (id.ID, bool, error) {
 	tx, err := s.db.WorkspaceTransaction(ctx, ws.String())
 	if err != nil {
-		return id.ID{}, err
+		return id.ID{}, false, err
 	}
 	defer tx.Rollback()
 	var found id.ID
@@ -162,19 +168,34 @@ func (s *Store) chatConversation(ctx context.Context, ws, user, chatConversation
 		"AND chat_conversation_id = $3 AND chat_thread_root_id IS NOT DISTINCT FROM $4 AND deleted_at IS NULL "+
 		"ORDER BY created_at DESC LIMIT 1", ws, user, chatConversation, root).Scan(&found)
 	if err == nil {
-		return found, nil
+		return found, false, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
-		return id.ID{}, err
+		return id.ID{}, false, err
 	}
 	now := int64(timestamp.Now())
 	found = id.New()
 	if _, err := tx.ExecContext(ctx, "INSERT INTO assistant_conversations (id, workspace_id, user_id, title, "+
 		"chat_conversation_id, chat_thread_root_id, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $7)",
 		found, ws, user, title, chatConversation, root, now); err != nil {
-		return id.ID{}, err
+		return id.ID{}, false, err
 	}
-	return found, tx.Commit()
+	return found, true, tx.Commit()
+}
+
+// dropEmptyConversation deletes a chat conversation that chatConversation made for a run that did not start.
+func (s *Store) dropEmptyConversation(ctx context.Context, ws, conv id.ID) error {
+	tx, err := s.db.WorkspaceTransaction(ctx, ws.String())
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM assistant_conversations WHERE id = $1 AND workspace_id = $2 AND "+
+		"NOT EXISTS (SELECT 1 FROM assistant_messages WHERE conversation_id = $1) AND "+
+		"NOT EXISTS (SELECT 1 FROM assistant_runs WHERE conversation_id = $1)", conv, ws); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ListConversations is a page of the user's live conversations, most recently updated first. cursor is the

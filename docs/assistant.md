@@ -136,11 +136,13 @@ with the access of the member who asked, never more, and its message shows who a
 - A mention in a channel is answered in the thread of that message, and a mention in a thread in that thread. Each
   member's questions in one thread are one assistant conversation, so a follow-up mention continues it. Orbit reads the
   thread and up to 30 channel messages before it as context.
-- Each answer has **Open in assistant**, which opens the conversation in the assistant panel (or the assistant screen
-  on mobile) to go on there.
-- Changes that need approval show a card above the composer, to the member who asked only, with the exact changes:
-  **Approve** (or **Approve all**) and **Deny**. When the assistant asks a question, the card offers **Continue in
-  assistant**.
+- Each answer has **Open in assistant** for the member who asked, which opens the conversation in the assistant panel
+  (or the assistant screen on mobile) to go on there.
+- In a channel or thread, anyone there wrote the messages Orbit reads, so every change Orbit makes waits for the
+  approval of the member who asked, and their memories are left out. In the direct message with Orbit, as in the
+  panel, only deletes and sent mail wait. Approvals show as a card above the composer, to the member who asked only,
+  with the exact changes: **Approve** (or **Approve all**) and **Deny**. When the assistant asks a question, the card
+  offers **Continue in assistant**.
 - Before an answer goes into a channel, Orbit checks what it used: tasks of projects, docs and chat conversations
   every member of that channel can open are shared; anything else (mail, private projects, attached files) holds the
   answer. Only the member who asked sees a held answer, with **Post in thread** and **Keep private** (which sends it

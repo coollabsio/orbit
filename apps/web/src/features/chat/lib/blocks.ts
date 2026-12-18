@@ -1,4 +1,4 @@
-import type { ActionElement, BlockText, RichElement, RichInline, TextStyle } from '@orbit/api/generated/types.gen'
+import type { ActionElement, BlockText, MessageBlock, RichElement, RichInline, TextStyle } from '@orbit/api/generated/types.gen'
 
 /** Markdown characters that a backslash keeps as text. `:` stays, so `:name:` is still an emoji, as in Slack. */
 const MARKDOWN_SPECIAL = /[\\`*_~[\]|<>#!-]/g
@@ -89,4 +89,18 @@ export const OPEN_ASSISTANT_ACTION = 'orbit_open_assistant'
 /** The assistant conversation a button of Orbit opens, or null for any other button (a click for an integration). */
 export function openAssistantTarget(element: Pick<ActionElement, 'action_id' | 'value'>, fromOrbit: boolean): string | null {
   return fromOrbit && element.action_id === OPEN_ASSISTANT_ACTION && element.value ? element.value : null
+}
+
+/**
+ * The blocks of an Orbit answer as a reader sees them: "Open in assistant" opens the asker's own conversation, so
+ * only the asker gets it, and an actions block it leaves empty goes.
+ */
+export function blocksForReader(blocks: MessageBlock[], asker: boolean): MessageBlock[] {
+  if (asker) return blocks
+  return blocks.flatMap((block): MessageBlock[] => {
+    if (block.type !== 'actions') return [block]
+    const elements = block.elements.filter((element) => element.action_id !== OPEN_ASSISTANT_ACTION)
+    if (elements.length === block.elements.length) return [block]
+    return elements.length > 0 ? [{ ...block, elements }] : []
+  })
 }
