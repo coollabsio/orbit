@@ -31,15 +31,15 @@ func (h *routes) registrationOpenIn(ctx context.Context, tx *sql.Tx) (bool, erro
 }
 
 const (
-	maxPhoneChars    = 32
-	maxTitleChars    = 80
-	maxPronounsChars = 40
+	MaxPhoneChars    = 32
+	MaxTitleChars    = 80
+	MaxPronounsChars = 40
 	maxTimezoneChars = 64
-	maxBioChars      = 500
+	MaxBioChars      = 500
 )
 
-// profilePart is the change a request asks for one part: none when absent, removal when empty.
-func profilePart(sent *string, maxChars int, shaped func(string) bool) (ProfileChange, bool) {
+// ProfilePart is the change a request asks for one part: none when absent, removal when empty.
+func ProfilePart(sent *string, maxChars int, shaped func(string) bool) (ProfileChange, bool) {
 	if sent == nil {
 		return ProfileChange{}, true
 	}
@@ -53,7 +53,7 @@ func profilePart(sent *string, maxChars int, shaped func(string) bool) (ProfileC
 	return ProfileChange{Set: true, Value: &value}, true
 }
 
-func phoneShaped(phone string) bool {
+func PhoneShaped(phone string) bool {
 	digit := false
 	for _, c := range phone {
 		switch {
@@ -106,16 +106,16 @@ func (h *routes) updateMe(c *httpx.Ctx) error {
 		max    int
 		shaped func(string) bool
 	}{
-		{&changes.Title, body.Title, maxTitleChars, anything},
-		{&changes.Pronouns, body.Pronouns, maxPronounsChars, anything},
+		{&changes.Title, body.Title, MaxTitleChars, anything},
+		{&changes.Pronouns, body.Pronouns, MaxPronounsChars, anything},
 		{&changes.Timezone, body.Timezone, maxTimezoneChars, timezoneShaped},
-		{&changes.Bio, body.Bio, maxBioChars, anything},
-		{&changes.Phone, body.Phone, maxPhoneChars, phoneShaped},
+		{&changes.Bio, body.Bio, MaxBioChars, anything},
+		{&changes.Phone, body.Phone, MaxPhoneChars, PhoneShaped},
 	} {
 		if !ok {
 			break
 		}
-		*part.dst, ok = profilePart(part.sent, part.max, part.shaped)
+		*part.dst, ok = ProfilePart(part.sent, part.max, part.shaped)
 	}
 	if !ok {
 		return httpx.NewError(http.StatusUnprocessableEntity, "invalid_profile", "Invalid profile",

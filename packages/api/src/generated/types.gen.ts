@@ -13749,6 +13749,33 @@ export type WorkspaceProblem = {
     type: string;
 };
 
+/**
+ * The caller's separate profile for one workspace. While it is on, the people of the workspace see its parts in place of the account's; an empty part stays empty.
+ */
+export type WorkspaceProfile = {
+    bio?: string | null;
+    /**
+     * Whether the caller uses a separate profile in this workspace; false shows the account profile.
+     */
+    enabled: boolean;
+    phone?: string | null;
+    pronouns?: string | null;
+    /**
+     * The job title.
+     */
+    title?: string | null;
+};
+
+/**
+ * A separate profile for one workspace. Each part is optional; an empty or absent part stays empty in this workspace.
+ */
+export type WorkspaceProfileBody = {
+    bio?: string;
+    phone?: string;
+    pronouns?: string;
+    title?: string;
+};
+
 export type WorkspaceRecord = {
     deleted_at?: string | null;
     /**
@@ -54988,6 +55015,180 @@ export type RecordPageVisitResponses = {
 };
 
 export type RecordPageVisitResponse = RecordPageVisitResponses[keyof RecordPageVisitResponses];
+
+export type DeleteWorkspaceProfileData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/profile';
+};
+
+export type DeleteWorkspaceProfileErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * workspace_resource_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type DeleteWorkspaceProfileError = DeleteWorkspaceProfileErrors[keyof DeleteWorkspaceProfileErrors];
+
+export type DeleteWorkspaceProfileResponses = {
+    204: void;
+};
+
+export type DeleteWorkspaceProfileResponse = DeleteWorkspaceProfileResponses[keyof DeleteWorkspaceProfileResponses];
+
+export type GetWorkspaceProfileData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/profile';
+};
+
+export type GetWorkspaceProfileErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * workspace_resource_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type GetWorkspaceProfileError = GetWorkspaceProfileErrors[keyof GetWorkspaceProfileErrors];
+
+export type GetWorkspaceProfileResponses = {
+    200: WorkspaceProfile;
+};
+
+export type GetWorkspaceProfileResponse = GetWorkspaceProfileResponses[keyof GetWorkspaceProfileResponses];
+
+export type PutWorkspaceProfileData = {
+    body: WorkspaceProfileBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/profile';
+};
+
+export type PutWorkspaceProfileErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * workspace_resource_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * invalid_profile
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type PutWorkspaceProfileError = PutWorkspaceProfileErrors[keyof PutWorkspaceProfileErrors];
+
+export type PutWorkspaceProfileResponses = {
+    200: WorkspaceProfile;
+};
+
+export type PutWorkspaceProfileResponse = PutWorkspaceProfileResponses[keyof PutWorkspaceProfileResponses];
 
 export type GetMemberProfileData = {
     body?: never;
