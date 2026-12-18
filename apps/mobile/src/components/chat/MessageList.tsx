@@ -10,7 +10,7 @@ import * as chat from '../../data/chat-api'
 import { dayLabel } from '../../data/format'
 import { markdownToText } from '../../data/markdown'
 import type { MessageRecord } from '../../data/orbit'
-import { confirmAction, showError, useChatWrite, useFollowedThreads, useIsBlocked, useIsChatAdmin, useSetBlocked } from '../../hooks/chat'
+import { confirmAction, showError, useChatWrite, useCustomEmoji, useFollowedThreads, useIsBlocked, useIsChatAdmin, useSetBlocked } from '../../hooks/chat'
 
 import { useOrbit } from '../../orbit-context'
 import { useConversations, usePeople } from '../../queries'
@@ -89,6 +89,7 @@ export function useMessageSheet({ inThread, composer, loaded, onMarkedUnread }: 
   const run = useChatWrite()
   const words = useMessageText()
   const followed = useFollowedThreads()
+  const customEmoji = useCustomEmoji()
   const [selected, setSelected] = useState<MessageRecord | null>(null)
   const [picking, setPicking] = useState<MessageRecord | null>(null)
   const [reporting, setReporting] = useState<MessageRecord | null>(null)
@@ -157,7 +158,7 @@ export function useMessageSheet({ inThread, composer, loaded, onMarkedUnread }: 
   const items: SheetItem[] = selected
     ? messageActions(selected, user.id, moderator, { inThread, canWrite: composer !== null, authorBlocked: isBlocked(selected.author_id) }).map((action) => ({ key: action, ...ACTION_LOOK[action], onPress: () => runAction(action, selected) }))
     : []
-  const quick = quickReactions(loaded, user.id, 5)
+  const quick = quickReactions(loaded, user.id, customEmoji, 5)
 
   const sheet = (
     <>
