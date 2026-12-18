@@ -27,6 +27,11 @@ type ToolDef struct {
 	Group       string
 	Core        bool
 	Renders     string
+	// Touches says where a result names the resources it shows, by kind (project, task, doc, conversation): JSON
+	// pointers into the structured output, or into the input with the prefix "input:"; "*" stands for each item
+	// of an array, and a final "!" means the pointer must find one. Empty: the tool shows nothing of the
+	// workspace that a member could not see. Nil: unknown, so the assistant treats its result as private.
+	Touches map[string][]string
 }
 
 type extraTool struct {

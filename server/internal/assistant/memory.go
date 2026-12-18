@@ -308,7 +308,7 @@ func parseMemoryInput(args json.RawMessage) (memoryInput, id.ID, error) {
 
 func registerMemoryTools(b *mcp.Toolbox, store *Store) {
 	content := `"content":{"type":"string","maxLength":300,"description":"One short fact, in the third person."}`
-	b.Register(mcp.ToolDef{Name: ToolRemember, Group: memoryGroup, Core: true, Renders: "MemoryReceipt",
+	b.Register(mcp.ToolDef{Name: ToolRemember, Group: memoryGroup, Core: true, Touches: touchesNothing, Renders: "MemoryReceipt",
 		InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["content"],"properties":{` + content + `}}`),
 		Description: "Save a lasting fact about the member for later conversations: a preference, their role, how " +
 			"they work. Only when they state one or ask you to remember. Never secrets. The member sees and can undo it."},
@@ -320,7 +320,7 @@ func registerMemoryTools(b *mcp.Toolbox, store *Store) {
 			saved, err := store.AddMemory(ctx, p.WorkspaceID, p.ActorID, in.Content, SourceAssistant, conversationOf(ctx))
 			return saved, memoryError(err)
 		})
-	b.Register(mcp.ToolDef{Name: ToolUpdateMemory, Group: memoryGroup, Core: true, Renders: "MemoryReceipt",
+	b.Register(mcp.ToolDef{Name: ToolUpdateMemory, Group: memoryGroup, Core: true, Touches: touchesNothing, Renders: "MemoryReceipt",
 		InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["memory_id","content"],` +
 			`"properties":{"memory_id":{"type":"string","description":"A memory id from the prompt."},` + content + `}}`),
 		Description: "Correct a memory about the member when a fact changed."},
@@ -332,7 +332,7 @@ func registerMemoryTools(b *mcp.Toolbox, store *Store) {
 			saved, err := store.changeMemory(ctx, p.WorkspaceID, p.ActorID, memory, in.Content, in.ExpectedVersion)
 			return saved, memoryError(err)
 		})
-	b.Register(mcp.ToolDef{Name: ToolForget, Group: memoryGroup, Core: true, Renders: "MemoryReceipt",
+	b.Register(mcp.ToolDef{Name: ToolForget, Group: memoryGroup, Core: true, Touches: touchesNothing, Renders: "MemoryReceipt",
 		InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["memory_id"],` +
 			`"properties":{"memory_id":{"type":"string","description":"A memory id from the prompt."}}}`),
 		Description: "Forget a memory about the member, when they ask or it is no longer true."},

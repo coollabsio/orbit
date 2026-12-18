@@ -31,12 +31,12 @@ var Groups = []string{"tasks", "planning", "docs", "databases", "mail", "chat", 
 var ErrClientTool = errors.New("this tool is answered by the member")
 
 func registerUITools(b *mcp.Toolbox) {
-	b.Register(mcp.ToolDef{Name: ToolAskUser, Group: uiGroup, Core: true, InputSchema: catalog.AskUserSchema(),
+	b.Register(mcp.ToolDef{Name: ToolAskUser, Group: uiGroup, Core: true, Touches: touchesNothing, InputSchema: catalog.AskUserSchema(),
 		Description: "Ask the member for input with a form of Orbit's own fields and pickers, then wait for the " +
 			"answer. Use it when you need values you cannot find with tools, or a choice only the member can make."},
 		func(context.Context, *apitokens.Principal, json.RawMessage) (any, error) { return nil, ErrClientTool })
 
-	b.Register(mcp.ToolDef{Name: ToolShowUI, Group: uiGroup, Core: true, Annotations: mcp.Annotations{ReadOnly: true},
+	b.Register(mcp.ToolDef{Name: ToolShowUI, Group: uiGroup, Core: true, Touches: touchesNothing, Annotations: mcp.Annotations{ReadOnly: true},
 		InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["spec"],` +
 			`"properties":{"spec":{"type":"object","description":"A json-render spec of the show_ui catalog."}}}`),
 		Description: "Show the member a view built from Orbit's components: tables, stats, lists and live " +
@@ -54,7 +54,7 @@ func registerUITools(b *mcp.Toolbox) {
 			return map[string]bool{"ok": true}, nil
 		})
 
-	b.Register(mcp.ToolDef{Name: ToolFindTools, Group: uiGroup, Core: true, Annotations: mcp.Annotations{ReadOnly: true},
+	b.Register(mcp.ToolDef{Name: ToolFindTools, Group: uiGroup, Core: true, Touches: touchesNothing, Annotations: mcp.Annotations{ReadOnly: true},
 		InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` +
 			`"group":{"type":"string","enum":["` + strings.Join(Groups, `","`) + `"]},` +
 			`"query":{"type":"string","description":"Words in the name or description of the tool."}}}`),

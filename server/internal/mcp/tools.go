@@ -29,7 +29,7 @@ type toolDef struct {
 	// workspaces.
 	wide json.RawMessage
 	// tool is the definition the assistant gets: the tool's fields and the assistant keys of its item (group,
-	// core, renders), which tools/list never shows.
+	// core, renders, touches), which tools/list never shows.
 	tool ToolDef
 }
 
@@ -40,11 +40,12 @@ var definitions = loadDefinitions()
 
 func loadDefinitions() []toolDef {
 	var items []struct {
-		Scope   *apitokens.Scope `json:"scope"`
-		Group   string           `json:"group"`
-		Core    bool             `json:"core"`
-		Renders string           `json:"renders"`
-		Tool    json.RawMessage  `json:"tool"`
+		Scope   *apitokens.Scope    `json:"scope"`
+		Group   string              `json:"group"`
+		Core    bool                `json:"core"`
+		Renders string              `json:"renders"`
+		Touches map[string][]string `json:"touches"`
+		Tool    json.RawMessage     `json:"tool"`
 	}
 	if err := json.Unmarshal(toolsJSON, &items); err != nil {
 		panic("mcp: tools.json: " + err.Error())
@@ -68,7 +69,8 @@ func loadDefinitions() []toolDef {
 		defs = append(defs, toolDef{name: head.Name, scope: item.Scope, raw: item.Tool, schema: head.InputSchema,
 			wide: withWorkspaceArgument(item.Tool, head.InputSchema),
 			tool: ToolDef{Name: head.Name, Description: head.Description, InputSchema: head.InputSchema,
-				Annotations: Annotations(head.Annotations), Group: item.Group, Core: item.Core, Renders: item.Renders}})
+				Annotations: Annotations(head.Annotations), Group: item.Group, Core: item.Core, Renders: item.Renders,
+				Touches: item.Touches}})
 	}
 	return defs
 }
