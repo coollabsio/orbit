@@ -259,7 +259,9 @@ func (w *ws) messageRow(m api.Message) {
 		case m.Kind != "" && m.Kind != "message" && m.Kind != "user":
 			ui.Text(cmpOr(m.Body, m.Kind)).Style(muted)
 		default:
-			markdown.View(m.Body, &markdown.Options{PreserveLineBreaks: true})
+			ui.Dynamic(func() {
+				markdown.View(model.MentionText(m.Body, w.data.Get().People), &markdown.Options{PreserveLineBreaks: true})
+			})
 		}
 		if m.ReplyCount > 0 {
 			ui.Text(itoa(m.ReplyCount)+" replies in the thread, on the web").Style(muted, s.FontSize(12))

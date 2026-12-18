@@ -229,3 +229,11 @@ func TestClosed(t *testing.T) {
 		}
 	}
 }
+
+func TestMentionText(t *testing.T) {
+	people := PeopleByUser([]api.Member{{UserID: "01a28a40-1a84-7a60", DisplayName: "Ada Lovelace"}})
+	got := MentionText("<@01a28a40-1a84-7a60> and <@01a28a40-ffff-0000> look", people)
+	if want := "**@Ada Lovelace** and @someone look"; got != want {
+		t.Errorf("MentionText = %q, want %q", got, want)
+	}
+}

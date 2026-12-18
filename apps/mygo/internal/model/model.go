@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -498,6 +499,19 @@ func nameOf(people map[string]api.Member, userID string) string {
 // PeopleByUser indexes members by their user id, which records name as author, assignee and actor.
 func PeopleByUser(members []api.Member) map[string]api.Member {
 	return ByID(members, func(m api.Member) string { return m.UserID })
+}
+
+var mentionToken = regexp.MustCompile(`<@([0-9a-fA-F-]{8,})>`)
+
+// MentionText shows the mentions of a chat message (`<@user id>`) as `@Name`, as the web does.
+func MentionText(body string, people map[string]api.Member) string {
+	return mentionToken.ReplaceAllStringFunc(body, func(tok string) string {
+		id := mentionToken.FindStringSubmatch(tok)[1]
+		if m, ok := people[id]; ok && m.DisplayName != "" {
+			return "**@" + m.DisplayName + "**"
+		}
+		return "@someone"
+	})
 }
 
 // ChatSection is a heading of the chat list with its conversations.
