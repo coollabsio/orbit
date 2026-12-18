@@ -27,6 +27,8 @@ const (
 	ChunkFinishStep           = aisdk.ChunkFinishStep
 	ChunkTextStart            = aisdk.ChunkTextStart
 	ChunkTextDelta            = aisdk.ChunkTextDelta
+	ChunkReasoningDelta       = aisdk.ChunkReasoningDelta
+	ChunkToolInputDelta       = aisdk.ChunkToolInputDelta
 	ChunkTextEnd              = aisdk.ChunkTextEnd
 	ChunkToolInputStart       = aisdk.ChunkToolInputStart
 	ChunkToolInputAvailable   = aisdk.ChunkToolInputAvailable

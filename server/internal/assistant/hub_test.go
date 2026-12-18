@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -70,10 +71,10 @@ func TestHubFanOutAndUnsubscribe(t *testing.T) {
 	if got := types(drain(t, b)); got != "start text-deltaHel text-deltalo finish" {
 		t.Errorf("b got %s", got)
 	}
-	// A subscriber that comes after the end gets the whole segment, then the end.
+	// A subscriber that comes after the end gets the whole segment, its deltas merged, then the end.
 	late, stopLate := hub.Subscribe(run)
 	defer stopLate()
-	if got := types(drain(t, late)); got != "start text-deltaHel text-deltalo finish" {
+	if got := types(drain(t, late)); got != "start text-deltaHello finish" {
 		t.Errorf("late got %s", got)
 	}
 	// A new segment of the run (a continued run) starts over.
@@ -193,15 +194,163 @@ func TestClusterDeliversChunksAcrossServers(t *testing.T) {
 	defer stop()
 	a.Publish(run, wire.Start("m1"))
 	a.Publish(run, text("Hello"))
-	a.Publish(run, text(strings.Repeat("x", 9000))) // above the payload limit: not sent, the saved step has it
+	long := strings.Repeat("x", 9000) // above one message's limit: sent in pieces
+	a.Publish(run, wire.Chunk{Type: wire.ChunkTextDelta, ID: "u", Delta: long})
 	a.Publish(run, wire.Finish("stop"))
-	if got := types(drain(t, chunks)); got != "start text-deltaHello finish" {
-		t.Errorf("the other server got %s", got)
+	if got := types(drain(t, chunks)); got != "start text-deltaHello text-delta"+long+" finish" {
+		t.Errorf("the other server got %.120s", got)
 	}
 	if !a.Alive(a.server) {
 		t.Error("a server is not alive to itself")
 	}
 	if !a.Alive(b.server) || a.Alive("gone") {
 		t.Error("Alive does not follow the servers heard")
+	}
+}
+
+// linked is two hubs of two servers whose messages reach each other at once: the cluster without Postgres.
+func linked() (a, b *Hub) {
+	a, b = NewHub(nil), NewHub(nil)
+	a.server, b.server = "server-a", "server-b"
+	a.send = func(body json.RawMessage) { b.Subscriber().Receive(context.Background(), a.server, body) }
+	b.send = func(body json.RawMessage) { a.Subscriber().Receive(context.Background(), b.server, body) }
+	return a, b
+}
+
+// A chunk longer than one cluster message reaches the other servers whole, in pieces.
+func TestHubSendsALongChunkInPieces(t *testing.T) {
+	a, b := linked()
+	sent := 0
+	send := a.send
+	a.send = func(body json.RawMessage) {
+		if len(body) > hubPayloadLimit {
+			t.Errorf("a message of %d bytes", len(body))
+		}
+		sent++
+		send(body)
+	}
+	run := id.New()
+	chunks, stop := b.Subscribe(run)
+	defer stop()
+	output := json.RawMessage(`{"text":"` + strings.Repeat("é\\\"x", 10_000) + `"}`)
+	a.Publish(run, wire.Start("m1"))
+	a.Publish(run, wire.Chunk{Type: wire.ChunkToolOutputAvailable, ToolCallID: "c1", Output: output})
+	a.Publish(run, wire.Finish("stop"))
+	got := drain(t, chunks)
+	if len(got) != 3 || got[1].Type != wire.ChunkToolOutputAvailable || string(got[1].Output) != string(output) {
+		t.Fatalf("the other server got %s", types(got))
+	}
+	if sent < 4 {
+		t.Errorf("%d messages: the chunk was not split", sent)
+	}
+}
+
+// Text deltas go to the other servers in few messages, in order, with nothing lost.
+func TestHubBatchesDeltasForOtherServers(t *testing.T) {
+	a, b := linked()
+	var sent []hubMessage
+	send := a.send
+	a.send = func(body json.RawMessage) {
+		var m hubMessage
+		_ = json.Unmarshal(body, &m)
+		sent = append(sent, m)
+		send(body)
+	}
+	run := id.New()
+	chunks, stop := b.Subscribe(run)
+	defer stop()
+	a.Publish(run, wire.Start("m1"))
+	var want strings.Builder
+	for i := range 500 {
+		delta := fmt.Sprintf("w%d ", i)
+		want.WriteString(delta)
+		a.Publish(run, text(delta))
+	}
+	a.Publish(run, wire.Chunk{Type: wire.ChunkTextEnd, ID: "t"})
+	a.Publish(run, wire.Finish("stop"))
+	var got strings.Builder
+	var order []string
+	for _, c := range drain(t, chunks) {
+		got.WriteString(c.Delta)
+		if len(order) == 0 || order[len(order)-1] != string(c.Type) {
+			order = append(order, string(c.Type))
+		}
+	}
+	if got.String() != want.String() {
+		t.Errorf("the other server's text differs: %d bytes, want %d", got.Len(), want.Len())
+	}
+	if strings.Join(order, " ") != "start text-delta text-end finish" {
+		t.Errorf("order %v", order)
+	}
+	if len(sent) > 10 {
+		t.Errorf("%d cluster messages for 500 deltas", len(sent))
+	}
+}
+
+// A late subscriber gets the deltas merged, and a long segment keeps its start and its last marks, so a resume
+// finds the mark of the saved message.
+func TestHubKeepsALongSegmentSmall(t *testing.T) {
+	hub := NewHub(nil)
+	hub.segmentLimit = 20
+	run := id.New()
+	hub.Publish(run, wire.Start("m1"))
+	hub.Publish(run, markChunk(run, RunRunning, 0, ""))
+	for range 1000 {
+		hub.Publish(run, text("a"))
+	}
+	late, stopLate := hub.Subscribe(run)
+	stopLate()
+	if got := types(drain(t, late)); got != "start data text-delta"+strings.Repeat("a", 1000) {
+		t.Errorf("late got %.80s", got)
+	}
+	for saves := 1; saves <= 30; saves++ {
+		hub.Publish(run, wire.Chunk{Type: wire.ChunkToolOutputAvailable, ToolCallID: fmt.Sprint("c", saves), Output: json.RawMessage("1")})
+		hub.Publish(run, markChunk(run, RunRunning, saves, ""))
+	}
+	hub.Publish(run, text("tail"))
+	ch, stop := hub.Subscribe(run)
+	defer stop()
+	resumed := skipSaved(ch, run, 30)
+	hub.Publish(run, wire.Finish("stop"))
+	if got := types(drain(t, resumed)); got != "data text-deltatail finish" {
+		t.Errorf("resumed got %s", got)
+	}
+}
+
+// The runs of a server that stopped are forgotten, and their streams end.
+func TestHubForgetsRunsOfStoppedServers(t *testing.T) {
+	a, b := linked()
+	now := time.Now()
+	b.now = func() time.Time { return now }
+	run := id.New()
+	b.Subscriber().Heard(a.server)
+	a.Publish(run, wire.Start("m1"))
+	a.Publish(run, text("Hel"))
+	a.Publish(run, wire.Chunk{Type: wire.ChunkTextEnd, ID: "t"})
+	chunks, stop := b.Subscribe(run)
+	defer stop()
+	b.Subscriber().Tick(context.Background())
+	if len(b.runs) != 1 {
+		t.Fatal("a run of a live server was forgotten")
+	}
+	now = now.Add(cluster.ServerTimeout + time.Second)
+	b.Subscriber().Tick(context.Background())
+	if got := types(drain(t, chunks)); got != "start text-deltaHel text-end" {
+		t.Errorf("got %s", got)
+	}
+	if len(b.runs) != 0 {
+		t.Errorf("%d runs kept", len(b.runs))
+	}
+}
+
+// A cancel sent by one server reaches the runner of the other.
+func TestHubDeliversCancels(t *testing.T) {
+	a, b := linked()
+	run := id.New()
+	var stopped []id.ID
+	b.OnCancel(func(r id.ID) { stopped = append(stopped, r) })
+	a.SendCancel(run)
+	if len(stopped) != 1 || stopped[0] != run {
+		t.Errorf("stopped %v", stopped)
 	}
 }
