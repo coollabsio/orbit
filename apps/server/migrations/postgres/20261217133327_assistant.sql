@@ -144,6 +144,15 @@ CREATE TABLE assistant_memories (
 );
 CREATE INDEX assistant_memories_user ON assistant_memories(workspace_id, user_id, created_at);
 
+-- A member's own assistant switches in a workspace. No row: the defaults (memory on).
+CREATE TABLE assistant_member_settings (
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    memory_enabled BIGINT NOT NULL DEFAULT 1 CHECK (memory_enabled IN (0, 1)),
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (workspace_id, user_id)
+);
+
 CREATE TABLE assistant_files (
     id TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,

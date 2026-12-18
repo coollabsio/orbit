@@ -107,3 +107,25 @@ test('a failed undo says why and keeps Undo', async () => {
   expect(view.getByText("It changed after the assistant's change. Open it to undo by hand.")).toBeTruthy()
   expect(view.getByRole('button', { name: 'Undo' })).toBeTruthy()
 })
+
+// A memory the assistant saved shows the fact itself, Undo, and a link to the memories page.
+test('a memory receipt shows the fact, Undo and where to manage memories', async () => {
+  const saved = {
+    type: 'dynamic-tool', toolName: 'remember', toolCallId: 'c1', state: 'output-available', input: { content: 'Prefers short answers' },
+    output: { id: 'm1', content: 'Prefers short answers', source: 'assistant' },
+    toolMetadata: { decision: 'receipt', group: 'memory', renders: 'MemoryReceipt' },
+  } as unknown as Part
+  const receipt = { type: 'data-receipt', data: { toolCallId: 'c1', tool: 'remember', undo: true } } as Part
+  const calls: string[] = []
+  const view = render(
+    <Wrapper>
+      <MessageList messages={[user('u1', 'Remember that'), assistant('a1', saved, receipt, run('done'))]} actions={actions([], async (run, call) => void calls.push(`${run}/${call}`))} />
+    </Wrapper>,
+  )
+  expect(view.getByText('Saved to memory', { selector: 'span' })).toBeTruthy()
+  expect(view.getByText('Prefers short answers')).toBeTruthy()
+  expect(view.getByRole('link', { name: 'Manage memories' }).getAttribute('href')).toBe('/profile/assistant')
+  await userEvent.click(view.getByRole('button', { name: 'Undo' }))
+  expect(calls).toEqual(['r1/c1'])
+  expect(view.getByText('Undone')).toBeTruthy()
+})

@@ -95,6 +95,12 @@ test('a receipt names what was done, in the past tense', () => {
   expect(doneTitle('find_tools')).toBe('Loaded tools')
 })
 
+test('a memory receipt says what the assistant did with its memory', () => {
+  expect(doneTitle('remember')).toBe('Saved to memory')
+  expect(doneTitle('update_memory')).toBe('Updated memory')
+  expect(doneTitle('forget')).toBe('Removed from memory')
+})
+
 test('a run has ended once it is done, failed, interrupted or stopped; not while it runs or waits', () => {
   const mark = (status: string) => ({ id: 'a', role: 'assistant', parts: [{ type: 'data-run', id: 'r', data: { status, saves: 1 } }] }) as never
   for (const status of ['done', 'failed', 'interrupted', 'cancelled']) expect(runEnded(mark(status))).toBe(true)

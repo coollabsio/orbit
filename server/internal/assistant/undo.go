@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/coollabsio/orbit/server/internal/apitokens"
-	"github.com/coollabsio/orbit/server/internal/mcp"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
@@ -42,7 +41,7 @@ type undoRecord struct {
 
 // undoable are the tools with an inverse (spec §5.4). before reads what an update changes, before the call.
 var undoable = map[string]struct {
-	before  func(ctx context.Context, box *mcp.Toolbox, p *apitokens.Principal, input map[string]any) map[string]any
+	before  func(r *Runner, ctx context.Context, p *apitokens.Principal, input map[string]any) map[string]any
 	inverse func(input, before, output map[string]any) *inverse
 }{
 	"create_task": {inverse: func(_, _, out map[string]any) *inverse {
@@ -67,6 +66,22 @@ var undoable = map[string]struct {
 		before: read("get_doc", "page_id"),
 		inverse: func(in, before, _ map[string]any) *inverse {
 			return restored("update_doc", "page_id", in, before, keys(in, "page_id", "expected_version"))
+		}},
+	ToolRemember: {inverse: func(_, _, out map[string]any) *inverse {
+		return created(ToolForget, map[string]any{"memory_id": out["id"]}, out)
+	}},
+	ToolUpdateMemory: {
+		before: (*Runner).readMemory,
+		inverse: func(in, before, _ map[string]any) *inverse {
+			return restored(ToolUpdateMemory, "memory_id", in, before, []string{"content"})
+		}},
+	ToolForget: {
+		before: (*Runner).readMemory,
+		inverse: func(_, before, _ map[string]any) *inverse {
+			if before == nil {
+				return nil
+			}
+			return &inverse{Tool: restoreMemory, Input: before}
 		}},
 }
 
@@ -118,10 +133,10 @@ func restored(tool, idKey string, in, before map[string]any, fields []string) *i
 }
 
 // read is a before that reads the item an update changes with tool.
-func read(tool, idKey string) func(ctx context.Context, box *mcp.Toolbox, p *apitokens.Principal, input map[string]any) map[string]any {
-	return func(ctx context.Context, box *mcp.Toolbox, p *apitokens.Principal, input map[string]any) map[string]any {
+func read(tool, idKey string) func(r *Runner, ctx context.Context, p *apitokens.Principal, input map[string]any) map[string]any {
+	return func(r *Runner, ctx context.Context, p *apitokens.Principal, input map[string]any) map[string]any {
 		args, _ := json.Marshal(map[string]any{idKey: input[idKey]})
-		raw, isError, err := box.Call(ctx, p, tool, args)
+		raw, isError, err := r.toolbox.Call(ctx, p, tool, args)
 		if err != nil || isError {
 			return nil
 		}
@@ -147,7 +162,7 @@ func (r *Runner) beforeWrite(ctx context.Context, p *apitokens.Principal, tool s
 	if !ok || u.before == nil {
 		return nil
 	}
-	return u.before(ctx, r.toolbox, p, decodeObject(input))
+	return u.before(r, ctx, p, decodeObject(input))
 }
 
 // undoOf is the undo record of a call that succeeded, or nil when the call cannot be undone.
@@ -226,7 +241,9 @@ func (r *Runner) Undo(ctx context.Context, ws, user, run id.ID, callID string) e
 	}
 	inv.Input["expected_version"] = version
 	args, err := json.Marshal(inv.Input)
-	if err == nil {
+	if err == nil && inv.Tool == restoreMemory {
+		err = r.store.restore(ctx, ws, user, inv.Input)
+	} else if err == nil {
 		var raw json.RawMessage
 		var isError bool
 		raw, isError, err = r.toolbox.Call(ctx, p, inv.Tool, args)

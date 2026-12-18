@@ -1,4 +1,5 @@
 import { actionTitle, doneTitle, priorityNames } from '@orbit/assistant'
+import { router } from 'expo-router'
 import { type ComponentType, type ReactNode, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 
@@ -9,10 +10,10 @@ import { useTheme } from '../../theme'
 import { Button, Icon, StatusIcon, Text } from '../../ui'
 import { entityHref, LabelRef, openEntity, PersonRef, ProjectRef } from './refs'
 
-/** What a renderer gets: the tool's name, input and output, as the message keeps them. */
 /** A write the server can take back: whether it was, and the call that does it (it throws with the reason). */
 export type UndoState = { undone: boolean; run: () => Promise<void> }
 
+/** What a renderer gets: the tool's name, input and output, as the message keeps them, and Undo for a write. */
 export type RendererProps = { name: string; input: unknown; output: unknown; undo?: UndoState }
 
 type Row = Record<string, unknown>
@@ -288,7 +289,6 @@ function DatabaseRows({ output }: RendererProps) {
   )
 }
 
-/** One line for a write that ran: what was done and the thing it changed. */
 /** Undo for a write: the button, then "Undone"; a refusal says why and keeps the button. */
 function UndoControl({ undo }: { undo: UndoState }) {
   const [state, setState] = useState<'idle' | 'busy' | 'done'>(undo.undone ? 'done' : 'idle')
@@ -319,6 +319,7 @@ function UndoControl({ undo }: { undo: UndoState }) {
   )
 }
 
+/** One line for a write that ran: what was done, the thing it changed, and Undo when the server can take it back. */
 function ChangeReceipt({ name, output, undo }: RendererProps) {
   const { colors } = useTheme()
   const record = asRecord(output)
@@ -335,6 +336,23 @@ function ChangeReceipt({ name, output, undo }: RendererProps) {
         </Pressable>
       ) : null}
       {undo ? <UndoControl undo={undo} /> : null}
+    </View>
+  )
+}
+
+/** A memory the assistant saved, changed or forgot: the fact itself, Undo, and the screen where the member manages memories. */
+function MemoryReceipt({ name, output, undo }: RendererProps) {
+  const { colors } = useTheme()
+  const content = text(asRecord(output).content)
+  return (
+    <View className="min-w-0 flex-row flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
+      <Icon name="magicStar" size={16} color={colors.primary} />
+      <Text className="text-[13px]">{doneTitle(name)}</Text>
+      <Pressable accessibilityRole="link" onPress={() => router.push('/settings/assistant')} className="active:opacity-60">
+        <Text className="text-[12px] text-muted-foreground">Manage memories</Text>
+      </Pressable>
+      {undo ? <UndoControl undo={undo} /> : null}
+      {content ? <Text className={`w-full text-[13px] text-muted-foreground ${name === 'forget' ? 'line-through' : ''}`}>{content}</Text> : null}
     </View>
   )
 }
@@ -374,6 +392,7 @@ export const renderers: Record<string, ComponentType<RendererProps>> = {
   MailThread,
   MailThreadList,
   MemberList,
+  MemoryReceipt,
   TaskCard,
   TaskList,
 }

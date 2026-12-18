@@ -284,6 +284,7 @@ func (s *Store) DeleteAccount(ctx context.Context, userID id.ID, requestID strin
 		"DELETE FROM assistant_files WHERE user_id = $1",
 		"DELETE FROM assistant_automations WHERE user_id = $1",
 		"DELETE FROM assistant_credentials WHERE user_id = $1",
+		"DELETE FROM assistant_member_settings WHERE user_id = $1",
 	} {
 		if _, err := tx.ExecContext(ctx, statement, userID); err != nil {
 			return err

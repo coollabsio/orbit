@@ -5,7 +5,14 @@
  */
 import {
   cancelAssistantRun,
+  clearAssistantMemories,
   createAssistantConversation,
+  createAssistantMemory,
+  deleteAssistantMemory,
+  getAssistantPreferences,
+  listAssistantMemories,
+  saveAssistantPreferences,
+  updateAssistantMemory,
   deleteAssistantConversation,
   getAssistantConversation,
   getAssistantInstanceSettings,
@@ -26,8 +33,11 @@ import type {
   AssistantConversationDetail,
   AssistantInstanceBody,
   AssistantInstanceSettings,
+  AssistantMemory,
+  AssistantMemoryPage,
   AssistantModelBody,
   AssistantPageContext,
+  AssistantPreferences,
   AssistantStatus,
   AssistantWorkspaceBody,
   AssistantWorkspaceSettings,
@@ -41,8 +51,11 @@ export type {
   AssistantConversation,
   AssistantConversationDetail,
   AssistantInstanceSettings,
+  AssistantMemory,
+  AssistantMemoryPage,
   AssistantModelBody,
   AssistantPageContext,
+  AssistantPreferences,
   AssistantStatus,
   AssistantWorkspaceSettings,
 }
@@ -53,6 +66,8 @@ export const assistantKeys = {
   conversation: (workspaceId: string, id: string) => ['assistant', workspaceId, 'conversation', id] as const,
   settings: (workspaceId: string) => ['assistant', workspaceId, 'settings'] as const,
   instance: ['admin', 'assistant'] as const,
+  memories: (workspaceId: string) => ['assistant', workspaceId, 'memories'] as const,
+  preferences: (workspaceId: string) => ['assistant', workspaceId, 'preferences'] as const,
 }
 
 export async function assistantStatus(client: OrbitClient, workspaceId: string): Promise<AssistantStatus> {
@@ -82,6 +97,40 @@ export async function undoCall(client: OrbitClient, workspaceId: string, runId: 
   } catch (error) {
     throw new Error(problemMessage(error instanceof Error ? error : undefined) ?? 'Could not undo. Try again.')
   }
+}
+
+/** The member's own memories in the workspace, and how many they may keep. */
+export async function memories(client: OrbitClient, workspaceId: string): Promise<AssistantMemoryPage> {
+  return (await listAssistantMemories({ client, path: { workspace_id: workspaceId }, throwOnError: true })).data
+}
+
+export async function addMemory(client: OrbitClient, workspaceId: string, content: string): Promise<AssistantMemory> {
+  return (await createAssistantMemory({ client, path: { workspace_id: workspaceId }, body: { content }, throwOnError: true })).data
+}
+
+export async function editMemory(client: OrbitClient, workspaceId: string, id: string, content: string): Promise<AssistantMemory> {
+  return (await updateAssistantMemory({ client, path: { workspace_id: workspaceId, memory_id: id }, body: { content }, throwOnError: true })).data
+}
+
+export async function deleteMemory(client: OrbitClient, workspaceId: string, id: string): Promise<void> {
+  await deleteAssistantMemory({ client, path: { workspace_id: workspaceId, memory_id: id }, throwOnError: true })
+}
+
+export async function clearMemories(client: OrbitClient, workspaceId: string): Promise<void> {
+  await clearAssistantMemories({ client, path: { workspace_id: workspaceId }, throwOnError: true })
+}
+
+export async function preferences(client: OrbitClient, workspaceId: string): Promise<AssistantPreferences> {
+  return (await getAssistantPreferences({ client, path: { workspace_id: workspaceId }, throwOnError: true })).data
+}
+
+export async function savePreferences(client: OrbitClient, workspaceId: string, body: AssistantPreferences): Promise<AssistantPreferences> {
+  return (await saveAssistantPreferences({ client, path: { workspace_id: workspaceId }, body, throwOnError: true })).data
+}
+
+/** Who saved a memory, as the web's Account → Assistant says it. */
+export function memorySource(memory: AssistantMemory): string {
+  return memory.source === 'assistant' ? 'Saved by the assistant' : 'Written by you'
 }
 
 /** Stops the run. The open stream then ends with the run's last state. */

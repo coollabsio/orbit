@@ -146,7 +146,12 @@ export function actionTitle(name: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-const special: Record<string, string> = { find_tools: 'Loaded tools', [showUITool]: 'Showed a view' }
+const special: Record<string, string> = {
+  find_tools: 'Loaded tools',
+  [showUITool]: 'Showed a view',
+  remember: 'Saved to memory',
+  forget: 'Removed from memory',
+}
 
 // What a call did, for a receipt: update_task → "Updated a task".
 export function doneTitle(name: string): string {

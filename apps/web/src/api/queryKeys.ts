@@ -13,6 +13,9 @@ export const queryKeys = {
     settings: (workspaceId: string) => [...workspace(workspaceId), 'assistant', 'settings'] as const,
     /** Admin → AI. */
     instance: ['admin', 'assistant'] as const,
+    /** The caller's own memories and switches (Account → Assistant). */
+    memories: (workspaceId: string) => [...workspace(workspaceId), 'assistant', 'memories'] as const,
+    preferences: (workspaceId: string) => [...workspace(workspaceId), 'assistant', 'preferences'] as const,
   },
   github: {
     /** The signed-in member's GitHub connection in this workspace. */

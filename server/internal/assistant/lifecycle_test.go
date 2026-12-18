@@ -30,6 +30,8 @@ func seedAssistantData(t *testing.T, database *db.Database, ws, user id.ID) {
 			"updated_at) VALUES ($1, $2, $3, 'Prefers Fridays', 'assistant', $4, $5, $5)", []any{id.New(), ws, user, conv.ID, now}},
 		{"INSERT INTO assistant_automations (id, workspace_id, user_id, name, instruction, cron, timezone, created_at, " +
 			"updated_at) VALUES ($1, $2, $3, 'Weekly', 'Summarize', '0 9 * * 1', 'UTC', $4, $4)", []any{id.New(), ws, user, now}},
+		{"INSERT INTO assistant_member_settings (workspace_id, user_id, memory_enabled, updated_at) VALUES ($1, $2, 0, $3)",
+			[]any{ws, user, now}},
 		{"INSERT INTO assistant_files (id, workspace_id, user_id, conversation_id, name, media_type, size, storage_key, " +
 			"created_at) VALUES ($1, $2, $3, $4, 'a.txt', 'text/plain', 1, 'k', $5)", []any{id.New(), ws, user, conv.ID, now}},
 	} {
@@ -43,7 +45,7 @@ func assistantRows(t *testing.T, database *db.Database, ws, user id.ID) int64 {
 	t.Helper()
 	var total int64
 	for _, table := range []string{"assistant_conversations", "assistant_credentials", "assistant_memories",
-		"assistant_automations", "assistant_files"} {
+		"assistant_automations", "assistant_files", "assistant_member_settings"} {
 		var n int64
 		if err := database.Pool().QueryRowContext(context.Background(), "SELECT COUNT(*) FROM "+table+
 			" WHERE workspace_id = $1 AND user_id = $2", ws, user).Scan(&n); err != nil {
@@ -65,8 +67,8 @@ func TestDeleteAccountRemovesAssistantData(t *testing.T) {
 		if n := assistantRows(t, database, f.ws, f.member); n != 0 {
 			t.Fatalf("member rows after account deletion = %d", n)
 		}
-		if n := assistantRows(t, database, f.ws, f.owner); n != 5 {
-			t.Fatalf("owner rows = %d, want 5", n)
+		if n := assistantRows(t, database, f.ws, f.owner); n != 6 {
+			t.Fatalf("owner rows = %d, want 6", n)
 		}
 	})
 }
@@ -93,8 +95,8 @@ func TestRemoveMemberRemovesAssistantDataOfThatWorkspace(t *testing.T) {
 		if n := assistantRows(t, database, f.ws, f.member); n != 0 {
 			t.Fatalf("rows in the left workspace = %d", n)
 		}
-		if n := assistantRows(t, database, other, f.member); n != 5 {
-			t.Fatalf("rows in the other workspace = %d, want 5", n)
+		if n := assistantRows(t, database, other, f.member); n != 6 {
+			t.Fatalf("rows in the other workspace = %d, want 6", n)
 		}
 	})
 }

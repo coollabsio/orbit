@@ -98,3 +98,36 @@ export function useTestInstanceAI() {
   const { client } = useOrbit()
   return useMutation({ mutationFn: (body: assistant.AssistantModelBody) => assistant.testInstanceAI(client, body) })
 }
+
+/** The member's own memories here (Account → Assistant). */
+export function useMemories() {
+  const { client, workspaceId } = useOrbit()
+  return useQuery({ queryKey: assistantKeys.memories(workspaceId), queryFn: () => assistant.memories(client, workspaceId) })
+}
+
+/** Add, edit, delete and clear memories; each refreshes the list. */
+export function useMemoryWrites() {
+  const { client, workspaceId } = useOrbit()
+  const queryClient = useQueryClient()
+  const onSuccess = () => queryClient.invalidateQueries({ queryKey: assistantKeys.memories(workspaceId) })
+  return {
+    add: useMutation({ mutationFn: (content: string) => assistant.addMemory(client, workspaceId, content), onSuccess }),
+    edit: useMutation({ mutationFn: ({ id, content }: { id: string; content: string }) => assistant.editMemory(client, workspaceId, id, content), onSuccess }),
+    remove: useMutation({ mutationFn: (id: string) => assistant.deleteMemory(client, workspaceId, id), onSuccess }),
+    clear: useMutation({ mutationFn: () => assistant.clearMemories(client, workspaceId), onSuccess }),
+  }
+}
+
+export function useAssistantPreferences() {
+  const { client, workspaceId } = useOrbit()
+  return useQuery({ queryKey: assistantKeys.preferences(workspaceId), queryFn: () => assistant.preferences(client, workspaceId) })
+}
+
+export function useSaveAssistantPreferences() {
+  const { client, workspaceId } = useOrbit()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: assistant.AssistantPreferences) => assistant.savePreferences(client, workspaceId, body),
+    onSuccess: (data) => queryClient.setQueryData(assistantKeys.preferences(workspaceId), data),
+  })
+}

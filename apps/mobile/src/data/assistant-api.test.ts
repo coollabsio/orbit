@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { CONTRACT_ID } from '@orbit/api/generated/contract'
 import type { UIMessage } from 'ai'
 
-import { assistantPaths, assistantTransport, connectedText, modelBody, pageContext, problemMessage, savedOverride } from './assistant-api'
+import { addMemory, assistantPaths, assistantTransport, clearMemories, connectedText, deleteMemory, editMemory, memories, memorySource, modelBody, pageContext, problemMessage, savedOverride, savePreferences } from './assistant-api'
 
 type Call = { url: string; method: string; headers: Headers; body: unknown }
 
@@ -90,4 +90,41 @@ test('a continuation posts only the answered calls of the assistant message', as
   } as unknown as UIMessage
   await transport.sendMessages({ trigger: 'submit-message', chatId: 'c1', messageId: undefined, messages: [message, assistant], abortSignal: undefined })
   expect(calls[0].body).toEqual({ message: { id: 'a1', role: 'assistant', parts: [answered] }, context: { route: '/' } })
+})
+
+test('memory calls go to the member\'s own memories and switches in the workspace', async () => {
+  const seen: string[] = []
+  const { createOrbitClient } = await import('@orbit/api/client')
+  const client = createOrbitClient({
+    baseUrl: 'https://orbit.test',
+    token: () => 'session-token',
+    fetch: async (request: Request) => {
+      const body = request.method === 'GET' || request.method === 'DELETE' ? '' : ` ${await request.text()}`
+      seen.push(`${request.method} ${new URL(request.url).pathname.replace('/api/v1/workspaces/w1/assistant', '')}${body}`)
+      if (request.method === 'DELETE') return new Response(null, { status: 204 })
+      if (new URL(request.url).pathname.endsWith('/preferences')) return Response.json({ memory_enabled: false })
+      if (request.method === 'GET') return Response.json({ memories: [], limit: 50 })
+      return Response.json({ id: 'm1', content: 'Works in Berlin', source: 'user', conversation_id: null, created_at: 1, updated_at: 1, version: 1 })
+    },
+  })
+  expect(await memories(client, 'w1')).toEqual({ memories: [], limit: 50 })
+  await addMemory(client, 'w1', 'Works in Berlin')
+  await editMemory(client, 'w1', 'm1', 'Works in Lisbon')
+  await deleteMemory(client, 'w1', 'm1')
+  await clearMemories(client, 'w1')
+  expect(await savePreferences(client, 'w1', { memory_enabled: false })).toEqual({ memory_enabled: false })
+  expect(seen).toEqual([
+    'GET /memories',
+    'POST /memories {"content":"Works in Berlin"}',
+    'PATCH /memories/m1 {"content":"Works in Lisbon"}',
+    'DELETE /memories/m1',
+    'DELETE /memories',
+    'PUT /preferences {"memory_enabled":false}',
+  ])
+})
+
+test('a memory says who saved it', () => {
+  const at = Date.UTC(2026, 11, 18)
+  expect(memorySource({ id: 'm1', content: 'x', source: 'assistant', conversation_id: null, created_at: at, updated_at: at, version: at })).toBe('Saved by the assistant')
+  expect(memorySource({ id: 'm1', content: 'x', source: 'user', conversation_id: null, created_at: at, updated_at: at, version: at })).toBe('Written by you')
 })

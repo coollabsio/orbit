@@ -117,6 +117,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
           { to: '/profile/appearance', label: 'Appearance', icon: Brush },
           { to: '/profile/notifications', label: 'Notifications', icon: Bell },
           { to: '/profile/shortcuts', label: 'Keyboard shortcuts', icon: Keyboard },
+          { to: '/profile/assistant', label: 'Assistant', icon: MagicStar },
         ],
       },
       {

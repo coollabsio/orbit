@@ -107,6 +107,7 @@ type Runner struct {
 func NewRunner(store *Store, settings *Settings, toolbox *mcp.Toolbox, hub *Hub, open func(model.Config) (model.Model, error),
 	serverID string) *Runner {
 	registerUITools(toolbox)
+	registerMemoryTools(toolbox, store)
 	r := &Runner{store: store, settings: settings, toolbox: toolbox, hub: hub, open: open, serverID: serverID,
 		backoff: []time.Duration{time.Second, 4 * time.Second}, now: time.Now, outputLimit: maxToolOutput,
 		active: map[id.ID]context.CancelCauseFunc{}, naming: map[id.ID]context.CancelFunc{}}
@@ -188,6 +189,7 @@ type runState struct {
 	usage    []model.Usage
 	saves    int          // the saves of the message, as its data-run part counts them
 	undo     []undoRecord // the inverses of the writes since the last save
+	memory   bool         // the member has memory on: the memory tools are offered
 }
 
 // runMark is the data of a message's data-run part: the run's status and how often the message was saved. The
@@ -237,6 +239,7 @@ type prepared struct {
 	page     string
 	conv     Conversation
 	messages []Message
+	memory   bool // the member has memory on
 }
 
 func (r *Runner) prepare(ctx context.Context, ws, user, conv id.ID, page *PageContext) (prepared, error) {
@@ -262,6 +265,10 @@ func (r *Runner) prepare(ctx context.Context, ws, user, conv id.ID, page *PageCo
 		return out, err
 	}
 	facts.Now = r.now()
+	if out.memory, facts.Memories, err = r.store.memoryPrompt(ctx, ws, user); err != nil {
+		return out, err
+	}
+	facts.MemoryOn = out.memory
 	out.page = pageSummary(ctx, r.toolbox, p, page)
 	facts.Page = out.page
 	out.resolved, out.model, out.system = resolved, m, systemPrompt(facts)
@@ -331,7 +338,7 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (id.ID, error) {
 	}
 	st := &runState{row: row, resolved: pre.resolved, model: pre.model, system: pre.system, history: history,
 		message: wire.Message{ID: assistant.ID, Role: wire.RoleAssistant, Parts: []wire.Part{}}, seq: assistant.Seq,
-		loaded: pre.conv.LoadedGroups, page: pre.page}
+		loaded: pre.conv.LoadedGroups, page: pre.page, memory: pre.memory}
 	r.launch(runCtx, release, st, func(_ context.Context, emit func(wire.Chunk)) {
 		if st.page != "" {
 			emit(wire.Data("context", map[string]string{"summary": st.page}, false))
@@ -391,7 +398,7 @@ func (r *Runner) loop(ctx context.Context, st *runState, emit func(wire.Chunk)) 
 			r.fail(ctx, st, err)
 			return
 		}
-		offered, tools := r.tools(p, st.loaded)
+		offered, tools := r.tools(p, st.loaded, st.memory)
 		emit(wire.Chunk{Type: wire.ChunkStartStep})
 		mark := len(st.chunks)
 		req := model.Request{System: st.system, Messages: forModel(append(slices.Clone(st.history), r.current(st)), modelBudget),
@@ -435,11 +442,11 @@ func (r *Runner) current(st *runState) wire.Message {
 }
 
 // tools are the tools a step offers: the core set and the loaded groups, as p may call them.
-func (r *Runner) tools(p *apitokens.Principal, loaded []string) (map[string]mcp.ToolDef, []model.Tool) {
+func (r *Runner) tools(p *apitokens.Principal, loaded []string, memory bool) (map[string]mcp.ToolDef, []model.Tool) {
 	offered := map[string]mcp.ToolDef{}
 	var tools []model.Tool
 	for _, def := range r.toolbox.List(p) {
-		if !def.Core && !slices.Contains(loaded, def.Group) {
+		if (!def.Core && !slices.Contains(loaded, def.Group)) || (!memory && def.Group == memoryGroup) {
 			continue
 		}
 		offered[def.Name] = def
@@ -572,7 +579,7 @@ func isObject(raw json.RawMessage) bool {
 func (r *Runner) run(ctx context.Context, st *runState, p *apitokens.Principal, def mcp.ToolDef, callID string,
 	input json.RawMessage, emit func(wire.Chunk)) {
 	before := r.beforeWrite(ctx, p, def.Name, input)
-	out, isError, err := r.toolbox.Call(ctx, p, def.Name, input)
+	out, isError, err := r.toolbox.Call(withConversation(ctx, st.row.ConversationID), p, def.Name, input)
 	if err != nil {
 		toolError(emit, callID, err.Error())
 		return
@@ -961,7 +968,7 @@ func (r *Runner) Continue(ctx context.Context, conv id.ID, answers wire.Message)
 		history = append(history, m)
 	}
 	st := &runState{row: claimed, resolved: pre.resolved, model: pre.model, system: pre.system, seq: waiting.Seq,
-		loaded: pre.conv.LoadedGroups}
+		loaded: pre.conv.LoadedGroups, memory: pre.memory}
 	if saved == nil {
 		release()
 		return id.ID{}, ErrNotFound

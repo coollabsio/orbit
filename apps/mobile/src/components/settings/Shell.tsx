@@ -67,6 +67,7 @@ export const ACCOUNT_NAV: readonly SettingsNavItem[] = [
   { href: '/settings/blocked-people', label: 'Blocked people', icon: 'shieldCross' },
   { href: '/settings/appearance', label: 'Appearance', icon: 'brush' },
   { href: '/settings/notifications', label: 'Notifications', icon: 'bell' },
+  { href: '/settings/assistant', label: 'Assistant', icon: 'magicStar' },
   { href: '/settings/agentic', label: 'Agentic', icon: 'robot' },
 ]
 

@@ -16,7 +16,7 @@ function changedLink(name: string, output: unknown): { to: string; label: string
 }
 
 /** Undo for a write: the button, then "Undone"; a refusal says why and keeps the button. */
-function UndoControl({ undo }: { undo: UndoState }) {
+export function UndoControl({ undo }: { undo: UndoState }) {
   const [state, setState] = useState<'idle' | 'busy' | 'done'>(undo.undone ? 'done' : 'idle')
   const [error, setError] = useState<string | null>(null)
   if (state === 'done' || undo.undone) return <span className="ml-auto shrink-0 text-xs text-muted-foreground">Undone</span>
