@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Pressable, useWindowDimensions, View, type ViewInstance } from 'react-native'
-import { Modal } from './Modal'
+import { Modal, useAfterDismiss } from './Modal'
 
 import type { SheetAction } from '../components/settings/Dialog'
 import { useTheme } from '../theme'
@@ -22,12 +22,13 @@ export function DropdownMenu({ actions, ...trigger }: Omit<IconButtonProps, 'onP
   const { width: screenWidth } = useWindowDimensions()
   const open = () => anchorRef.current?.measureInWindow((x, y, width, height) => setAnchor({ y: y + height + GAP, right: Math.max(EDGE, screenWidth - x - width) }))
   const close = () => setAnchor(null)
+  const after = useAfterDismiss()
   return (
     <>
       <View ref={anchorRef} collapsable={false}>
         <IconButton {...trigger} onPress={open} />
       </View>
-      <Modal visible={anchor !== null} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
+      <Modal visible={anchor !== null} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={close} onDismiss={after.onDismiss}>
         <Pressable accessibilityLabel="Close" onPress={close} className="flex-1">
           {anchor ? (
             <View accessibilityRole="menu" className="min-w-44 rounded-lg border border-border bg-popover p-1 shadow-md" style={{ position: 'absolute', top: anchor.y, right: anchor.right }}>
@@ -38,8 +39,8 @@ export function DropdownMenu({ actions, ...trigger }: Omit<IconButtonProps, 'onP
                   accessibilityState={{ disabled: action.disabled }}
                   disabled={action.disabled}
                   onPress={() => {
+                    after.later(action.onPress)
                     close()
-                    action.onPress()
                   }}
                   className={`h-9 flex-row items-center gap-2 rounded-md px-2 active:bg-muted ${action.disabled ? 'opacity-50' : ''}`}
                 >
