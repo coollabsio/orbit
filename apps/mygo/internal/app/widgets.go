@@ -17,7 +17,7 @@ func itoa(n int) string { return strconv.Itoa(n) }
 func labeled(label string, input func() ui.Element) ui.Element {
 	var el ui.Element
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-		ui.Text(label).Style(s.FontSize(13), s.FontWeight(600))
+		ui.Text(label).AccessHidden(true).Style(s.FontSize(13), s.FontWeight(600))
 		el = input().Label(label).Style(s.Width(s.Fill))
 	})
 	return el

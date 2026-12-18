@@ -82,7 +82,7 @@ func (a *App) signIn() {
 							Keyboard(ui.KeyboardEmail).Autofill(ui.AutofillEmail).Autocorrect(false).Capitalize(ui.CapitalizeNone).Element
 					})
 					labeled("Password", func() ui.Element {
-						return ui.TextInput(password).Placeholder("Password").Password(true).
+						return ui.TextInput(password).Placeholder("Your password").Password(true).
 							Autofill(ui.AutofillPassword).OnSubmit(submit).Element
 					})
 				}, func() {
