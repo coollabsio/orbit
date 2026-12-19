@@ -51,6 +51,7 @@ func RegisterConversations(r *httpx.Router, auth *session.Authenticator, runner 
 	r.Handle("POST "+base+"/{conversation_id}/cancel", h.cancel)
 	r.Handle("POST /api/v1/workspaces/{workspace_id}/assistant/runs/{run_id}/calls/{call_id}/undo", h.undo)
 	registerMemories(r, h)
+	registerAutomations(r, h)
 }
 
 func unavailable() *httpx.Error {

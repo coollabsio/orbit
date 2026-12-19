@@ -14033,6 +14033,65 @@ export type AssistantPreferences = {
     memory_enabled: boolean;
 };
 
+export type AssistantAutomation = {
+    created_at: number;
+    enabled: boolean;
+    /**
+     * How many runs in a row failed; at three the automation turns off.
+     */
+    failures: number;
+    id: string;
+    instruction: string;
+    last_run_at: number | null;
+    name: string;
+    /**
+     * When it runs next; null while it is off.
+     */
+    next_run_at: number | null;
+    /**
+     * A five-field cron (minute, hour, day of month, month, day of week), at most hourly, read in `timezone`.
+     */
+    schedule: string;
+    /**
+     * When it runs, in words: `Mondays at 9:00 (Berlin time)`.
+     */
+    schedule_text: string;
+    /**
+     * An IANA time zone.
+     */
+    timezone: string;
+    updated_at: number;
+};
+
+export type AssistantAutomationPage = {
+    automations: Array<AssistantAutomation>;
+    limit: number;
+};
+
+/**
+ * A new automation needs every field but `enabled`; a change sends the fields that change.
+ */
+export type AssistantAutomationBody = {
+    enabled?: boolean | null;
+    instruction?: string | null;
+    name?: string | null;
+    schedule?: string | null;
+    timezone?: string | null;
+};
+
+export type AssistantAutomationRun = {
+    conversation_id: string;
+    ended_at: number | null;
+    error: string | null;
+    started_at: number;
+    status: 'running' | 'awaiting_approval' | 'awaiting_input' | 'done' | 'failed' | 'interrupted' | 'cancelled';
+    title: string;
+};
+
+export type AssistantAutomationRunPage = {
+    runs: Array<AssistantAutomationRun>;
+};
+
 export type AssistantQuota = {
     limit: number;
     resets_at: number;
@@ -64614,6 +64673,287 @@ export type SaveAssistantPreferencesResponses = {
 };
 
 export type SaveAssistantPreferencesResponse = SaveAssistantPreferencesResponses[keyof SaveAssistantPreferencesResponses];
+
+export type ListAssistantAutomationsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/assistant/automations';
+};
+
+export type ListAssistantAutomationsErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, assistant_unavailable
+     */
+    403: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type ListAssistantAutomationsError = ListAssistantAutomationsErrors[keyof ListAssistantAutomationsErrors];
+
+export type ListAssistantAutomationsResponses = {
+    200: AssistantAutomationPage;
+};
+
+export type ListAssistantAutomationsResponse = ListAssistantAutomationsResponses[keyof ListAssistantAutomationsResponses];
+
+export type CreateAssistantAutomationData = {
+    body: AssistantAutomationBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/assistant/automations';
+};
+
+export type CreateAssistantAutomationErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, assistant_unavailable
+     */
+    403: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, assistant_automation_limit
+     */
+    409: WorkspaceProblem;
+    /**
+     * assistant_automation_invalid
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type CreateAssistantAutomationError = CreateAssistantAutomationErrors[keyof CreateAssistantAutomationErrors];
+
+export type CreateAssistantAutomationResponses = {
+    201: AssistantAutomation;
+};
+
+export type CreateAssistantAutomationResponse = CreateAssistantAutomationResponses[keyof CreateAssistantAutomationResponses];
+
+export type DeleteAssistantAutomationData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        automation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/assistant/automations/{automation_id}';
+};
+
+export type DeleteAssistantAutomationErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, assistant_unavailable
+     */
+    403: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type DeleteAssistantAutomationError = DeleteAssistantAutomationErrors[keyof DeleteAssistantAutomationErrors];
+
+export type DeleteAssistantAutomationResponses = {
+    204: void;
+};
+
+export type DeleteAssistantAutomationResponse = DeleteAssistantAutomationResponses[keyof DeleteAssistantAutomationResponses];
+
+export type UpdateAssistantAutomationData = {
+    body: AssistantAutomationBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        automation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/assistant/automations/{automation_id}';
+};
+
+export type UpdateAssistantAutomationErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, assistant_unavailable
+     */
+    403: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * assistant_automation_invalid
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type UpdateAssistantAutomationError = UpdateAssistantAutomationErrors[keyof UpdateAssistantAutomationErrors];
+
+export type UpdateAssistantAutomationResponses = {
+    200: AssistantAutomation;
+};
+
+export type UpdateAssistantAutomationResponse = UpdateAssistantAutomationResponses[keyof UpdateAssistantAutomationResponses];
+
+export type ListAssistantAutomationRunsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        automation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/assistant/automations/{automation_id}/runs';
+};
+
+export type ListAssistantAutomationRunsErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, assistant_unavailable
+     */
+    403: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type ListAssistantAutomationRunsError = ListAssistantAutomationRunsErrors[keyof ListAssistantAutomationRunsErrors];
+
+export type ListAssistantAutomationRunsResponses = {
+    200: AssistantAutomationRunPage;
+};
+
+export type ListAssistantAutomationRunsResponse = ListAssistantAutomationRunsResponses[keyof ListAssistantAutomationRunsResponses];
 
 export type UploadAssistantFileData = {
     body: AssistantFileUploadBody;
