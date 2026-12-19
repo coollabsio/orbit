@@ -42,14 +42,53 @@ in the app.
 **What `apps/web` does in the app.** `apps/web/src/lib/orbitApp.ts` detects the app (`OrbitApp/` in the user agent and
 `window.mygo`). Only then:
 
-- the sign-in page shows the server and "Change server" instead of the passkey and provider buttons, which are bound to
-  the server's origin;
-- the Notifications page's "This device" turns on the app's push (`OrbitApp.EnablePush`) instead of Web Push.
+- the sign-in page shows the server and "Change server";
+- passkey and provider sign-in (Google, GitHub, SSO) go through the system's browser (below);
+- copied links (task, message, view and webhook links) use the server's origin (`linkOrigin()`), not
+  `http://127.0.0.1:<port>`;
+- the Notifications page's "This device" turns on the app's push (`OrbitApp.EnablePush`) instead of Web Push;
+- a notice says when the server runs an older Orbit than the embedded web app (below).
 
 A browser renders exactly what it did.
 
-**Links.** Links to other sites open in the system's browser, and links to the Orbit server open in the app. MyGo lays
-pages out inside the safe area, and the web views of iOS, Android and macOS take file inputs.
+**Passkey and provider sign-in.** Both are bound to the server's origin, so the web view cannot run them. The app
+uses the server's native flows, as the Expo app does, and the server needs no change:
+
+1. The page makes a PKCE verifier, keeps it in `sessionStorage`, and starts the flow with its S256 challenge and the
+   redirect `orbit://auth/callback` (always allowed by the server): `POST /api/v1/auth/providers/{provider}/start`,
+   or `POST /api/v1/auth/passkey/app/start` for a passkey.
+2. `OrbitApp.OpenBrowser` opens the answer's `authorize_url` in the system's browser (http and https only). For a
+   passkey, that is the server's own `/login/app` page, which runs WebAuthn on the server's origin.
+3. The server sends the browser to `orbit://auth/callback?handoff=…`. The OS gives the link to the app, which loads
+   `/login/callback#handoff=…`.
+4. The page trades the handoff and its verifier at `POST /api/v1/auth/providers/exchange`. The app keeps the
+   session token. A handoff without this launch's verifier (another app, an old link) only shows "Sign-in expired".
+
+The app registers `orbit://` in `Info.plist` (iOS, macOS), an intent filter (Android), the `.desktop` file (deb, rpm)
+or the registry (Windows); `mygo dev` and the tar.gz register it at launch. On Linux and Windows, a second launch with
+the link hands it to the running app and quits. Where the passkey comes from depends on the browser:
+
+| Platform | Passkey |
+|---|---|
+| iOS, macOS | Safari or the default browser: iCloud Keychain; then the browser asks to open Orbit |
+| Android | Chrome: Google Password Manager |
+| Windows | Windows Hello |
+| Linux | No platform passkeys: a security key, or a phone through the browser's QR code (Chrome) |
+
+Passkeys need the server at a domain name (or `localhost`), not at an IP address. If the OS ends the app while the
+browser is open, the verifier is gone and the user starts again. Adding a passkey happens in a browser: the app's
+Security page says so, and the passkey then signs in in the app. The Expo app uses the same `orbit://` scheme and
+identifier, so only one of the two apps should be installed on a device.
+
+**The server's address and version.** The app adds `<meta name="orbit-app-server" content="…">` to the page, which
+gives copied links their origin. `OrbitApp.Info` returns the embedded web app's version (`orbit-version`, which
+`scripts/frontend.sh` writes from `scripts/version.sh`). The page compares it with the `version` of
+`GET /api/v1/auth/options`; if the server is older or gives no version, a dismissible notice asks to update the
+server. Dismissing it holds for that server, server version and app version.
+
+**Links.** Links to other sites open in the system's browser, and links to the Orbit server open in the app. An
+`orbit://<path>` link opens `<path>` in the app. MyGo lays pages out inside the safe area, and the web views of iOS,
+Android and macOS take file inputs.
 
 ## Run it
 
@@ -89,9 +128,7 @@ A tapped notification opens its page in the app.
 
 ## Not in the app yet
 
-- Passkeys and provider sign-in (Google, GitHub, SSO). The Expo app signs in with providers through
-  `/api/v1/auth/providers/exchange` and an `orbit://` callback; the app could do the same.
-- Copied links (`window.location.origin`) point to `http://127.0.0.1:<port>`, not to the server.
+- Adding a passkey in the app (see above).
 - After a sign-up, the app asks to sign in: the sign-up's session is a cookie, which the app does not keep.
 - The status bar follows the system's theme, not Orbit's (Jean's `set_mobile_theme`).
 - Downloads and exports from the web view are not handled.
