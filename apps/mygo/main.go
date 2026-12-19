@@ -11,9 +11,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -36,8 +38,17 @@ func main() {
 		// `mygo generate` runs the program only to read its bindings.
 		return
 	}
+	// On Linux and Windows, an orbit:// link (the sign-in's way back from the browser) starts a second instance,
+	// which hands it to this one and quits.
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
 	push.Watch(app.openPush)
 	mygo.App.OnOpenURL(app.openDeepLink)
+	// mygo.json's urlSchemes registers orbit:// in the packages; this covers `mygo dev` and the tarball.
+	if err := mygo.App.RegisterURLScheme("orbit"); err != nil {
+		log.Printf("orbit: orbit:// links will not open the app: %v", err)
+	}
 	mygo.App.WhenReady(app.start)
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
@@ -57,13 +68,25 @@ type OrbitApp struct {
 type Info struct {
 	Server  string `json:"server"`
 	Version string `json:"version"`
+	// Web is the Orbit version of the embedded web app, "" when unknown.
+	Web string `json:"web"`
 	// Push is "" when this build can get push notifications, or why it cannot.
 	Push string `json:"push"`
 }
 
 // Info returns the server, the app's version and whether it can get push notifications.
 func (a *OrbitApp) Info() Info {
-	return Info{Server: a.store.Server(), Version: appVersion(), Push: push.Reason()}
+	return Info{Server: a.store.Server(), Version: appVersion(), Web: shell.WebVersion(shell.Frontend()), Push: push.Reason()}
+}
+
+// OpenBrowser opens an http(s) URL in the system's browser: the provider's sign-in page, or the server's passkey
+// page, which come back to the app at orbit://auth/callback.
+func (a *OrbitApp) OpenBrowser(u string) error {
+	parsed, err := url.Parse(u)
+	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
+		return errors.New("only web pages open in the browser")
+	}
+	return mygo.Shell.OpenExternal(u)
 }
 
 // EnablePush asks for permission to notify, and registers this device with the Orbit server.
@@ -224,11 +247,9 @@ func (a *OrbitApp) openPush(u string) {
 	a.show(push.Path(u, server))
 }
 
-// openDeepLink shows orbit://<path>, e.g. orbit://tasks/GEN-1.
+// openDeepLink shows orbit://<path>, e.g. orbit://tasks/GEN-1, and finishes a sign-in at orbit://auth/callback.
 func (a *OrbitApp) openDeepLink(u string) {
-	rest, ok := strings.CutPrefix(u, "orbit://")
-	if !ok {
-		return
+	if path := shell.DeepLinkPath(u); path != "" {
+		a.show(path)
 	}
-	a.show("/" + strings.TrimLeft(rest, "/"))
 }

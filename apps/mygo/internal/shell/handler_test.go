@@ -104,7 +104,8 @@ func read(t *testing.T, resp *http.Response) string {
 }
 
 var web = fstest.MapFS{
-	"index.html":       {Data: []byte("<!doctype html><title>Orbit</title>")},
+	"index.html":       {Data: []byte("<!doctype html><head><title>Orbit</title></head>")},
+	"orbit-version":    {Data: []byte("0.6.0\n")},
 	"assets/app-1.js":  {Data: []byte("console.log(1)")},
 	"orbit-build.json": {Data: []byte(`{"revision":"r1"}`)},
 }
@@ -181,6 +182,21 @@ func TestServesTheWebApp(t *testing.T) {
 	}
 	if resp := f.do(t, http.MethodGet, "/assets/missing.js", nil, nil); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("missing asset: %d", resp.StatusCode)
+	}
+
+	f.server = `https://orbit.example/"x`
+	for _, path := range []string{"/", "/index.html", "/tasks/GEN-1"} {
+		resp := f.do(t, http.MethodGet, path, nil, nil)
+		want := `<meta name="orbit-app-server" content="https://orbit.example/&#34;x" /></head>`
+		if body := read(t, resp); !strings.Contains(body, want) || resp.Header.Get("Cache-Control") != "no-cache" {
+			t.Errorf("%s does not name the server: %q", path, body)
+		}
+	}
+	if got := WebVersion(web); got != "0.6.0" {
+		t.Errorf("WebVersion = %q", got)
+	}
+	if got := WebVersion(fstest.MapFS{}); got != "" {
+		t.Errorf("WebVersion without the file = %q", got)
 	}
 
 	empty := newFixture(t, fstest.MapFS{".gitkeep": {}}, func(http.ResponseWriter, *http.Request) {})
@@ -356,6 +372,21 @@ func TestNativeSignInMatchesTheServer(t *testing.T) {
 	} {
 		if nativeSignIn(p) != want {
 			t.Errorf("nativeSignIn(%q) = %v", p, !want)
+		}
+	}
+}
+
+func TestDeepLinkPath(t *testing.T) {
+	for link, want := range map[string]string{
+		"orbit://auth/callback?handoff=a%2Bb&return_to=%2Ftasks": "/login/callback#handoff=a%2Bb&return_to=%2Ftasks",
+		"orbit:///auth/callback?handoff=h#x":                     "/login/callback#handoff=h",
+		"orbit://auth/callback":                                  "/login/callback#",
+		"orbit://tasks/GEN-1":                                    "/tasks/GEN-1",
+		"orbit:////evil.example/x":                               "/evil.example/x",
+		"https://orbit.example/tasks":                            "",
+	} {
+		if got := DeepLinkPath(link); got != want {
+			t.Errorf("DeepLinkPath(%q) = %q, want %q", link, got, want)
 		}
 	}
 }

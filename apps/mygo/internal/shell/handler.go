@@ -15,6 +15,7 @@ import (
 	"bytes"
 	"crypto/subtle"
 	"encoding/json"
+	"html"
 	"io"
 	"io/fs"
 	"net/http"
@@ -76,6 +77,25 @@ func LocalPath(p string) string {
 		return "/"
 	}
 	return p
+}
+
+// AuthCallback is where the system's browser sends the user back after a provider or passkey sign-in, with a
+// one-time handoff that only the page that started can trade (the server's identity.AppRedirect).
+const AuthCallback = "orbit://auth/callback"
+
+// DeepLinkPath is the page's path for an orbit:// URL: the auth callback becomes the web app's /login/callback with
+// the handoff in the fragment (as the server's web redirect puts it), orbit://<path> becomes /<path>. Anything else
+// is "".
+func DeepLinkPath(u string) string {
+	rest, ok := strings.CutPrefix(u, "orbit://")
+	if !ok {
+		return ""
+	}
+	if route, query, _ := strings.Cut(rest, "?"); strings.Trim(route, "/") == "auth/callback" {
+		query, _, _ = strings.Cut(query, "#")
+		return "/login/callback#" + query
+	}
+	return LocalPath("/" + strings.TrimLeft(rest, "/"))
 }
 
 type handler struct {
@@ -251,9 +271,32 @@ func (h *handler) frontend(w http.ResponseWriter, r *http.Request) {
 		name = "index.html"
 	}
 	if name == "index.html" {
-		w.Header().Set("Cache-Control", "no-cache")
-	} else if strings.HasPrefix(name, "assets/") {
+		h.index(w, r)
+		return
+	}
+	if strings.HasPrefix(name, "assets/") {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	}
 	http.ServeFileFS(w, r, h.o.Frontend, name)
+}
+
+// ServerMeta names the meta tag of index.html that tells the page the server's origin, which links it copies or
+// shares use (apps/web/src/lib/orbitApp.ts).
+const ServerMeta = "orbit-app-server"
+
+// index is index.html with the server's origin in a meta tag.
+func (h *handler) index(w http.ResponseWriter, r *http.Request) {
+	page, err := fs.ReadFile(h.o.Frontend, "index.html")
+	if err != nil {
+		http.Error(w, "The web app could not be read.", http.StatusInternalServerError)
+		return
+	}
+	meta := `<meta name="` + ServerMeta + `" content="` + html.EscapeString(h.o.Server()) + `" />`
+	page = bytes.Replace(page, []byte("</head>"), []byte(meta+"</head>"), 1)
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Length", strconv.Itoa(len(page)))
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(page)
+	}
 }

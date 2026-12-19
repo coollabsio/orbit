@@ -11,3 +11,5 @@ fi
 [ -f "$dist/index.html" ] || { echo "frontend.sh: $dist/index.html is missing" >&2; exit 1; }
 find internal/shell/dist -mindepth 1 ! -name .gitkeep -exec rm -rf {} +
 cp -R "$dist/." internal/shell/dist/
+# The Orbit release the page comes from, which the page compares with the server's (an older server gets a notice).
+[ -f "$dist/orbit-version" ] || bash ../../scripts/version.sh > internal/shell/dist/orbit-version
