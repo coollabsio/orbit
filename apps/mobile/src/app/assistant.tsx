@@ -207,8 +207,12 @@ function ConversationSheet({ visible, onClose, current }: { visible: boolean; on
 export default function AssistantScreen() {
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
-  const { from } = useLocalSearchParams<{ from?: string }>()
+  const { from, conversation } = useLocalSearchParams<{ from?: string; conversation?: string }>()
   const ready = useAssistantReady()
+  // a link to a run (an automation notice) opens its conversation; the list can switch away from it later
+  useEffect(() => {
+    if (conversation) selectConversation(conversation)
+  }, [conversation])
   const conversationId = useSelectedConversation()
   const query = useConversation(conversationId)
   // the list, reloaded as each answer ends, has the name the model gives a new conversation while it answers

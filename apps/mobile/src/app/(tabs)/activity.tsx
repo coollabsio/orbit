@@ -3,6 +3,7 @@ import { type Href, router } from 'expo-router'
 import { useState } from 'react'
 import { Alert, FlatList, Pressable, View } from 'react-native'
 
+import { OrbitMark } from '../../components/chat/Orbit'
 import { relativeTime } from '../../data/format'
 import { isMention, notificationCopy, notificationLine, notificationTarget, notificationTaskStatus } from '../../data/inbox'
 import * as api from '../../data/orbit'
@@ -112,7 +113,10 @@ export default function ActivityScreen() {
                 className="min-h-14 flex-row items-center gap-2.5 px-3 py-1.5 border-b border-border active:bg-muted"
               >
                 <View className="w-2 items-center">{unread ? <View accessibilityLabel="Unread" className="size-2 rounded-full bg-primary" /> : null}</View>
-                <View className="size-7 rounded-full items-center justify-center bg-muted">
+                {item.kind === 'assistant' ? (
+                  // an automation notice comes from Orbit, the assistant
+                  <OrbitMark size={28} />
+                ) : <View className="size-7 rounded-full items-center justify-center bg-muted">
                   {/* an import notice is the user's own: the import glyph, not their initial */}
                   {item.import_id ? (
                     <Icon name="import" size={16} color={colors.mutedForeground} />
@@ -122,7 +126,7 @@ export default function ActivityScreen() {
                   ) : (
                     <Text className="text-[14px] leading-[20px] text-muted-foreground">{(actor?.name ?? '?').charAt(0).toUpperCase()}</Text>
                   )}
-                </View>
+                </View>}
                 <View className="flex-1 min-w-0 gap-0.5">
                   <View className="flex-row items-center gap-1.5">
                     {/* the task's status now: a done task's notice reads muted */}

@@ -1,4 +1,4 @@
-import { actionTitle, doneTitle, priorityNames } from '@orbit/assistant'
+import { actionTitle, doneTitle, priorityNames, runAt } from '@orbit/assistant'
 import { router } from 'expo-router'
 import { type ComponentType, type ReactNode, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
@@ -357,6 +357,29 @@ function MemoryReceipt({ name, output, undo }: RendererProps) {
   )
 }
 
+/** An automation the assistant made or changed: its name, when it runs in words, its next run, and the screen where the
+ *  member manages automations. */
+function AutomationReceipt({ name, output }: RendererProps) {
+  const { colors } = useTheme()
+  const automation = asRecord(output)
+  const next = typeof automation.next_run_at === 'number' ? automation.next_run_at : null
+  const zone = text(automation.timezone) || 'UTC'
+  return (
+    <View className="min-w-0 flex-row flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
+      <Icon name="timer" size={16} color={colors.primary} />
+      <Text className="text-[13px]">{doneTitle(name)}</Text>
+      <Pressable accessibilityRole="link" onPress={() => router.push('/settings/assistant')} className="active:opacity-60">
+        <Text className="text-[12px] text-muted-foreground">Manage automations</Text>
+      </Pressable>
+      <View className="w-full gap-0.5">
+        <Text className="font-noto-medium text-[13px]">{text(automation.name)}</Text>
+        <Text className="text-[13px] text-muted-foreground">{text(automation.schedule_text)}</Text>
+        <Text className="text-[12px] text-muted-foreground/70">{automation.enabled === false || next === null ? 'Paused' : `Next run ${runAt(next, zone)}`}</Text>
+      </View>
+    </View>
+  )
+}
+
 /** A call with no view of its own: one line that opens to its input and output. */
 export function ToolChip({ name, state, input, output, errorText }: { name: string; state: string; input: unknown; output?: unknown; errorText?: string }) {
   const { colors } = useTheme()
@@ -384,6 +407,7 @@ export function ToolChip({ name, state, input, output, errorText }: { name: stri
 
 /** The views a tool's metadata can name (`renders`). Any other name shows only in the trace. */
 export const renderers: Record<string, ComponentType<RendererProps>> = {
+  AutomationReceipt,
   ChangeReceipt,
   CommentCard,
   DatabaseRows,

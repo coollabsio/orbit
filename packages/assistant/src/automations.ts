@@ -140,3 +140,31 @@ export function runAt(ms: number, timeZone: string, locale?: string): string {
     return new Intl.DateTimeFormat(locale, options).format(ms)
   }
 }
+
+/** When an automation runs next, or why it does not. */
+export function automationState(automation: { enabled: boolean; next_run_at: number | null; timezone: string; failures: number }): string {
+  if (automation.enabled && automation.next_run_at) return `Next run ${runAt(automation.next_run_at, automation.timezone)}`
+  if (automation.failures >= 3) return 'Turned off after 3 failed runs'
+  return 'Paused'
+}
+
+/** A run's status as the member reads it in an automation's past runs. */
+export const runStatusText = {
+  running: 'Running',
+  awaiting_approval: 'Waiting for your approval',
+  awaiting_input: 'Waiting for your answer',
+  done: 'Done',
+  failed: 'Failed',
+  interrupted: 'Interrupted',
+  cancelled: 'Stopped',
+} as const satisfies Record<string, string>
+
+/** A time typed on a phone ("9:05", "17.30") as the picker's "HH:MM"; null when it is not a time of day. */
+export function clockTime(text: string): string | null {
+  const match = /^\s*(\d{1,2})[:.](\d{2})\s*$/.exec(text)
+  if (!match) return null
+  const hour = Number(match[1])
+  const minute = Number(match[2])
+  if (hour > 23 || minute > 59) return null
+  return `${String(hour).padStart(2, '0')}:${match[2]}`
+}

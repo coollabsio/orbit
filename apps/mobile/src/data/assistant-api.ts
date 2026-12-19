@@ -5,6 +5,12 @@
  */
 import {
   answerAssistantApprovals,
+  createAssistantAutomation,
+  deleteAssistantAutomation,
+  listAssistantAutomationRuns,
+  listAssistantAutomations,
+  runAssistantAutomation,
+  updateAssistantAutomation,
   cancelAssistantRun,
   listAssistantChatPrompts,
   replyAssistantHeldAnswer,
@@ -36,6 +42,11 @@ import { CONTRACT_ID } from '@orbit/api/generated/contract'
 import { ApiProblem } from '@orbit/api/problem'
 import { modelRequestBody, requestMessage, type ChatPrompt, type ModelDraft } from '@orbit/assistant'
 import type {
+  AssistantAutomation,
+  AssistantAutomationBody,
+  AssistantAutomationPage,
+  AssistantAutomationRun,
+  AssistantAutomationStarted,
   AssistantCapabilities,
   AssistantConversation,
   AssistantConversationDetail,
@@ -60,6 +71,10 @@ import { DefaultChatTransport, type UIMessage } from 'ai'
 import type { OrbitClient } from './orbit'
 
 export type {
+  AssistantAutomation,
+  AssistantAutomationBody,
+  AssistantAutomationPage,
+  AssistantAutomationRun,
   AssistantCapabilities,
   AssistantConversation,
   AssistantConversationDetail,
@@ -84,6 +99,8 @@ export const assistantKeys = {
   instance: ['admin', 'assistant'] as const,
   memories: (workspaceId: string) => ['assistant', workspaceId, 'memories'] as const,
   preferences: (workspaceId: string) => ['assistant', workspaceId, 'preferences'] as const,
+  automations: (workspaceId: string) => ['assistant', workspaceId, 'automations'] as const,
+  automationRuns: (workspaceId: string, id: string) => ['assistant', workspaceId, 'automations', id, 'runs'] as const,
   usage: (workspaceId: string) => ['assistant', workspaceId, 'usage'] as const,
   workspaceLimits: ['admin', 'assistant', 'workspaces'] as const,
   /** What waits for the member in chat; with a chat conversation, its own. The live `assistant` signal refreshes them. */
@@ -168,6 +185,33 @@ export async function deleteMemory(client: OrbitClient, workspaceId: string, id:
 
 export async function clearMemories(client: OrbitClient, workspaceId: string): Promise<void> {
   await clearAssistantMemories({ client, path: { workspace_id: workspaceId }, throwOnError: true })
+}
+
+/** The member's own automations in the workspace, and how many they may keep. */
+export async function automations(client: OrbitClient, workspaceId: string): Promise<AssistantAutomationPage> {
+  return (await listAssistantAutomations({ client, path: { workspace_id: workspaceId }, throwOnError: true })).data
+}
+
+export async function createAutomation(client: OrbitClient, workspaceId: string, body: AssistantAutomationBody): Promise<AssistantAutomation> {
+  return (await createAssistantAutomation({ client, path: { workspace_id: workspaceId }, body, throwOnError: true })).data
+}
+
+export async function updateAutomation(client: OrbitClient, workspaceId: string, id: string, body: AssistantAutomationBody): Promise<AssistantAutomation> {
+  return (await updateAssistantAutomation({ client, path: { workspace_id: workspaceId, automation_id: id }, body, throwOnError: true })).data
+}
+
+export async function deleteAutomation(client: OrbitClient, workspaceId: string, id: string): Promise<void> {
+  await deleteAssistantAutomation({ client, path: { workspace_id: workspaceId, automation_id: id }, throwOnError: true })
+}
+
+/** Starts a run now; its conversation opens in the assistant. */
+export async function runAutomation(client: OrbitClient, workspaceId: string, id: string): Promise<AssistantAutomationStarted> {
+  return (await runAssistantAutomation({ client, path: { workspace_id: workspaceId, automation_id: id }, throwOnError: true })).data
+}
+
+/** The latest runs of an automation, newest first. */
+export async function automationRuns(client: OrbitClient, workspaceId: string, id: string): Promise<AssistantAutomationRun[]> {
+  return (await listAssistantAutomationRuns({ client, path: { workspace_id: workspaceId, automation_id: id }, throwOnError: true })).data.runs
 }
 
 export async function preferences(client: OrbitClient, workspaceId: string): Promise<AssistantPreferences> {

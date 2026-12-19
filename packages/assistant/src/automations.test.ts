@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { automationNotice, defaultPlan, runAt, scheduleCron, schedulePlan, type SchedulePlan } from './automations'
+import { automationNotice, automationState, clockTime, defaultPlan, runAt, runStatusText, scheduleCron, schedulePlan, type SchedulePlan } from './automations'
 
 test('each picker choice makes its cron', () => {
   const plan = (over: Partial<SchedulePlan>): SchedulePlan => ({ ...defaultPlan(), ...over })
@@ -45,4 +45,26 @@ test('a run time reads in the automation’s own zone', () => {
   expect(runAt(monday9Berlin, 'Europe/Berlin', 'en-GB')).toBe('Mon 21 Dec, 09:00')
   expect(runAt(monday9Berlin, 'America/New_York', 'en-GB')).toBe('Mon 21 Dec, 03:00')
   expect(runAt(monday9Berlin, 'Not/AZone', 'en-GB')).toMatch(/21 Dec/)
+})
+
+test('an automation says when it runs next, or why it does not', () => {
+  const at = Date.UTC(2026, 11, 21, 8, 0)
+  expect(automationState({ enabled: true, next_run_at: at, timezone: 'Europe/Berlin', failures: 0 })).toBe(`Next run ${runAt(at, 'Europe/Berlin')}`)
+  expect(automationState({ enabled: false, next_run_at: null, timezone: 'UTC', failures: 3 })).toBe('Turned off after 3 failed runs')
+  expect(automationState({ enabled: false, next_run_at: null, timezone: 'UTC', failures: 1 })).toBe('Paused')
+})
+
+test('a run status reads as words', () => {
+  expect(runStatusText.awaiting_approval).toBe('Waiting for your approval')
+  expect(runStatusText.cancelled).toBe('Stopped')
+})
+
+test('a typed time reads as a clock time, or as nothing', () => {
+  expect(clockTime('9:05')).toBe('09:05')
+  expect(clockTime(' 17.30 ')).toBe('17:30')
+  expect(clockTime('23:59')).toBe('23:59')
+  expect(clockTime('24:00')).toBeNull()
+  expect(clockTime('9:60')).toBeNull()
+  expect(clockTime('9')).toBeNull()
+  expect(clockTime('')).toBeNull()
 })

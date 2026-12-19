@@ -1,3 +1,5 @@
+import { automationNotice } from '@orbit/assistant'
+
 import type { NotificationRecord } from './orbit'
 import { pullRoute } from './pull-route'
 
@@ -5,6 +7,10 @@ const IMPORT_NAMES: Record<string, string> = { asana: 'Asana', linear: 'Linear',
 
 /** Where a notification leads in the app: its conversation, page, task, import or the chat reports, as on the web. */
 export function notificationTarget(notification: NotificationRecord): string | null {
+  if (notification.kind === 'assistant') {
+    const conversation = notification.assistant_conversation_id
+    return conversation ? `/assistant?conversation=${encodeURIComponent(conversation)}` : '/settings/assistant'
+  }
   if (notification.kind.startsWith('github_')) {
     const [owner, repo] = (notification.github_repository ?? '').split('/')
     return owner && repo && notification.github_pull_number ? pullRoute({ owner, repo, number: notification.github_pull_number }) : null
@@ -19,10 +25,11 @@ export function notificationTarget(notification: NotificationRecord): string | n
   return notification.task_id ? `/tasks/${notification.task_id}` : null
 }
 
-/** The second line of a notice (the web's `notificationLine`): the Orbit actor and the body, except for imports (the
- *  user's own) and GitHub notices (their title names the GitHub account, which may have no Orbit account). */
+/** The second line of a notice (the web's `notificationLine`): the Orbit actor and the body, except for imports and
+ *  automation notices (the user's own) and GitHub notices (their title names the GitHub account, which may have no
+ *  Orbit account). */
 export function notificationLine(notification: NotificationRecord, body: string, actorName: string | undefined): string {
-  if (!actorName || notification.import_id || notification.kind.startsWith('github_')) return body
+  if (!actorName || notification.import_id || notification.kind === 'assistant' || notification.kind.startsWith('github_')) return body
   return `${actorName} · ${body}`
 }
 
@@ -53,6 +60,8 @@ export function notificationCopy(notification: NotificationRecord, pageTitle: st
     return { title: `${who} commented on your pull request`, body }
   }
   switch (notification.kind) {
+    case 'assistant':
+      return automationNotice(notification)
     case 'import_finished': {
       const name = IMPORT_NAMES[notification.import_source ?? ''] ?? 'An'
       return notification.import_status === 'failed'

@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Alert, View } from 'react-native'
 
+import { Automations } from '../../../components/assistant/Automations'
 import { ACCOUNT_NAV, Note, OptionText, SettingsCard, SettingsRow, SettingsShell, Toggle } from '../../../components/settings/Shell'
 import { type AssistantMemory, memorySource } from '../../../data/assistant-api'
 import { relativeTime } from '../../../data/format'
-import { useAssistantPreferences, useMemories, useMemoryWrites, useSaveAssistantPreferences } from '../../../hooks/assistant'
+import { useAssistantPreferences, useAutomations, useMemories, useMemoryWrites, useSaveAssistantPreferences } from '../../../hooks/assistant'
 import { errorMessage } from '../../../session-context'
 import { Button, IconButton, Input, Text } from '../../../ui'
 
@@ -13,14 +14,17 @@ const MAX_MEMORY = 300
 
 const failed = (title: string) => (error: Error) => Alert.alert(title, errorMessage(error))
 
-/** The web's Account → Assistant: the member's memory switch and the facts the assistant keeps about them here. */
+/** The web's Account → Assistant: the member's memory switch, the facts the assistant keeps about them here, and the
+ *  automations it runs for them. */
 export default function AssistantAccountScreen() {
   const memories = useMemories()
   const preferences = useAssistantPreferences()
+  const automations = useAutomations()
   return (
-    <SettingsShell title="Account settings" nav={ACCOUNT_NAV} onRefresh={() => Promise.all([memories.refetch(), preferences.refetch()])}>
+    <SettingsShell title="Account settings" nav={ACCOUNT_NAV} onRefresh={() => Promise.all([memories.refetch(), preferences.refetch(), automations.refetch()])}>
       <MemorySwitch />
       <Memories />
+      <Automations />
     </SettingsShell>
   )
 }

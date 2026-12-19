@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { CONTRACT_ID } from '@orbit/api/generated/contract'
 import type { UIMessage } from 'ai'
 
-import { addMemory, answerApprovals, assistantFileUrl, chatPrompts, replyHeld, assistantPaths, assistantTransport, clearMemories, connectedText, deleteMemory, editMemory, memories, memorySource, modelBody, pageContext, problemMessage, savedOverride, refreshAfterUndo, savePreferences, saveWorkspaceLimit, uploadAssistantFile, usage, workspaceLimits } from './assistant-api'
+import { addMemory, automationRuns, automations, createAutomation, deleteAutomation, runAutomation, updateAutomation, answerApprovals, assistantFileUrl, chatPrompts, replyHeld, assistantPaths, assistantTransport, clearMemories, connectedText, deleteMemory, editMemory, memories, memorySource, modelBody, pageContext, problemMessage, savedOverride, refreshAfterUndo, savePreferences, saveWorkspaceLimit, uploadAssistantFile, usage, workspaceLimits } from './assistant-api'
 
 type Call = { url: string; method: string; headers: Headers; body: unknown }
 
@@ -217,5 +217,39 @@ test('chat prompts, approvals and held answers use their own routes', async () =
     'GET /api/v1/workspaces/w1/assistant/chat/prompts?conversation_id=c1',
     'POST /api/v1/workspaces/w1/assistant/conversations/a1/approval {"approved":false}',
     'POST /api/v1/workspaces/w1/assistant/runs/r1/reply {"to":"private"}',
+  ])
+})
+
+test('automation calls go to the member\'s own automations in the workspace', async () => {
+  const seen: string[] = []
+  const { createOrbitClient } = await import('@orbit/api/client')
+  const client = createOrbitClient({
+    baseUrl: 'https://orbit.test',
+    token: () => 'session-token',
+    fetch: async (request: Request) => {
+      const path = new URL(request.url).pathname.replace('/api/v1/workspaces/w1/assistant', '')
+      const text = request.method === 'GET' || request.method === 'DELETE' ? '' : await request.text()
+      const body = text ? ` ${text}` : ''
+      seen.push(`${request.method} ${path}${body}`)
+      if (request.method === 'DELETE') return new Response(null, { status: 204 })
+      if (path.endsWith('/runs')) return Response.json({ runs: [] })
+      if (path.endsWith('/run')) return Response.json({ conversation_id: 'c9' }, { status: 201 })
+      if (request.method === 'GET') return Response.json({ automations: [], limit: 20 })
+      return Response.json({ id: 'a1', name: 'Standup' })
+    },
+  })
+  expect(await automations(client, 'w1')).toEqual({ automations: [], limit: 20 })
+  await createAutomation(client, 'w1', { name: 'Standup', instruction: 'List what is due', schedule: '0 9 * * 1-5', timezone: 'Europe/Berlin' })
+  await updateAutomation(client, 'w1', 'a1', { enabled: false })
+  expect(await runAutomation(client, 'w1', 'a1')).toEqual({ conversation_id: 'c9' })
+  expect(await automationRuns(client, 'w1', 'a1')).toEqual([])
+  await deleteAutomation(client, 'w1', 'a1')
+  expect(seen).toEqual([
+    'GET /automations',
+    'POST /automations {"name":"Standup","instruction":"List what is due","schedule":"0 9 * * 1-5","timezone":"Europe/Berlin"}',
+    'PATCH /automations/a1 {"enabled":false}',
+    'POST /automations/a1/run',
+    'GET /automations/a1/runs',
+    'DELETE /automations/a1',
   ])
 })

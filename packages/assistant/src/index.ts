@@ -63,8 +63,11 @@ export { acceptedFileTypes, fileRefusal, fileSize, isImage, maxMessageFiles, mes
 export { heldReason, promptHeading, promptsHere, type ChatPrompt } from './chatPrompts'
 export {
   automationNotice,
+  automationState,
+  clockTime,
   defaultPlan,
   runAt,
+  runStatusText,
   scheduleCron,
   scheduleKinds,
   schedulePlan,

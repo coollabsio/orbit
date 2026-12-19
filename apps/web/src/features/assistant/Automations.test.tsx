@@ -3,7 +3,7 @@ import { waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { AssistantAutomation } from '@orbit/api/generated/types.gen'
 import { renderWithWorkspace } from '@/test/renderWithWorkspace'
-import { Automations, automationState } from './Automations'
+import { Automations } from './Automations'
 
 const originalFetch = globalThis.fetch
 afterEach(() => {
@@ -64,9 +64,4 @@ test('a new automation is made from the picker: weekly on the days chosen, at th
   const body = JSON.parse(writes[0]!.replace(/^POST  /, '')) as Record<string, string>
   expect(body).toMatchObject({ name: 'Standup', instruction: 'List what is due today', schedule: '0 9 * * 1,4' })
   expect(body.timezone).toBeTruthy()
-})
-
-test('an automation that failed three times says it was turned off', () => {
-  expect(automationState(automation({ enabled: false, next_run_at: null, failures: 3 }))).toBe('Turned off after 3 failed runs')
-  expect(automationState(automation({ enabled: false, next_run_at: null }))).toBe('Paused')
 })

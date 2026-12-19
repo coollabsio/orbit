@@ -2,8 +2,10 @@ import { useState, type FormEvent } from 'react'
 import { History, MoreH as MoreHorizontal, Edit as Pencil, Play, Add as Plus, Timer, Trash } from 'reicon-react'
 import { toast } from 'sonner'
 import {
+  automationState,
   defaultPlan,
   runAt,
+  runStatusText,
   scheduleCron,
   scheduleKinds,
   schedulePlan,
@@ -11,7 +13,7 @@ import {
   type ScheduleKind,
   type SchedulePlan,
 } from '@orbit/assistant'
-import type { AssistantAutomation, AssistantAutomationRun } from '@orbit/api/generated/types.gen'
+import type { AssistantAutomation } from '@orbit/api/generated/types.gen'
 import { confirmAction } from '@/components/common/confirmAction'
 import { EmptyState } from '@/components/common/EmptyState'
 import { InfoTip } from '@/components/common/InfoTip'
@@ -35,23 +37,6 @@ import { openAssistant } from './useAssistantContext'
 
 const MAX_NAME = 80
 const MAX_INSTRUCTION = 2000
-
-const runStatusText: Record<AssistantAutomationRun['status'], string> = {
-  running: 'Running',
-  awaiting_approval: 'Waiting for your approval',
-  awaiting_input: 'Waiting for your answer',
-  done: 'Done',
-  failed: 'Failed',
-  interrupted: 'Interrupted',
-  cancelled: 'Stopped',
-}
-
-/** When an automation runs next, or why it does not. */
-export function automationState(automation: AssistantAutomation): string {
-  if (automation.enabled && automation.next_run_at) return `Next run ${runAt(automation.next_run_at, automation.timezone)}`
-  if (automation.failures >= 3) return 'Turned off after 3 failed runs'
-  return 'Paused'
-}
 
 /** Account → Assistant → Automations: what the assistant runs on a schedule, as the member. */
 export function Automations({ workspaceId }: { workspaceId: string }) {

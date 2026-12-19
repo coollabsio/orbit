@@ -118,6 +118,45 @@ export function useMemoryWrites() {
   }
 }
 
+/** The member's own automations here (Account → Assistant → Automations). */
+export function useAutomations() {
+  const { client, workspaceId } = useOrbit()
+  return useQuery({ queryKey: assistantKeys.automations(workspaceId), queryFn: () => assistant.automations(client, workspaceId) })
+}
+
+/** The latest runs of one automation; loaded while its history is open. */
+export function useAutomationRuns(id: string | null) {
+  const { client, workspaceId } = useOrbit()
+  return useQuery({
+    queryKey: assistantKeys.automationRuns(workspaceId, id ?? ''),
+    queryFn: () => assistant.automationRuns(client, workspaceId, id ?? ''),
+    enabled: id !== null,
+  })
+}
+
+/** Create, change, delete and run automations; each refreshes the list, and a run its history and the conversations. */
+export function useAutomationWrites() {
+  const { client, workspaceId } = useOrbit()
+  const queryClient = useQueryClient()
+  const onSuccess = () => queryClient.invalidateQueries({ queryKey: assistantKeys.automations(workspaceId) })
+  return {
+    create: useMutation({ mutationFn: (body: assistant.AssistantAutomationBody) => assistant.createAutomation(client, workspaceId, body), onSuccess }),
+    update: useMutation({
+      mutationFn: ({ id, body }: { id: string; body: assistant.AssistantAutomationBody }) => assistant.updateAutomation(client, workspaceId, id, body),
+      onSuccess,
+    }),
+    remove: useMutation({ mutationFn: (id: string) => assistant.deleteAutomation(client, workspaceId, id), onSuccess }),
+    run: useMutation({
+      mutationFn: (id: string) => assistant.runAutomation(client, workspaceId, id),
+      onSuccess: (_started, id) => {
+        void onSuccess()
+        void queryClient.invalidateQueries({ queryKey: assistantKeys.automationRuns(workspaceId, id) })
+        void queryClient.invalidateQueries({ queryKey: assistantKeys.conversations(workspaceId) })
+      },
+    }),
+  }
+}
+
 export function useAssistantPreferences() {
   const { client, workspaceId } = useOrbit()
   return useQuery({ queryKey: assistantKeys.preferences(workspaceId), queryFn: () => assistant.preferences(client, workspaceId) })

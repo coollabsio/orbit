@@ -7,7 +7,7 @@ import { mailRoute } from './mail'
 import { pullRoute } from './pull-route'
 
 /** The `/profile/*` pages the app has, under Settings. */
-const ACCOUNT_PAGES = new Set(['notifications', 'security', 'sessions', 'appearance', 'agentic'])
+const ACCOUNT_PAGES = new Set(['notifications', 'security', 'sessions', 'appearance', 'agentic', 'assistant'])
 
 /**
  * The app route for a web path: `/chat/<id>?thread=<root>` → `/chat/thread/<root>`, `/views/<view>` →
@@ -49,8 +49,11 @@ export function pushRoute(url: string): string | null {
     case 'mail':
       return mailRoute(parts.slice(1))
     case 'activity':
-    case 'inbox':
-      return '/activity'
+    case 'inbox': {
+      // an automation notice: its run, in the assistant
+      const assistant = /(?:^|&)assistant=([^&]+)/.exec(match?.[2] ?? '')?.[1]
+      return assistant ? `/assistant?conversation=${assistant}` : '/activity'
+    }
     case 'profile':
     case 'settings':
       // the account GitHub page; `/settings/github` is the workspace's GitHub App
