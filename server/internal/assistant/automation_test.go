@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coollabsio/orbit/server/internal/assistant/model"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/testdb"
 )
@@ -138,6 +139,61 @@ func TestAutomationLimit(t *testing.T) {
 			`{"name":"One more","instruction":"x","schedule":"0 9 * * *","timezone":"UTC"}`)
 		if response.Code != http.StatusConflict || problemCode(t, response) != "assistant_automation_limit" {
 			t.Fatalf("over the limit: %d %s", response.Code, response.Body)
+		}
+	})
+}
+
+func TestCreateAutomationTool(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0,
+			model.FakeStep{Calls: []model.ToolCall{fakeCall("c1", ToolCreateAutomation,
+				`{"name":"Weekly summary","instruction":"Summarize what I finished this week","schedule":"0 9 * * 1"}`)}},
+			model.FakeStep{Text: "Done: every Monday at 9:00."})
+		if _, err := database.Pool().ExecContext(h.ctx, "UPDATE users SET timezone = 'Europe/Berlin' WHERE id = $1", h.f.owner); err != nil {
+			t.Fatal(err)
+		}
+		h.start("Every Monday at 9 summarize my week", nil)
+		list, err := h.store.ListAutomations(h.ctx, h.f.ws, h.f.owner)
+		if err != nil || len(list) != 1 || list[0].Timezone != "Europe/Berlin" || list[0].Schedule != "0 9 * * 1" || !list[0].Enabled {
+			t.Fatalf("automations = %+v, %v", list, err)
+		}
+		tool := toolParts(h.answer())["c1"]
+		if string(tool.ToolMetadata["renders"]) != `"AutomationReceipt"` || string(tool.ToolMetadata["decision"]) != `"receipt"` {
+			t.Errorf("metadata = %s", tool.ToolMetadata)
+		}
+		if !strings.Contains(string(tool.Output), `"schedule_text":"Mondays at 9:00 (Berlin time)"`) {
+			t.Errorf("output = %s", tool.Output)
+		}
+	})
+}
+
+func TestAutomationToolsListAndUpdate(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0)
+		a, err := h.store.CreateAutomation(h.ctx, h.f.ws, h.f.owner, AutomationInput{Name: ptr("Standup"),
+			Instruction: ptr("List my tasks due today"), Schedule: ptr("0 9 * * 1-5"), Timezone: ptr("UTC")}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.fake.Steps = []model.FakeStep{
+			{Calls: []model.ToolCall{fakeCall("c1", ToolListAutomations, `{}`)}},
+			{Calls: []model.ToolCall{fakeCall("c2", ToolUpdateAutomation, fmt.Sprintf(`{"automation_id":%q,"enabled":false}`, a.ID))}},
+			{Calls: []model.ToolCall{fakeCall("c3", ToolUpdateAutomation, `{"automation_id":"nope","enabled":false}`)}},
+			{Text: "Paused."}}
+		h.start("Pause my standup automation", nil)
+		parts := toolParts(h.answer())
+		if string(parts["c1"].ToolMetadata["decision"]) != `"run"` || !strings.Contains(string(parts["c1"].Output), a.ID.String()) {
+			t.Errorf("list = %s %s", parts["c1"].ToolMetadata, parts["c1"].Output)
+		}
+		if string(parts["c2"].ToolMetadata["decision"]) != `"receipt"` {
+			t.Errorf("update metadata = %s", parts["c2"].ToolMetadata)
+		}
+		if parts["c3"].ErrorText == nil || *parts["c3"].ErrorText != "There is no such automation." {
+			t.Errorf("unknown id = %v", parts["c3"].ErrorText)
+		}
+		got, err := h.store.GetAutomation(h.ctx, h.f.ws, h.f.owner, a.ID)
+		if err != nil || got.Enabled || got.NextRunAt != nil {
+			t.Fatalf("after update = %+v, %v", got, err)
 		}
 	})
 }

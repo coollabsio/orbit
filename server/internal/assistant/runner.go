@@ -118,6 +118,7 @@ func NewRunner(store *Store, settings *Settings, toolbox *mcp.Toolbox, hub *Hub,
 	serverID string) *Runner {
 	registerUITools(toolbox)
 	registerMemoryTools(toolbox, store)
+	registerAutomationTools(toolbox, store)
 	r := &Runner{store: store, settings: settings, toolbox: toolbox, hub: hub, open: open, serverID: serverID,
 		backoff: []time.Duration{time.Second, 4 * time.Second}, now: time.Now, outputLimit: maxToolOutput,
 		active: map[id.ID]context.CancelCauseFunc{}, naming: map[id.ID]context.CancelFunc{}}
