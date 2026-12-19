@@ -150,6 +150,22 @@ with the access of the member who asked, never more, and its message shows who a
 - Short notices go only to the member who asked: the assistant is off, there is no model yet, the member reached a
   limit, or the answer failed. Charts and other views are not drawn in chat; the answer points to the assistant.
 
-## Not in this version yet
+## Automations
 
-- Scheduled and background runs.
+An automation is an instruction the assistant runs for a member on a schedule, as that member, with their access
+("every Monday at 9, summarize what I finished last week"). Members make one by asking the assistant for something
+recurring, or in **Account → Assistant → Automations** on the web and on mobile, where they also pause, edit, delete
+and **Run now** their automations and open their **Past runs**. A member keeps at most 20 automations in a
+workspace, and no one else sees them.
+
+- **Schedule:** every hour, every day, weekdays, chosen weekdays, a day of the month, or a five-field cron. It runs at
+  most hourly (the cron's minute is one number) and reads the times in the automation's time zone, which is the
+  member's own by default.
+- **Each run** is a new assistant conversation, named after the automation and the date, and counts toward the
+  member's messages. Deletes and sent mail wait for the member's approval, as in the panel.
+- **Inbox:** the member gets a notice, and a push on the Mentions switch of their notification settings, when a run
+  answers without changing anything, waits for an approval, asks a question, or is turned off. A run that made changes
+  shows them in its conversation and sends no notice. The notice opens the run in the assistant.
+- **Failures:** after three failed runs in a row the automation turns itself off and says so in the inbox. Turning it
+  on again starts the count over. A run is skipped, not failed, while the assistant is off or has no model.
+- Every server checks for due automations each minute, and a run starts once even with several servers.
