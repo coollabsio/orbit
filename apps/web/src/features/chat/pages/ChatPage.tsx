@@ -42,6 +42,7 @@ import { homeConversation, orbitLinkTarget, PANE_WIDTH, paneLayout, rightPaneOf,
 import { openedByPointer, useElementWidth, useInputModality, useIsPhone } from './useChatViewport'
 import { loadFailed } from '@/lib/connection'
 import { useIsGuest } from '@/features/workspaces/permissions'
+import { linkOrigin } from '@/lib/orbitApp'
 
 const PANE_LABEL: Record<RightPane['kind'], string> = { thread: 'Thread', search: 'Search', members: 'Members', pins: 'Pinned messages', files: 'Files', threads: 'Threads' }
 
@@ -213,7 +214,7 @@ export function ChatPage() {
       const where = source && source.kind !== 'dm' ? `a message in #${source.name}` : 'a direct message'
       openNewTask({
         title: taskTitleFromMessage(text),
-        description: `Created from [${where}](${window.location.origin}${messagePath(message)}).`,
+        description: `Created from [${where}](${linkOrigin()}${messagePath(message)}).`,
       })
     },
   }

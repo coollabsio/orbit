@@ -17,6 +17,7 @@ import { PROVIDER_NAMES } from '@/features/auth/providerSignIn'
 import { FieldGrid, RequiredMark } from '@/features/settings/components/SettingsParts'
 import { LoadingText } from '@/components/ui/spinner'
 import { writeClipboard } from '@/lib/clipboard'
+import { linkOrigin } from '@/lib/orbitApp'
 
 const PROVIDERS: { provider: Provider; title: string; variable: string; description: string }[] = [
   { provider: 'google', title: 'Google', variable: 'ORBIT_GOOGLE_*', description: 'Create a client of type "Web application" in Google Cloud Console (APIs & Services → Credentials) and add the callback URL as an authorized redirect URI.' },
@@ -30,7 +31,7 @@ function problemText(error: unknown, fallback: string) {
 
 /** The server reports the callback URL of saved providers only; before that it is this origin's. */
 function callbackUrlOf(provider: Provider, saved: SignInProviderView | null) {
-  return saved?.callback_url ?? `${window.location.origin}/api/v1/auth/providers/${provider}/callback`
+  return saved?.callback_url ?? `${linkOrigin()}/api/v1/auth/providers/${provider}/callback`
 }
 
 /** "Continue with Google / GitHub / SSO" on the sign-in page: the client each provider issued to this Orbit. */

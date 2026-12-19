@@ -30,3 +30,11 @@ test('the callback fragment gives the handoff and the return path', () => {
   expect(parseProviderCallback('#handoff=abc&return_to=%2Foauth%2Fconsent%3Frequest%3Dr')).toEqual({ handoff: 'abc', returnTo: '/oauth/consent?request=r' })
   expect(parseProviderCallback('')).toEqual({ handoff: null, returnTo: null })
 })
+
+test("the Orbit app's passkey flow is stored for sign-in only", () => {
+  saveProviderFlow({ provider: 'passkey', intent: 'sign_in', verifier: 'p'.repeat(43) })
+  expect(storedProviderFlow()).toEqual({ provider: 'passkey', intent: 'sign_in', verifier: 'p'.repeat(43) })
+  sessionStorage.setItem('orbit:provider-flow', '{"provider":"passkey","intent":"connect","verifier":"x"}')
+  expect(storedProviderFlow()).toBe(null)
+  clearProviderFlow()
+})

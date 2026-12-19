@@ -31,6 +31,7 @@ import { RowIcon, SettingsRow } from '@/features/settings/components/SettingsPar
 import { relativeTime } from '@/lib/format'
 import { LoadingText } from '@/components/ui/spinner'
 import { writeClipboard } from '@/lib/clipboard'
+import { inOrbitApp, linkOrigin, serverLabel } from '@/lib/orbitApp'
 
 function problemDetail(error: unknown, fallback: string) {
   return error instanceof ApiProblem ? error.detail : fallback
@@ -308,7 +309,9 @@ function PasskeysCard() {
     })
   }
   const available = options.data?.passkeys_enabled === true
-  const supported = passkeysSupported()
+  // A passkey belongs to the server's web origin, which the Orbit app's page is not on; signing in with one works.
+  const app = inOrbitApp()
+  const supported = passkeysSupported() && !app
   const list = passkeys.data ?? []
 
   async function confirmRemove(passkey: PasskeyRecord) {
@@ -333,7 +336,8 @@ function PasskeysCard() {
     >
       <div className="flex flex-col divide-y">
         {options.data && !available ? <SettingsRow className="text-[0.8125rem] text-muted-foreground">Passkeys need Orbit to be opened at a domain name.</SettingsRow> : null}
-        {available && !supported ? <SettingsRow className="text-[0.8125rem] text-muted-foreground">This browser does not support passkeys.</SettingsRow> : null}
+        {available && app ? <SettingsRow className="text-[0.8125rem] text-muted-foreground">Add a passkey in your browser at {serverLabel(linkOrigin())}. You can then sign in with it here.</SettingsRow> : null}
+        {available && !supported && !app ? <SettingsRow className="text-[0.8125rem] text-muted-foreground">This browser does not support passkeys.</SettingsRow> : null}
         {!adding && add.isPending ? <SettingsRow role="status" className="text-[0.8125rem] text-muted-foreground">Confirm the new passkey in your browser…</SettingsRow> : null}
         {addError ? <SettingsRow role="alert" className="text-[0.8125rem] text-destructive">{addError}</SettingsRow> : null}
         {passkeys.isPending ? <SettingsRow><LoadingText>Loading passkeys…</LoadingText></SettingsRow> : null}

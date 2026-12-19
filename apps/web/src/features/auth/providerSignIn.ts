@@ -11,8 +11,13 @@ export function isProvider(value: unknown): value is Provider {
   return typeof value === 'string' && Object.hasOwn(PROVIDER_NAMES, value)
 }
 
-/** What the tab remembers between leaving for the provider and coming back to `/login/callback`. */
-export type ProviderFlow = { provider: Provider; intent: SignInIntent; verifier: string }
+/**
+ * What the tab remembers between leaving for the provider and coming back to `/login/callback`. `passkey` is the
+ * Orbit app's passkey sign-in, which the system's browser finishes on the server's `/login/app` (always `sign_in`).
+ */
+export type ProviderFlow =
+  | { provider: Provider; intent: SignInIntent; verifier: string }
+  | { provider: 'passkey'; intent: 'sign_in'; verifier: string }
 
 // One slot is enough: sessionStorage belongs to this tab, and a tab runs one flow at a time.
 const FLOW_KEY = 'orbit:provider-flow'
@@ -41,7 +46,9 @@ export function saveProviderFlow(flow: ProviderFlow) {
 export function storedProviderFlow(): ProviderFlow | null {
   try {
     const value = JSON.parse(sessionStorage.getItem(FLOW_KEY) ?? 'null') as Partial<ProviderFlow> | null
-    if (!value || !isProvider(value.provider) || typeof value.verifier !== 'string') return null
+    if (!value || typeof value.verifier !== 'string') return null
+    if (value.provider === 'passkey') return value.intent === 'sign_in' ? { provider: 'passkey', intent: 'sign_in', verifier: value.verifier } : null
+    if (!isProvider(value.provider)) return null
     if (!(value.intent === 'sign_in' || value.intent === 'connect' || value.intent === 'confirm')) return null
     return { provider: value.provider, intent: value.intent, verifier: value.verifier }
   } catch {
