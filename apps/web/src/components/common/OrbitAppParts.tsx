@@ -1,12 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { queryKeys } from '@/api/queryKeys'
 import { Button } from '@/components/ui/button'
-import { APP_SERVER_PAGE, enableAppPush, orbitAppInfo, serverLabel } from '@/lib/orbitApp'
-
-function useOrbitAppInfo() {
-  return useQuery({ queryKey: ['orbit-app-info'], queryFn: orbitAppInfo, staleTime: Infinity })
-}
+import { APP_SERVER_PAGE, enableAppPush, serverLabel } from '@/lib/orbitApp'
+import { useOrbitAppInfo } from '@/lib/useOrbitAppInfo'
 
 /** The sign-in page's server row in the Orbit app, with the link to the app's page that changes it. */
 export function AppServerLink() {

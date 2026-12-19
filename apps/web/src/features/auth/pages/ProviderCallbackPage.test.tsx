@@ -126,3 +126,11 @@ test('an expired password step says so and links back to sign in', async () => {
   expect(await view.findByRole('heading', { name: 'Sign-in expired' })).toBeTruthy()
   expect(view.getByRole('link', { name: 'Back to sign in' }).getAttribute('href')).toBe('/login')
 })
+
+test("the Orbit app's passkey sign-in trades the browser's handoff with this tab's verifier", async () => {
+  saveProviderFlow({ provider: 'passkey', intent: 'sign_in', verifier: VERIFIER })
+  const { view, bodies, client } = setup(() => Response.json({ user: USER, session_id: 'session-1' }), '#handoff=passkey-handoff', false)
+  await view.findByText('/', { selector: 'output' })
+  expect(bodies).toEqual([{ path: '/api/v1/auth/providers/exchange', body: { handoff: 'passkey-handoff', code_verifier: VERIFIER } }])
+  expect(client.getQueryData<typeof USER>(queryKeys.currentUser)).toEqual(USER)
+})
