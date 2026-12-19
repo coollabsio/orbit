@@ -112778,6 +112778,134 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspace_id}/assistant/automations/{automation_id}/run": {
+      "post": {
+        "tags": [
+          "crate::assistant_routes"
+        ],
+        "summary": "Starts a run of one of the caller's automations now; its schedule does not move.",
+        "operationId": "run_assistant_automation",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "automation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantAutomationStarted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_proxy_headers, invalid_request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "authentication_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "origin_forbidden, assistant_unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "assistant_not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch, assistant_not_configured, assistant_disabled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "assistant_quota",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/assistant/files": {
       "post": {
         "tags": [
@@ -129524,6 +129652,41 @@
             ],
             "description": "The report of a `chat_reported` notification (a member reported a chat message)."
           },
+          "assistant_conversation_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An automation's notice (`assistant`): the conversation of its run; null when the run did not start."
+          },
+          "assistant_notice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "answered",
+              "approval",
+              "question",
+              "turned_off",
+              null
+            ],
+            "description": "An automation's notice (`assistant`): its answer, an approval or a question that waits, or the automation turned off after three failures."
+          },
+          "assistant_title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An automation's notice (`assistant`): the automation's name."
+          },
+          "assistant_detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An automation's notice (`assistant`): the start of the answer, what waits for approval, or why it turned off."
+          },
           "comment_id": {
             "type": [
               "string",
@@ -129589,7 +129752,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`task_assigned`, `comment_mentioned` (task comment), `description_mentioned` (task\ndescription), `page_comment_mentioned`, `page_mentioned` (an @mention in a page body) or\n`chat_mentioned` (a chat message), `import_finished` (a long import ended), `chat_reported` (a member\nreported a chat message), or a GitHub pull request notice: `github_review_requested`, `github_review`,\n`github_merged`."
+            "description": "`task_assigned`, `comment_mentioned` (task comment), `description_mentioned` (task\ndescription), `page_comment_mentioned`, `page_mentioned` (an @mention in a page body) or\n`chat_mentioned` (a chat message), `import_finished` (a long import ended), `chat_reported` (a member\nreported a chat message), or a GitHub pull request notice: `github_review_requested`, `github_review`,\n`github_merged`, or `assistant` (an automation's notice)."
           },
           "page_block_id": {
             "type": [
@@ -132504,6 +132667,41 @@
                   ],
                   "description": "The report of a `chat_reported` notification (a member reported a chat message)."
                 },
+                "assistant_conversation_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "An automation's notice (`assistant`): the conversation of its run; null when the run did not start."
+                },
+                "assistant_notice": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "answered",
+                    "approval",
+                    "question",
+                    "turned_off",
+                    null
+                  ],
+                  "description": "An automation's notice (`assistant`): its answer, an approval or a question that waits, or the automation turned off after three failures."
+                },
+                "assistant_title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "An automation's notice (`assistant`): the automation's name."
+                },
+                "assistant_detail": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "An automation's notice (`assistant`): the start of the answer, what waits for approval, or why it turned off."
+                },
                 "comment_id": {
                   "type": [
                     "string",
@@ -132569,7 +132767,7 @@
                 },
                 "kind": {
                   "type": "string",
-                  "description": "`task_assigned`, `comment_mentioned` (task comment), `description_mentioned` (task\ndescription), `page_comment_mentioned`, `page_mentioned` (an @mention in a page body) or\n`chat_mentioned` (a chat message), `import_finished` (a long import ended), `chat_reported` (a member\nreported a chat message), or a GitHub pull request notice: `github_review_requested`, `github_review`,\n`github_merged`."
+                  "description": "`task_assigned`, `comment_mentioned` (task comment), `description_mentioned` (task\ndescription), `page_comment_mentioned`, `page_mentioned` (an @mention in a page body) or\n`chat_mentioned` (a chat message), `import_finished` (a long import ended), `chat_reported` (a member\nreported a chat message), or a GitHub pull request notice: `github_review_requested`, `github_review`,\n`github_merged`, or `assistant` (an automation's notice)."
                 },
                 "page_block_id": {
                   "type": [
@@ -146185,9 +146383,17 @@
           "user_id",
           "title",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "automation_id"
         ],
         "properties": {
+          "automation_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The automation whose run made the conversation."
+          },
           "created_at": {
             "type": "integer",
             "format": "int64"
@@ -146695,6 +146901,18 @@
             "items": {
               "$ref": "#/components/schemas/AssistantAutomationRun"
             }
+          }
+        }
+      },
+      "AssistantAutomationStarted": {
+        "type": "object",
+        "required": [
+          "conversation_id"
+        ],
+        "properties": {
+          "conversation_id": {
+            "type": "string",
+            "description": "The conversation of the run."
           }
         }
       },

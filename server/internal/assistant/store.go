@@ -72,6 +72,8 @@ type Conversation struct {
 	// conversation is the member's DM with Orbit.
 	ChatConversationID *id.ID `json:"-"`
 	ChatThreadRootID   *id.ID `json:"-"`
+	// AutomationID is the automation whose run made the conversation; nil for the others.
+	AutomationID *id.ID `json:"automation_id"`
 }
 
 // shared says the conversation answers in a channel or thread that others read (not the panel or the Orbit DM):
@@ -121,7 +123,7 @@ type UsageRow struct {
 }
 
 const conversationColumns = "id, workspace_id, user_id, title, loaded_groups, created_at, updated_at, " +
-	"chat_conversation_id, chat_thread_root_id"
+	"chat_conversation_id, chat_thread_root_id, automation_id"
 
 func scanConversation(row interface{ Scan(...any) error }) (Conversation, error) {
 	var (
@@ -129,7 +131,7 @@ func scanConversation(row interface{ Scan(...any) error }) (Conversation, error)
 		groups string
 	)
 	if err := row.Scan(&c.ID, &c.WorkspaceID, &c.UserID, &c.Title, &groups, &c.CreatedAt, &c.UpdatedAt,
-		&c.ChatConversationID, &c.ChatThreadRootID); err != nil {
+		&c.ChatConversationID, &c.ChatThreadRootID, &c.AutomationID); err != nil {
 		return c, err
 	}
 	if err := json.Unmarshal([]byte(groups), &c.LoadedGroups); err != nil {

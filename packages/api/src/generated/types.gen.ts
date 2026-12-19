@@ -6890,6 +6890,22 @@ export type NotificationRecord = {
      */
     chat_report_id?: string | null;
     /**
+     * An automation's notice (`assistant`): the conversation of its run; null when the run did not start.
+     */
+    assistant_conversation_id?: string | null;
+    /**
+     * An automation's notice (`assistant`): its answer, an approval or a question that waits, or the automation turned off after three failures.
+     */
+    assistant_notice?: 'answered' | 'approval' | 'question' | 'turned_off' | null;
+    /**
+     * An automation's notice (`assistant`): the automation's name.
+     */
+    assistant_title?: string | null;
+    /**
+     * An automation's notice (`assistant`): the start of the answer, what waits for approval, or why it turned off.
+     */
+    assistant_detail?: string | null;
+    /**
      * The task comment of a `comment_mentioned` notification.
      */
     comment_id?: string | null;
@@ -6927,7 +6943,7 @@ export type NotificationRecord = {
      * description), `page_comment_mentioned`, `page_mentioned` (an @mention in a page body) or
      * `chat_mentioned` (a chat message), `import_finished` (a long import ended), `chat_reported` (a member
      * reported a chat message), or a GitHub pull request notice: `github_review_requested`, `github_review`,
-     * `github_merged`.
+     * `github_merged`, or `assistant` (an automation's notice).
      */
     kind: string;
     /**
@@ -8099,6 +8115,22 @@ export type PageNotificationRecord = {
          */
         chat_report_id?: string | null;
         /**
+         * An automation's notice (`assistant`): the conversation of its run; null when the run did not start.
+         */
+        assistant_conversation_id?: string | null;
+        /**
+         * An automation's notice (`assistant`): its answer, an approval or a question that waits, or the automation turned off after three failures.
+         */
+        assistant_notice?: 'answered' | 'approval' | 'question' | 'turned_off' | null;
+        /**
+         * An automation's notice (`assistant`): the automation's name.
+         */
+        assistant_title?: string | null;
+        /**
+         * An automation's notice (`assistant`): the start of the answer, what waits for approval, or why it turned off.
+         */
+        assistant_detail?: string | null;
+        /**
          * The task comment of a `comment_mentioned` notification.
          */
         comment_id?: string | null;
@@ -8136,7 +8168,7 @@ export type PageNotificationRecord = {
          * description), `page_comment_mentioned`, `page_mentioned` (an @mention in a page body) or
          * `chat_mentioned` (a chat message), `import_finished` (a long import ended), `chat_reported` (a member
          * reported a chat message), or a GitHub pull request notice: `github_review_requested`, `github_review`,
-         * `github_merged`.
+         * `github_merged`, or `assistant` (an automation's notice).
          */
         kind: string;
         /**
@@ -13937,6 +13969,10 @@ export type AssistantStatus = {
 };
 
 export type AssistantConversation = {
+    /**
+     * The automation whose run made the conversation.
+     */
+    automation_id: string | null;
     created_at: number;
     id: string;
     title: string;
@@ -14090,6 +14126,13 @@ export type AssistantAutomationRun = {
 
 export type AssistantAutomationRunPage = {
     runs: Array<AssistantAutomationRun>;
+};
+
+export type AssistantAutomationStarted = {
+    /**
+     * The conversation of the run.
+     */
+    conversation_id: string;
 };
 
 export type AssistantQuota = {
@@ -64954,6 +64997,65 @@ export type ListAssistantAutomationRunsResponses = {
 };
 
 export type ListAssistantAutomationRunsResponse = ListAssistantAutomationRunsResponses[keyof ListAssistantAutomationRunsResponses];
+
+export type RunAssistantAutomationData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        automation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/assistant/automations/{automation_id}/run';
+};
+
+export type RunAssistantAutomationErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, assistant_unavailable
+     */
+    403: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, assistant_not_configured, assistant_disabled
+     */
+    409: WorkspaceProblem;
+    /**
+     * assistant_quota
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type RunAssistantAutomationError = RunAssistantAutomationErrors[keyof RunAssistantAutomationErrors];
+
+export type RunAssistantAutomationResponses = {
+    201: AssistantAutomationStarted;
+};
+
+export type RunAssistantAutomationResponse = RunAssistantAutomationResponses[keyof RunAssistantAutomationResponses];
 
 export type UploadAssistantFileData = {
     body: AssistantFileUploadBody;

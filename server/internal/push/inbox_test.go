@@ -598,3 +598,46 @@ func sharedPostgres(t *testing.T, server string) (*db.Database, *db.Database) {
 	}
 	return opened[0], opened[1]
 }
+
+// An automation's notices go to its owner (who is also their actor), with the automation's name, and open its
+// run's conversation in the assistant. They follow the mentions switch.
+func TestAutomationNoticesArePushedToTheirOwner(t *testing.T) {
+	eachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		ctx := context.Background()
+		ada, adaTok := f.member("ada")
+		f.subscribe(adaTok, "https://web.push.apple.com/ada")
+		conv := id.New()
+		f.exec("INSERT INTO assistant_conversations (id, workspace_id, user_id, title, created_at, updated_at) "+
+			"VALUES ($1, $2, $3, 'Weekly summary — 21 Dec 2026', 1, 1)", conv, f.ws, ada)
+		cases := []struct {
+			notice string
+			conv   any
+			detail any
+			title  string
+			body   string
+			url    string
+		}{
+			{"answered", conv, "You finished 4 tasks.", "Weekly summary", "You finished 4 tasks.", "/activity?assistant=" + conv.String()},
+			{"approval", conv, "Waiting for your approval to send mail.", "Weekly summary needs your approval",
+				"Waiting for your approval to send mail.", "/activity?assistant=" + conv.String()},
+			{"question", conv, nil, "Weekly summary has a question", "Open it to answer.", "/activity?assistant=" + conv.String()},
+			{"turned_off", nil, "The AI key was refused.", "Weekly summary was turned off", "The AI key was refused.",
+				"/profile/assistant"},
+		}
+		for _, c := range cases {
+			f.exec("INSERT INTO notifications (id, workspace_id, recipient_user_id, actor_user_id, kind, dedupe_key, created_at, "+
+				"assistant_conversation_id, assistant_notice, assistant_title, assistant_detail) "+
+				"VALUES ($1, $2, $3, $3, 'assistant', $4, 1, $5, $6, 'Weekly summary', $7)",
+				id.New(), f.ws, ada, id.New().String(), c.conv, c.notice, c.detail)
+			if _, err := f.push.PushInbox(ctx); err != nil {
+				t.Fatal(err)
+			}
+			sent := f.sender.take()
+			if len(sent) != 1 || sent[0].payload["title"] != c.title || sent[0].payload["body"] != c.body ||
+				sent[0].payload["url"] != c.url {
+				t.Fatalf("%s: %v", c.notice, sent)
+			}
+		}
+	})
+}

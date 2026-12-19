@@ -187,3 +187,44 @@ CREATE TABLE assistant_undo (
 
 -- 'assistant' on a message that the Orbit assistant posted in chat (webhook messages keep webhook_id).
 ALTER TABLE chat_messages ADD COLUMN bot_kind TEXT CHECK (bot_kind IS NULL OR bot_kind = 'assistant');
+
+-- Inbox notices of the member's automations (kind 'assistant'): an answer, an approval or a question that waits,
+-- or an automation that turned off.
+ALTER TABLE notifications ADD COLUMN assistant_conversation_id TEXT REFERENCES assistant_conversations(id) ON DELETE CASCADE;
+ALTER TABLE notifications ADD COLUMN assistant_notice TEXT
+    CHECK (assistant_notice IN ('answered', 'approval', 'question', 'turned_off'));
+ALTER TABLE notifications ADD COLUMN assistant_title TEXT;
+ALTER TABLE notifications ADD COLUMN assistant_detail TEXT;
+CREATE INDEX notifications_assistant ON notifications (assistant_conversation_id);
+
+ALTER TABLE notifications DROP CONSTRAINT notifications_kind_check;
+ALTER TABLE notifications DROP CONSTRAINT notifications_scope_check;
+ALTER TABLE notifications ADD CONSTRAINT notifications_kind_check
+    CHECK (kind IN ('task_assigned', 'comment_mentioned', 'description_mentioned',
+                    'page_comment_mentioned', 'page_mentioned', 'chat_mentioned',
+                    'import_finished', 'chat_reported', 'github_review_requested',
+                    'github_review', 'github_merged', 'assistant'));
+ALTER TABLE notifications ADD CONSTRAINT notifications_scope_check
+    CHECK (
+        (kind IN ('task_assigned', 'comment_mentioned', 'description_mentioned')
+            AND task_id IS NOT NULL
+            AND page_id IS NULL AND page_thread_id IS NULL AND page_comment_id IS NULL
+            AND page_block_id IS NULL)
+        OR (kind = 'page_comment_mentioned'
+            AND task_id IS NULL AND comment_id IS NULL
+            AND page_id IS NOT NULL AND page_thread_id IS NOT NULL AND page_comment_id IS NOT NULL
+            AND page_block_id IS NULL)
+        OR (kind = 'page_mentioned'
+            AND task_id IS NULL AND comment_id IS NULL
+            AND page_id IS NOT NULL AND page_thread_id IS NULL AND page_comment_id IS NULL)
+        OR (kind IN ('chat_mentioned', 'import_finished', 'chat_reported', 'github_review_requested',
+                     'github_review', 'github_merged', 'assistant')
+            AND task_id IS NULL AND comment_id IS NULL
+            AND page_id IS NULL AND page_thread_id IS NULL AND page_comment_id IS NULL
+            AND page_block_id IS NULL)
+    );
+ALTER TABLE notifications ADD CONSTRAINT notifications_assistant_check
+    CHECK (
+        ((kind = 'assistant') = (assistant_notice IS NOT NULL))
+        AND ((assistant_notice IS NULL) = (assistant_title IS NULL))
+    );

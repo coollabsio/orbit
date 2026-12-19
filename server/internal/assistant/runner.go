@@ -101,8 +101,9 @@ type Runner struct {
 	outputLimit int
 	// afterCommit, when set, runs between a run's commit and its launch (tests).
 	afterCommit func()
-	// settled, when set, hears of each run that ended or parked, after its state is saved (the assistant in chat).
-	settled func(row RunRow)
+	// settled hear of each run that ended or parked, after its state is saved: the assistant in chat and the
+	// automations.
+	settled []func(row RunRow)
 	// chatContext, when set, is the chat a chat conversation answers in, for the system prompt.
 	chatContext func(ctx context.Context, conv Conversation) string
 
@@ -123,6 +124,7 @@ func NewRunner(store *Store, settings *Settings, toolbox *mcp.Toolbox, hub *Hub,
 		backoff: []time.Duration{time.Second, 4 * time.Second}, now: time.Now, outputLimit: maxToolOutput,
 		active: map[id.ID]context.CancelCauseFunc{}, naming: map[id.ID]context.CancelFunc{}}
 	r.alive = func(server string) bool { return server == r.serverID || hub.Alive(server) }
+	r.settled = append(r.settled, r.automationSettled)
 	hub.OnCancel(r.stop)
 	return r
 }
@@ -811,10 +813,10 @@ func (r *Runner) park(ctx context.Context, st *runState, calls []pendingCall) {
 	}
 }
 
-// settle tells the settled hook about row.
+// settle tells the settled hooks about row.
 func (r *Runner) settle(row RunRow) {
-	if r.settled != nil {
-		r.settled(row)
+	for _, hook := range r.settled {
+		hook(row)
 	}
 }
 
@@ -1448,7 +1450,7 @@ func SweepWait(shared bool) time.Duration {
 	return 0
 }
 
-// Sweep marks the runs of stopped servers interrupted every minute, expires parked calls every ten and purges
+// Sweep marks the runs of stopped servers interrupted and starts the automations that are due every minute, expires parked calls every ten and purges
 // conversations deleted 30 days ago every hour, until ctx ends. A failed round (a lock timeout) is retried at the
 // next one; it never stops the server.
 func (r *Runner) Sweep(ctx context.Context, wait time.Duration) error {
@@ -1461,6 +1463,9 @@ func (r *Runner) Sweep(ctx context.Context, wait time.Duration) error {
 	for {
 		if err := r.RecoverInterrupted(ctx); err != nil && ctx.Err() == nil {
 			slog.Warn("assistant sweep", "error", err)
+		}
+		if err := r.RunDueAutomations(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("assistant automations", "error", err)
 		}
 		if time.Since(lastExpiry) >= expireEvery {
 			if err := r.ExpireParked(ctx, r.now().UnixMilli()); err != nil && ctx.Err() == nil {

@@ -73,7 +73,7 @@ func NewChat(runner *Runner, store *chat.Store) *Chat {
 	c.signal = func(ws, user id.ID) {
 		live.Of(runner.store.db).Signal(ws, live.Users(user), "assistant", map[string]string{"type": "prompts"})
 	}
-	runner.settled = c.settled
+	runner.settled = append(runner.settled, c.settled)
 	runner.chatContext = c.context
 	return c
 }

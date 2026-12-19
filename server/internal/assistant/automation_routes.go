@@ -17,6 +17,7 @@ func registerAutomations(r *httpx.Router, h *conversationRoutes) {
 	r.Handle("PATCH "+base+"/{automation_id}", h.updateAutomation)
 	r.Handle("DELETE "+base+"/{automation_id}", h.deleteAutomation)
 	r.Handle("GET "+base+"/{automation_id}/runs", h.automationRuns)
+	r.Handle("POST "+base+"/{automation_id}/run", h.runAutomation)
 }
 
 type automationPage struct {
@@ -125,4 +126,26 @@ func (h *conversationRoutes) automationRuns(c *httpx.Ctx) error {
 		return automationProblem(err)
 	}
 	return c.OK(automationRunPage{Runs: runs})
+}
+
+type automationStarted struct {
+	// ConversationID is the conversation of the run.
+	ConversationID id.ID `json:"conversation_id"`
+}
+
+// runAutomation starts a run of the automation now (Run now); its schedule does not move.
+func (h *conversationRoutes) runAutomation(c *httpx.Ctx) error {
+	ws, user, err := h.member(c)
+	if err != nil {
+		return err
+	}
+	automation, err := h.automationID(c)
+	if err != nil {
+		return err
+	}
+	conv, err := h.runner.RunAutomation(c.Context(), ws, user, automation)
+	if err != nil {
+		return runError(err)
+	}
+	return c.Created(automationStarted{ConversationID: conv})
 }
