@@ -157,6 +157,20 @@ func TestAutomationAnswerGoesToTheInbox(t *testing.T) {
 	})
 }
 
+// The inbox and a push show plain text: an answer's Markdown reads as its words.
+func TestAutomationNoticeIsPlainText(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0, model.FakeStep{Text: "## Summary\n\n**4 tasks** done, see [ENG-12](/tasks/t1) and `ENG_14`:\n\n- one_two\n1. three\n> *quoted*"})
+		h.dueAutomation("Summarize my week")
+		h.runDue()
+		notices := h.notices()
+		want := "Summary 4 tasks done, see ENG-12 and ENG_14: one_two three quoted"
+		if len(notices) != 1 || notices[0].Detail == nil || *notices[0].Detail != want {
+			t.Fatalf("notices = %+v, want detail %q", notices, want)
+		}
+	})
+}
+
 func TestAutomationThatChangedSomethingSendsNoAnswer(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		h := newHarness(t, database, 0,
@@ -229,6 +243,34 @@ func TestThreeFailuresTurnItOff(t *testing.T) {
 	})
 }
 
+// A member who paused an automation turned it off themselves: a run of it that fails (Run now, or one in flight)
+// still counts, but no notice says it was turned off.
+func TestFailureOfAPausedAutomationSendsNoTurnedOffNotice(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0, model.FakeStep{Err: model.ErrKeyRefused})
+		a := h.dueAutomation("Summarize my week")
+		off := false
+		if _, err := h.store.UpdateAutomation(h.ctx, h.f.ws, h.f.owner, a.ID, AutomationInput{Enabled: &off}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := database.Pool().ExecContext(h.ctx, "UPDATE assistant_automations SET failures = $1 WHERE id = $2",
+			automationFailureLimit-1, a.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.runner.RunAutomation(h.ctx, h.f.ws, h.f.owner, a.ID); err != nil {
+			t.Fatal(err)
+		}
+		h.runner.Wait()
+		after, _ := h.store.GetAutomation(h.ctx, h.f.ws, h.f.owner, a.ID)
+		if after.Failures != automationFailureLimit || after.Enabled {
+			t.Fatalf("after the failed run: %+v", after)
+		}
+		if notices := h.notices(); len(notices) != 0 {
+			t.Fatalf("a paused automation sent %+v", notices)
+		}
+	})
+}
+
 func TestAutomationSkipsWhenAssistantOff(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		h := newHarness(t, database, 0, model.FakeStep{Text: "Hi."})
@@ -296,10 +338,32 @@ func TestAutomationClaimIsOnce(t *testing.T) {
 		}
 		next := due[0].nextAfter(now)
 		for i, want := range []bool{true, false} {
-			claimed, err := h.store.claimAutomation(h.ctx, due[0], next, now.UnixMilli())
+			_, claimed, err := h.store.claimAutomation(h.ctx, due[0], next, now.UnixMilli())
 			if err != nil || claimed != want {
 				t.Fatalf("claim %d = %v, %v", i, claimed, err)
 			}
+		}
+	})
+}
+
+// An edit of the name or instruction between the sweep's read and its claim keeps the schedule, so the claim still
+// wins: the run starts with the automation as it is now, not as the sweep read it.
+func TestClaimRunsTheCurrentInstruction(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0)
+		a := h.dueAutomation("Summarize my week")
+		now := time.Now()
+		due, err := h.store.dueAutomations(h.ctx, now.UnixMilli())
+		if err != nil || len(due) != 1 {
+			t.Fatalf("due = %+v, %v", due, err)
+		}
+		edited := "List what is due today"
+		if _, err := h.store.UpdateAutomation(h.ctx, h.f.ws, h.f.owner, a.ID, AutomationInput{Instruction: &edited}, now); err != nil {
+			t.Fatal(err)
+		}
+		claimedRow, claimed, err := h.store.claimAutomation(h.ctx, due[0], due[0].nextAfter(now), now.UnixMilli())
+		if err != nil || !claimed || claimedRow.Instruction != edited {
+			t.Fatalf("claim = %v %+v, %v", claimed, claimedRow, err)
 		}
 	})
 }

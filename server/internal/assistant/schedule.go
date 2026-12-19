@@ -151,7 +151,7 @@ func (s schedule) next(after time.Time, loc *time.Location) (time.Time, bool) {
 				if !s.hours[hour] {
 					continue
 				}
-				at := time.Date(day.Year(), day.Month(), day.Day(), hour, s.minute, 0, 0, loc)
+				at := wallTime(day, hour, s.minute, loc)
 				if at.After(after) {
 					return at, true
 				}
@@ -160,6 +160,25 @@ func (s schedule) next(after time.Time, loc *time.Location) (time.Time, bool) {
 		day = day.AddDate(0, 0, 1)
 	}
 	return time.Time{}, false
+}
+
+// wallTime is hour:minute of day by the clock of loc. A time a clock change skips is the end of the gap: time.Date
+// may give an instant an hour later, or the evening before, depending on the zone.
+func wallTime(day time.Time, hour, minute int, loc *time.Location) time.Time {
+	at := time.Date(day.Year(), day.Month(), day.Day(), hour, minute, 0, 0, loc)
+	want := time.Date(day.Year(), day.Month(), day.Day(), hour, minute, 0, 0, time.UTC)
+	got := time.Date(at.Year(), at.Month(), at.Day(), at.Hour(), at.Minute(), 0, 0, time.UTC)
+	switch {
+	case got.Before(want):
+		// in the zone before the gap: the gap ends where that zone ends
+		_, end := at.ZoneBounds()
+		return end
+	case got.After(want):
+		// in the zone after the gap: the gap ends where this zone starts
+		start, _ := at.ZoneBounds()
+		return start
+	}
+	return at
 }
 
 // scheduleText says when an automation runs, in words for the common shapes ("Mondays at 9:00 (Berlin time)"),

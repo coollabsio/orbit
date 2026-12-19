@@ -449,7 +449,7 @@ func (r *Runner) loop(ctx context.Context, st *runState, emit func(wire.Chunk)) 
 			r.fail(ctx, st, err)
 			return
 		}
-		offered, tools := r.tools(p, st.loaded, st.memory)
+		offered, tools := r.tools(p, st.loaded, st.memory, st.shared)
 		emit(wire.Chunk{Type: wire.ChunkStartStep})
 		mark := len(st.chunks)
 		messages := forModel(append(slices.Clone(st.history), r.current(st)), modelBudget-fileTextBudget)
@@ -492,12 +492,14 @@ func (r *Runner) current(st *runState) wire.Message {
 	return message
 }
 
-// tools are the tools a step offers: the core set and the loaded groups, as p may call them.
-func (r *Runner) tools(p *apitokens.Principal, loaded []string, memory bool) (map[string]mcp.ToolDef, []model.Tool) {
+// tools are the tools a step offers: the core set and the loaded groups, as p may call them. The member's memories
+// and automations are private, so a shared run (its answer goes to a channel) offers neither.
+func (r *Runner) tools(p *apitokens.Principal, loaded []string, memory, shared bool) (map[string]mcp.ToolDef, []model.Tool) {
 	offered := map[string]mcp.ToolDef{}
 	var tools []model.Tool
 	for _, def := range r.toolbox.List(p) {
-		if (!def.Core && !slices.Contains(loaded, def.Group)) || (!memory && def.Group == memoryGroup) {
+		if (!def.Core && !slices.Contains(loaded, def.Group)) || (!memory && def.Group == memoryGroup) ||
+			(shared && def.Group == automationGroup) {
 			continue
 		}
 		offered[def.Name] = def

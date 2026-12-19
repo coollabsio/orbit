@@ -40,9 +40,9 @@ func TestScheduleNextInZone(t *testing.T) {
 			time.Date(2026, 12, 19, 9, 0, 0, 0, berlin), time.Date(2026, 12, 20, 9, 0, 0, 0, berlin)},
 		{"hourly at quarter past", "15 * * * *", newYork,
 			time.Date(2026, 12, 19, 23, 20, 0, 0, newYork), time.Date(2026, 12, 20, 0, 15, 0, 0, newYork)},
-		// 2:30 does not exist on 2027-03-28 in Berlin: the run moves into the gap's end, once.
+		// 2:30 does not exist on 2027-03-28 in Berlin: the run is at the gap's end, 3:00, once.
 		{"spring forward", "30 2 * * *", berlin,
-			time.Date(2027, 3, 27, 12, 0, 0, 0, berlin), time.Date(2027, 3, 28, 3, 30, 0, 0, berlin)},
+			time.Date(2027, 3, 27, 12, 0, 0, 0, berlin), time.Date(2027, 3, 28, 3, 0, 0, 0, berlin)},
 		{"fall back keeps the wall time", "0 9 * * *", newYork,
 			time.Date(2027, 11, 6, 12, 0, 0, 0, newYork), time.Date(2027, 11, 7, 9, 0, 0, 0, newYork)},
 		{"sunday as 7", "0 8 * * 7", berlin,
@@ -114,6 +114,37 @@ func TestScheduleText(t *testing.T) {
 	for _, c := range cases {
 		if got := scheduleText(c.expr, c.zone); got != c.want {
 			t.Errorf("scheduleText(%q, %q) = %q, want %q", c.expr, c.zone, got, c.want)
+		}
+	}
+}
+
+// A run time a clock change skips runs at the end of the gap, on its own day: never an hour late, never the evening
+// before (Santiago skips from 00:00 to 01:00).
+func TestScheduleSkippedTimeRunsAtTheEndOfTheGap(t *testing.T) {
+	for _, tc := range []struct {
+		zone, cron    string
+		after         time.Time
+		want          string
+		nextAfterWant string
+	}{
+		{"Europe/Berlin", "30 2 * * *", time.Date(2027, 3, 27, 12, 0, 0, 0, time.UTC), "2027-03-28 03:00 CEST", "2027-03-29 02:30 CEST"},
+		{"America/Santiago", "30 0 * * *", time.Date(2027, 9, 4, 12, 0, 0, 0, time.UTC), "2027-09-05 01:00 -03", "2027-09-06 00:30 -03"},
+	} {
+		loc, err := time.LoadLocation(tc.zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := parseSchedule(tc.cron)
+		if err != nil {
+			t.Fatal(err)
+		}
+		at, ok := s.next(tc.after, loc)
+		if got := at.In(loc).Format("2006-01-02 15:04 MST"); !ok || got != tc.want {
+			t.Fatalf("%s %s: next = %s, want %s", tc.zone, tc.cron, got, tc.want)
+		}
+		then, _ := s.next(at, loc)
+		if got := then.In(loc).Format("2006-01-02 15:04 MST"); got != tc.nextAfterWant {
+			t.Fatalf("%s %s: the run after = %s, want %s", tc.zone, tc.cron, got, tc.nextAfterWant)
 		}
 	}
 }

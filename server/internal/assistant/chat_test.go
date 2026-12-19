@@ -517,6 +517,38 @@ func TestChannelRunLeavesMemoriesOut(t *testing.T) {
 	})
 }
 
+// A member's automations are private too: a channel run neither lists nor changes them, so text someone else wrote
+// in the channel cannot make Orbit post them; the direct message with Orbit offers them.
+func TestChannelRunLeavesAutomationsOut(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newChatHarness(t, database, model.FakeStep{Text: "In the channel."}, model.FakeStep{Text: "In the DM."})
+		channel := channelOf(t, database, h.f.ws, h.f.owner, "private", h.f.member)
+		h.say(h.f.owner, channel, nil, chat.OrbitMention+" list my automations")
+		dm, err := h.chat.OpenOrbitDm(h.ctx, h.f.ws, h.f.owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.say(h.f.owner, dm.Value.ID, nil, "list my automations")
+		requests := h.stepRequests()
+		offers := func(req model.Request, name string) bool {
+			for _, tool := range req.Tools {
+				if tool.Name == name {
+					return true
+				}
+			}
+			return false
+		}
+		for _, name := range []string{ToolCreateAutomation, ToolListAutomations, ToolUpdateAutomation} {
+			if offers(requests[0], name) {
+				t.Fatalf("a channel run offers %s", name)
+			}
+			if !offers(requests[len(requests)-1], name) {
+				t.Fatalf("the Orbit DM lost %s", name)
+			}
+		}
+	})
+}
+
 // Anyone in a channel writes the text a channel run reads, so every change Orbit makes there waits for the asker,
 // not only deletes; in the direct message with Orbit an ordinary write runs at once.
 func TestChannelWriteWaitsForApproval(t *testing.T) {

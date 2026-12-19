@@ -225,6 +225,7 @@ function SchedulePicker({ plan, onChange }: { plan: SchedulePlan; onChange: (cha
             value={plan.days.map(String)} onValueChange={(value) => onChange({ days: value.map(Number) })}>
             {weekdayLabels.map((label, day) => <ToggleGroupItem key={label} value={String(day)} aria-label={label} className="w-11">{label}</ToggleGroupItem>)}
           </ToggleGroup>
+          {plan.days.length === 0 ? <p className="text-xs text-muted-foreground">Choose at least one day.</p> : null}
         </Field>
       ) : null}
       {plan.kind === 'monthly' ? (
@@ -238,7 +239,7 @@ function SchedulePicker({ plan, onChange }: { plan: SchedulePlan; onChange: (cha
         <Field>
           <FieldLabel htmlFor="automation-cron">
             Cron <RequiredMark />
-            <InfoTip text="Five fields: minute, hour, day of the month, month and day of the week (0 is Sunday). The minute is one number, so it runs at most hourly. “0 9 1-7 * 1” is 9:00 on the first Monday of the month." />
+            <InfoTip text="Five fields: minute, hour, day of the month, month and day of the week (0 is Sunday). The minute is one number, so it runs at most hourly. “0 9 * * 1-5” is 9:00 on weekdays. When both day fields are set, it runs on the days that match either." />
           </FieldLabel>
           <Input id="automation-cron" className="font-mono" value={plan.cron} placeholder="0 9 * * 1" onChange={(event) => onChange({ cron: event.target.value })} />
         </Field>

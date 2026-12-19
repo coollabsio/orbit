@@ -139,7 +139,7 @@ with the access of the member who asked, never more, and its message shows who a
 - Each answer has **Open in assistant** for the member who asked, which opens the conversation in the assistant panel
   (or the assistant screen on mobile) to go on there.
 - In a channel or thread, anyone there wrote the messages Orbit reads, so every change Orbit makes waits for the
-  approval of the member who asked, and their memories are left out. In the direct message with Orbit, as in the
+  approval of the member who asked, and their memories and automations are left out. In the direct message with Orbit, as in the
   panel, only deletes and sent mail wait. Approvals show as a card above the composer, to the member who asked only,
   with the exact changes: **Approve** (or **Approve all**) and **Deny**. When the assistant asks a question, the card
   offers **Continue in assistant**.
@@ -160,7 +160,9 @@ workspace, and no one else sees them.
 
 - **Schedule:** every hour, every day, weekdays, chosen weekdays, a day of the month, or a five-field cron. It runs at
   most hourly (the cron's minute is one number) and reads the times in the automation's time zone, which is the
-  member's own by default.
+  member's own by default. A time that a clock change skips runs when the clock resumes (2:30 on the spring-forward
+  night runs at 3:00). When a cron sets both the day of the month and the day of the week, it runs on the days that
+  match either, as cron does.
 - **Each run** is a new assistant conversation, named after the automation and the date, and counts toward the
   member's messages. Deletes and sent mail wait for the member's approval, as in the panel.
 - **Inbox:** the member gets a notice, and a push on the Mentions switch of their notification settings, when a run

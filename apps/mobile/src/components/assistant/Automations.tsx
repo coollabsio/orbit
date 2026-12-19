@@ -174,7 +174,7 @@ function AutomationDialog({ automation, onClose }: { automation: AssistantAutoma
         ) : null}
         {plan.kind === 'custom' ? (
           <Input label="Cron" required value={plan.cron} onChangeText={(text) => set({ cron: text })} placeholder="0 9 * * 1" autoCapitalize="none" autoCorrect={false}
-            help="Five fields: minute, hour, day of the month, month and day of the week (0 is Sunday). The minute is one number, so it runs at most hourly. “0 9 1-7 * 1” is 9:00 on the first Monday of the month." />
+            help="Five fields: minute, hour, day of the month, month and day of the week (0 is Sunday). The minute is one number, so it runs at most hourly. “0 9 * * 1-5” is 9:00 on weekdays. When both day fields are set, it runs on the days that match either." />
         ) : null}
         <Input label="Time zone" required value={timezone} onChangeText={setTimezone} placeholder="Europe/Berlin" autoCapitalize="none" autoCorrect={false} />
         {error ? <Note error>{error}</Note> : null}

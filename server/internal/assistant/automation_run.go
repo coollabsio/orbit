@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -86,7 +87,7 @@ func (r *Runner) RunDueAutomations(ctx context.Context) error {
 	}
 	for _, a := range due {
 		next := a.nextAfter(now)
-		claimed, err := r.store.claimAutomation(ctx, a, next, now.UnixMilli())
+		a, claimed, err := r.store.claimAutomation(ctx, a, next, now.UnixMilli())
 		if err != nil {
 			return err
 		}
@@ -176,7 +177,47 @@ func (r *Runner) automationDone(ctx context.Context, a Automation, row RunRow) e
 	if err != nil || madeChanges(answer) {
 		return err
 	}
-	return r.store.addNotice(ctx, a, &row.ConversationID, NoticeAnswered, answerText(answer))
+	return r.store.addNotice(ctx, a, &row.ConversationID, NoticeAnswered, noticeText(answer))
+}
+
+var (
+	markdownLink     = regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`)
+	markdownLead     = regexp.MustCompile(`^(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)+`)
+	markdownOpening  = regexp.MustCompile(`(^|[\s(\[])(\*{1,3}|_{1,3}|~~)(\S)`)
+	markdownClosing  = regexp.MustCompile(`(\S)(\*{1,3}|_{1,3}|~~)($|[\s).,:;!?\]])`)
+	markdownSpaces   = regexp.MustCompile(`\s+`)
+	markdownFenceTag = "```"
+)
+
+// noticeText is an answer's words for the inbox and a push, which show plain text: its Markdown (headings, lists,
+// quotes, emphasis, links, code marks) left out. An answer with no words (only a view) says where to read it.
+func noticeText(m wire.Message) string {
+	var words []string
+	for _, part := range m.Parts {
+		text, ok := part.(wire.TextPart)
+		if !ok {
+			continue
+		}
+		for _, line := range strings.Split(text.Text, "\n") {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, markdownFenceTag) {
+				continue
+			}
+			line = markdownLink.ReplaceAllString(markdownLead.ReplaceAllString(line, ""), "$1")
+			// code spans keep their text as written; emphasis marks go only outside them
+			spans := strings.Split(line, "`")
+			for i := 0; i < len(spans); i += 2 {
+				spans[i] = markdownClosing.ReplaceAllString(markdownOpening.ReplaceAllString(spans[i], "$1$3"), "$1$3")
+			}
+			if line = strings.TrimSpace(strings.Join(spans, "")); line != "" {
+				words = append(words, line)
+			}
+		}
+	}
+	if text := markdownSpaces.ReplaceAllString(strings.Join(words, " "), " "); text != "" {
+		return text
+	}
+	return "Open it to read the answer."
 }
 
 // madeChanges says the run wrote something: a call that ran with a receipt, or one that was approved.
@@ -221,14 +262,23 @@ func containsString(list []string, s string) bool {
 	return false
 }
 
-// automationFailed counts a failed run of a; at automationFailureLimit in a row it turns the automation off and
-// tells the owner why.
+// automationFailed counts a failed run of a; at automationFailureLimit in a row it turns the automation off and,
+// when this failure turned it off, tells the owner why.
 func (r *Runner) automationFailed(ctx context.Context, a Automation, conv *id.ID, text string) error {
 	tx, err := r.store.db.WorkspaceTransaction(ctx, a.workspace.String())
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	// a member who paused it turned it off themselves: the failure counts, but no notice says it was turned off
+	var wasEnabled int64
+	err = tx.QueryRowContext(ctx, "SELECT enabled FROM assistant_automations WHERE id = $1", a.ID).Scan(&wasEnabled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
 	var failures, enabled int64
 	err = tx.QueryRowContext(ctx, "UPDATE assistant_automations SET failures = failures + 1, "+
 		"enabled = CASE WHEN failures + 1 >= $1 THEN 0 ELSE enabled END, "+
@@ -241,7 +291,7 @@ func (r *Runner) automationFailed(ctx context.Context, a Automation, conv *id.ID
 	if err != nil {
 		return err
 	}
-	if failures == automationFailureLimit && enabled == 0 {
+	if wasEnabled == 1 && failures == automationFailureLimit && enabled == 0 {
 		if err := r.store.insertNotice(ctx, tx, a, conv, NoticeTurnedOff, text); err != nil {
 			return err
 		}
@@ -285,23 +335,28 @@ func (s *Store) dueAutomations(ctx context.Context, now int64) ([]Automation, er
 }
 
 // claimAutomation moves a's next run to next (nil turns a broken schedule off) when no other server did: true
-// when this call claimed the run.
-func (s *Store) claimAutomation(ctx context.Context, a Automation, next *int64, now int64) (bool, error) {
+// when this call claimed the run, with the automation as it is now.
+func (s *Store) claimAutomation(ctx context.Context, a Automation, next *int64, now int64) (Automation, bool, error) {
 	tx, err := s.db.WorkspaceTransaction(ctx, a.workspace.String())
 	if err != nil {
-		return false, err
+		return a, false, err
 	}
 	defer tx.Rollback()
 	result, err := tx.ExecContext(ctx, "UPDATE assistant_automations SET next_run_at = $1, last_run_at = $2, enabled = $3 "+
 		"WHERE id = $4 AND enabled = 1 AND next_run_at = $5", nullable(next), now, onOff(next != nil), a.ID, *a.NextRunAt)
 	if err != nil {
-		return false, err
+		return a, false, err
 	}
 	n, err := result.RowsAffected()
 	if err != nil || n == 0 {
-		return false, err
+		return a, false, err
 	}
-	return true, tx.Commit()
+	// the name or instruction may have changed since the sweep read it: the run starts with the row as it is now
+	current, err := s.automation(ctx, tx, a.workspace, a.userID, a.ID)
+	if err != nil {
+		return a, false, err
+	}
+	return current, true, tx.Commit()
 }
 
 // addNotice adds an inbox notice of a for its owner.

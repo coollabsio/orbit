@@ -65,3 +65,15 @@ test('a new automation is made from the picker: weekly on the days chosen, at th
   expect(body).toMatchObject({ name: 'Standup', instruction: 'List what is due today', schedule: '0 9 * * 1,4' })
   expect(body.timezone).toBeTruthy()
 })
+
+test('a weekly schedule with no day says why it cannot be saved', async () => {
+  stub([])
+  const view = renderWithWorkspace(<Automations workspaceId="workspace-1" />)
+  expect(await view.findByText('No automations yet')).toBeTruthy()
+  await userEvent.click(view.getByRole('button', { name: /New automation/ }))
+  expect(view.queryByText('Choose at least one day.')).toBeNull()
+  await userEvent.click(view.getByRole('button', { name: 'Mon' }))
+  expect(view.getByText('Choose at least one day.')).toBeTruthy()
+  await userEvent.click(view.getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(view.queryByRole('dialog')).toBeNull())
+})
