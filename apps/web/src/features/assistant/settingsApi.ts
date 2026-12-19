@@ -1,8 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   clearAssistantMemories,
+  createAssistantAutomation,
   createAssistantMemory,
+  deleteAssistantAutomation,
   deleteAssistantMemory,
+  listAssistantAutomationRuns,
+  listAssistantAutomations,
+  runAssistantAutomation,
+  updateAssistantAutomation,
   getAssistantInstanceSettings,
   getAssistantPreferences,
   getAssistantUsage,
@@ -17,7 +23,13 @@ import {
   testAssistantInstanceModel,
   testAssistantWorkspaceModel,
 } from '@orbit/api/generated/sdk.gen'
-import type { AssistantInstanceBody, AssistantModelBody, AssistantPreferences, AssistantWorkspaceBody } from '@orbit/api/generated/types.gen'
+import type {
+  AssistantAutomationBody,
+  AssistantInstanceBody,
+  AssistantModelBody,
+  AssistantPreferences,
+  AssistantWorkspaceBody,
+} from '@orbit/api/generated/types.gen'
 import { apiClient } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
 
@@ -142,4 +154,55 @@ export function useWorkspaceLimits() {
     queryKey: queryKeys.assistant.workspaceLimits,
     queryFn: async () => (await listAssistantWorkspaceLimits({ client: apiClient, throwOnError: true })).data,
   })
+}
+
+/** The caller's automations (Account → Assistant → Automations). */
+export function useAssistantAutomations(workspaceId: string) {
+  return useQuery({
+    queryKey: queryKeys.assistant.automations(workspaceId),
+    queryFn: async () => (await listAssistantAutomations({ client: apiClient, path: { workspace_id: workspaceId }, throwOnError: true })).data,
+  })
+}
+
+/** The latest runs of one automation, newest first; loaded while its history is open. */
+export function useAutomationRuns(workspaceId: string, automationId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.assistant.automationRuns(workspaceId, automationId ?? ''),
+    queryFn: async () =>
+      (await listAssistantAutomationRuns({ client: apiClient, path: { workspace_id: workspaceId, automation_id: automationId ?? '' }, throwOnError: true }))
+        .data,
+    enabled: automationId !== null,
+  })
+}
+
+/** Create, change, delete and run automations; each refreshes the list. */
+export function useAutomationWrites(workspaceId: string) {
+  const client = useQueryClient()
+  const path = { workspace_id: workspaceId }
+  const onSuccess = () => client.invalidateQueries({ queryKey: queryKeys.assistant.automations(workspaceId) })
+  return {
+    create: useMutation({
+      mutationFn: async (body: AssistantAutomationBody) => (await createAssistantAutomation({ client: apiClient, path, body, throwOnError: true })).data,
+      onSuccess,
+    }),
+    update: useMutation({
+      mutationFn: async ({ id, body }: { id: string; body: AssistantAutomationBody }) =>
+        (await updateAssistantAutomation({ client: apiClient, path: { ...path, automation_id: id }, body, throwOnError: true })).data,
+      onSuccess,
+    }),
+    remove: useMutation({
+      mutationFn: async (id: string) => {
+        await deleteAssistantAutomation({ client: apiClient, path: { ...path, automation_id: id }, throwOnError: true })
+      },
+      onSuccess,
+    }),
+    run: useMutation({
+      mutationFn: async (id: string) => (await runAssistantAutomation({ client: apiClient, path: { ...path, automation_id: id }, throwOnError: true })).data,
+      onSuccess: (_data, id) => {
+        void onSuccess()
+        void client.invalidateQueries({ queryKey: queryKeys.assistant.automationRuns(workspaceId, id) })
+        void client.invalidateQueries({ queryKey: queryKeys.assistant.conversations(workspaceId) })
+      },
+    }),
+  }
 }

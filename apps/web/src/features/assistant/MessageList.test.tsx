@@ -130,6 +130,26 @@ test('a memory receipt shows the fact, Undo and where to manage memories', async
   expect(view.getByText('Undone')).toBeTruthy()
 })
 
+// An automation the assistant made says when it runs, in words, and links to where the member manages it.
+test('an automation receipt says when it runs and where to manage automations', () => {
+  const created = {
+    type: 'dynamic-tool', toolName: 'create_automation', toolCallId: 'c1', state: 'output-available',
+    input: { name: 'Weekly summary', instruction: 'Summarize my week', schedule: '0 9 * * 1' },
+    output: { id: 'a1', name: 'Weekly summary', schedule_text: 'Mondays at 9:00 (Berlin time)', timezone: 'Europe/Berlin', enabled: true,
+      next_run_at: Date.UTC(2026, 11, 21, 8, 0) },
+    toolMetadata: { decision: 'receipt', group: 'automations', renders: 'AutomationReceipt' },
+  } as unknown as Part
+  const view = render(
+    <Wrapper>
+      <MessageList messages={[user('u1', 'Every Monday at 9'), assistant('a1', created, run('done'))]} actions={actions([])} />
+    </Wrapper>,
+  )
+  expect(view.getByText('Weekly summary')).toBeTruthy()
+  expect(view.getByText('Mondays at 9:00 (Berlin time)')).toBeTruthy()
+  expect(view.getByText(/^Next run /)).toBeTruthy()
+  expect(view.getByRole('link', { name: 'Manage automations' }).getAttribute('href')).toBe('/profile/assistant')
+})
+
 test('a message with files shows its images and links its other files', () => {
   const message: UIMessage = {
     id: 'u1',

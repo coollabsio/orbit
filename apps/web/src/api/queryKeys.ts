@@ -23,6 +23,10 @@ export const queryKeys = {
     /** The caller's own memories and switches (Account → Assistant). */
     memories: (workspaceId: string) => [...workspace(workspaceId), 'assistant', 'memories'] as const,
     preferences: (workspaceId: string) => [...workspace(workspaceId), 'assistant', 'preferences'] as const,
+    /** The caller's automations, and the runs of one. */
+    automations: (workspaceId: string) => [...workspace(workspaceId), 'assistant', 'automations'] as const,
+    automationRuns: (workspaceId: string, automationId: string) =>
+      [...workspace(workspaceId), 'assistant', 'automations', automationId, 'runs'] as const,
   },
   github: {
     /** The signed-in member's GitHub connection in this workspace. */

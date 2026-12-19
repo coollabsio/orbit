@@ -61,3 +61,15 @@ export { limitsText, messageCount, quotaNotice, usageLine, type Quota } from './
 export { axisLabel, chartLabel, chartPoints, chartTable, chartValue, compactNumber, donutSlices, maxSlices, type ChartSpec } from './chart'
 export { acceptedFileTypes, fileRefusal, fileSize, isImage, maxMessageFiles, messageFiles, outgoingMessage, type MessageFile, type OutgoingFile } from './files'
 export { heldReason, promptHeading, promptsHere, type ChatPrompt } from './chatPrompts'
+export {
+  automationNotice,
+  defaultPlan,
+  runAt,
+  scheduleCron,
+  scheduleKinds,
+  schedulePlan,
+  weekdayLabels,
+  type AutomationNoticeFields,
+  type ScheduleKind,
+  type SchedulePlan,
+} from './automations'

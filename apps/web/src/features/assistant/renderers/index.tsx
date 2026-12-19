@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import { AutomationReceipt } from './AutomationReceipt'
 import { ChangeReceipt } from './ChangeReceipt'
 import { CommentCard } from './CommentCard'
 import { DatabaseRows } from './DatabaseRows'
@@ -17,6 +18,7 @@ export type { RendererProps, UndoState } from './shared'
 
 /** The views a tool's metadata can name (`renders`). Any other name shows the plain chip. */
 export const renderers: Record<string, ComponentType<RendererProps>> = {
+  AutomationReceipt,
   ChangeReceipt,
   CommentCard,
   DatabaseRows,

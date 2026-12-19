@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { LoadingText } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
+import { Automations } from '@/features/assistant/Automations'
 import { problemText } from '@/features/assistant/ModelForm'
 import { useAssistantMemories, useAssistantPreferences, useMemoryWrites, useSaveAssistantPreferences } from '@/features/assistant/settingsApi'
 import { SettingsRow } from '@/features/settings/components/SettingsParts'
@@ -19,13 +20,15 @@ import { shortDate } from '@/lib/format'
 /** The server's limit on one memory. */
 const MAX_MEMORY = 300
 
-/** Account → Assistant: the member's memory switch and the facts the assistant keeps about them in this workspace. */
+/** Account → Assistant: the member's memory switch, the facts the assistant keeps about them in this workspace, and
+ *  their automations. */
 export function AssistantAccountPage() {
   const { workspace } = useWorkspace()
   return (
     <>
       <MemorySwitch workspaceId={workspace.id} />
       <Memories workspaceId={workspace.id} />
+      <Automations workspaceId={workspace.id} />
     </>
   )
 }

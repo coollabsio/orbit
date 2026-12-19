@@ -26,6 +26,7 @@ function stub(initial: Memory[], enabled = true) {
     const path = new URL(request.url).pathname
     const body = request.method === 'GET' || request.method === 'DELETE' ? '' : await request.text()
     if (request.method !== 'GET') writes.push(`${request.method} ${path.replace(/^.*\/assistant/, '')} ${body}`.trim())
+    if (path.endsWith('/assistant/automations')) return Response.json({ automations: [], limit: 20 })
     if (path.endsWith('/assistant/preferences')) {
       if (request.method === 'PUT') on = (JSON.parse(body) as { memory_enabled: boolean }).memory_enabled
       return Response.json({ memory_enabled: on })

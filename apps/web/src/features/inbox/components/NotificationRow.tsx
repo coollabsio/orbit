@@ -8,6 +8,7 @@ import { relativeTime } from '@/lib/format'
 import { ProviderMark } from '@/components/common/icons/ProviderMark'
 import { notificationCopy, notificationLine, notificationTaskStatus } from '@/features/inbox/api'
 import { TaskStatusIcon } from '@/features/tasks/components/TaskStatusIcon'
+import { OrbitAvatar } from '@/features/chat/components/messages/BotAvatar'
 import type { useNotificationRows } from '@/features/inbox/useNotificationRows'
 
 type Rows = ReturnType<typeof useNotificationRows>
@@ -62,6 +63,11 @@ export function NotificationRow({ notification, rows, onOpen }: { notification: 
       {notification.import_id ? (
         <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-[30px] flex size-7 -translate-y-1/2 items-center justify-center rounded-full bg-muted">
           <Import className="size-4 text-muted-foreground" />
+        </span>
+      ) : notification.kind === 'assistant' ? (
+        // the member's own automation: Orbit's mark, not their own avatar
+        <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-[30px] flex -translate-y-1/2">
+          <OrbitAvatar size={28} />
         </span>
       ) : notification.kind.startsWith('github_') && notification.actor_user_id === notification.recipient_user_id ? (
         // who acted on GitHub has no Orbit account: the GitHub mark, not the reader's own avatar

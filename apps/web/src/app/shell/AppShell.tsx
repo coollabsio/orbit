@@ -48,6 +48,7 @@ import { drawerHostsPageList, hostsPageList, SidebarSlotContext } from './sideba
 import { PullOverlay } from '@/features/pulls/PullOverlay'
 import { useBillingEnabled } from '@/features/workspaces/billing'
 import { AssistantPanel, useAssistantCommand } from '@/features/assistant/AssistantPanel'
+import { useAssistantLink } from '@/features/assistant/assistantLink'
 import { AssistantButton } from '@/features/assistant/AssistantButton'
 
 const desktopQuery = '(min-width: 900px)'
@@ -162,6 +163,7 @@ function Shell() {
   const [helpOpen, setHelpOpen] = useState(false)
   useGlobalCommands({ openPalette: () => setPaletteOpen(true), openHelp: () => setHelpOpen(true) })
   useAssistantCommand()
+  useAssistantLink()
 
   useEffect(() => {
     const onOpen = () => setPaletteOpen(true)
