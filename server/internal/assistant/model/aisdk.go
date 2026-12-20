@@ -97,6 +97,12 @@ func (m *sdkModel) cacheOptions(kind string) provider.ProviderOptions {
 	return provider.ProviderOptions{"anthropic": anthropic.AnthropicSystemMessageOptions{CacheControl: control}}
 }
 
+// stallAfter is how long a step waits for the provider's next chunk before it gives up: a stream that stays open
+// and sends nothing would hold the run (and an automation, which has no one to press Stop) forever.
+var stallAfter = 2 * time.Minute
+
+var errStalled = errors.New("the AI provider stopped sending")
+
 func (m *sdkModel) Step(ctx context.Context, req Request, emit func(wire.Chunk)) (StepResult, error) {
 	tools := aisdk.ToolSet{}
 	for i, t := range req.Tools {
@@ -119,15 +125,24 @@ func (m *sdkModel) Step(ctx context.Context, req Request, emit func(wire.Chunk))
 	if len(tools) > 0 {
 		opts = append(opts, aisdk.WithTools(tools))
 	}
-	result := aisdk.StreamText(ctx, m.lm, opts...)
+	// every chunk, reasoning included, shows the provider is still at work; silence past stallAfter ends the step
+	stepCtx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	stall := time.AfterFunc(stallAfter, func() { stop(errStalled) })
+	defer stall.Stop()
+	result := aisdk.StreamText(stepCtx, m.lm, opts...)
 	for chunk := range result.ToUIMessageStream(aisdk.WithUIMessageStreamStart(false),
 		aisdk.WithUIMessageStreamFinish(false)) {
+		stall.Reset(stallAfter)
 		if chunk.Type == aisdk.ChunkError {
 			continue // the error comes back from Err, classified
 		}
 		emit(chunk)
 	}
 	result.Wait()
+	if errors.Is(context.Cause(stepCtx), errStalled) && ctx.Err() == nil {
+		return StepResult{}, fmt.Errorf("%w: %w", ErrUnavailable, errStalled)
+	}
 	if err := result.Err(); err != nil {
 		return StepResult{}, classify(err)
 	}

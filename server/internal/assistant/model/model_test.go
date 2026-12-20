@@ -262,3 +262,34 @@ func TestStepPastItsDeadlineFails(t *testing.T) {
 		t.Fatalf("err = %v, want the deadline", err)
 	}
 }
+
+func TestStepThatStopsSendingFails(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(`data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"role":"assistant","content":"Half"},"finish_reason":null}]}` + "\n\n"))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done() // the provider keeps the stream open and sends nothing more
+	}))
+	t.Cleanup(server.Close)
+	before := stallAfter
+	stallAfter = 200 * time.Millisecond
+	t.Cleanup(func() { stallAfter = before })
+	m, err := Open(Config{Provider: OpenAICompatible, BaseURL: server.URL, APIKey: "k", Model: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		// no deadline from the caller: an automation run has none
+		_, err := m.Step(context.Background(), Request{System: "You are Orbit.", Messages: []wire.Message{userMessage(t, "hi")}}, func(wire.Chunk) {})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrUnavailable) {
+			t.Fatalf("err = %v, want the provider unavailable", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the step still waits for a provider that stopped sending")
+	}
+}
