@@ -162,3 +162,15 @@ test('the header shows the name the conversation got while its first answer ran'
   expect(await view.findByText('You have 2 tasks due.')).toBeTruthy()
   await waitFor(() => expect(view.getByRole('complementary', { name: 'Assistant' }).querySelector('header')?.textContent).toContain('Tasks due this week'))
 })
+
+test('a remembered conversation that is gone (deleted elsewhere) opens a new chat', async () => {
+  stubFetch(status('ready'), (url) => (/\/assistant\/conversations\/gone$/.test(url.pathname)
+    ? Response.json({ type: 'about:blank', title: 'Not Found', status: 404, detail: 'not found', code: 'not_found' }, { status: 404, headers: { 'Content-Type': 'application/problem+json' } })
+    : undefined))
+  const view = render(<Wrapper><Harness /></Wrapper>)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  openAssistant('gone')
+  await view.findByRole('complementary', { name: 'Assistant' })
+  await waitFor(() => expect(view.getByRole('textbox', { name: 'Message the assistant' })).toBeTruthy())
+  expect(view.queryByRole('alert')).toBeNull()
+})

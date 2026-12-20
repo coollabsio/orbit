@@ -6,6 +6,7 @@ import { Link } from 'react-router'
 import { Add, MagicStar, Setting2 as Settings, Xmark as X } from 'reicon-react'
 import { outgoingMessage, quotaNotice, runStatus, shouldContinue, showsRunError, type AskUserAnswer } from '@orbit/assistant'
 import type { AssistantConversationDetail } from '@orbit/api/generated/types.gen'
+import { ApiProblem } from '@orbit/api/problem'
 import { queryKeys } from '@/api/queryKeys'
 import { Spinner } from '@/components/ui/spinner'
 import { Tip } from '@/components/common/Tip'
@@ -16,7 +17,7 @@ import { Composer } from './Composer'
 import { ConversationPicker } from './ConversationPicker'
 import { MessageList, type MessageActions } from './MessageList'
 import { useAssistantReady } from './ready'
-import { closeAssistant, currentEntity, selectConversation, toggleAssistant, useAssistantPanel } from './useAssistantContext'
+import { closeAssistant, currentEntity, selectConversation, toggleAssistant, useAssistantPanel, useRememberedPanel } from './useAssistantContext'
 
 export { useAssistantReady }
 
@@ -163,6 +164,12 @@ function Conversation({ workspaceId, conversationId }: { workspaceId: string; co
   const reload = useCallback(() => {
     void query.refetch().then(() => setNonce((n) => n + 1))
   }, [query])
+  // a remembered conversation deleted since (in another tab, or on the phone): start a new chat instead
+  const gone = query.error instanceof ApiProblem && query.error.status === 404
+  useEffect(() => {
+    if (gone) selectConversation(null)
+  }, [gone])
+  if (gone) return null
   if (query.isError) {
     return <p role="alert" className="flex-1 px-5 py-6 text-sm text-muted-foreground">{problemMessage(query.error as Error)}</p>
   }
@@ -176,6 +183,7 @@ function Conversation({ workspaceId, conversationId }: { workspaceId: string; co
  */
 export function AssistantPanel() {
   const { workspace } = useWorkspace()
+  useRememberedPanel(workspace.id)
   const { open, conversationId } = useAssistantPanel()
   const ready = useAssistantReady()
   const query = useConversation(workspace.id, conversationId)

@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
 
 /** What the open page shows, sent with each message so "this task" means something. */
 export type AssistantEntity = { type: 'task' | 'doc' | 'mail_thread' | 'project' | 'view'; id: string }
@@ -36,6 +36,36 @@ export function selectConversation(conversationId: string | null): void {
 
 export function useAssistantPanel(): PanelState {
   return useSyncExternalStore(subscribe, () => panel)
+}
+
+const panelKey = (workspaceId: string) => `orbit.assistant.panel.${workspaceId}`
+
+/**
+ * Keeps the panel (open or not, and its conversation) for this tab while the workspace shows, so a reload comes back
+ * to the same conversation. A link that already opened the panel (an inbox notice) wins over the remembered one.
+ */
+export function useRememberedPanel(workspaceId: string): void {
+  useLayoutEffect(() => {
+    if (!panel.open && panel.conversationId === null) {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(panelKey(workspaceId)) ?? 'null') as Partial<PanelState> | null
+        if (saved && typeof saved.open === 'boolean') {
+          setPanel({ open: saved.open, conversationId: typeof saved.conversationId === 'string' ? saved.conversationId : null })
+        }
+      } catch {
+        // storage off or a bad value: start closed
+      }
+    }
+    const save = () => {
+      try {
+        sessionStorage.setItem(panelKey(workspaceId), JSON.stringify(panel))
+      } catch {
+        // storage off or full: the panel is only not remembered
+      }
+    }
+    save()
+    return subscribe(save)
+  }, [workspaceId])
 }
 
 // The entity of the page. Pages register theirs while mounted; the last one wins, so a task opened over a list
