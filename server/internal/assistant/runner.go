@@ -550,9 +550,11 @@ func toolMetadata(def mcp.ToolDef) json.RawMessage {
 }
 
 // annotate adds the tool metadata of the offered tools to the model's tool chunks. The SDK ends a bad call with an
-// input error it masks ("An error occurred."): a call of a tool the step did not offer gets missing's error, and a
-// call of an offered tool what was wrong with its input. The model reads the error next step.
+// input error and then a tool error, both masked ("An error occurred."): a call of a tool the step did not offer gets
+// missing's error, and a call of an offered tool what was wrong with its input, on both chunks, so the saved part
+// says it too. The model reads the SDK's own error next step.
 func annotate(offered map[string]mcp.ToolDef, missing func(name string) string, emit func(wire.Chunk)) func(wire.Chunk) {
+	refused := map[string]string{}
 	return func(c wire.Chunk) {
 		switch c.Type {
 		case wire.ChunkToolInputStart, wire.ChunkToolInputAvailable, wire.ChunkToolInputError:
@@ -565,6 +567,14 @@ func annotate(offered map[string]mcp.ToolDef, missing func(name string) string, 
 				}
 			case c.Type == wire.ChunkToolInputError:
 				c.ErrorText = missing(c.ToolName)
+			}
+			if c.Type == wire.ChunkToolInputError {
+				refused[c.ToolCallID] = c.ErrorText
+			}
+		case wire.ChunkToolOutputError:
+			if text, ok := refused[c.ToolCallID]; ok {
+				c.ErrorText = text
+				delete(refused, c.ToolCallID)
 			}
 		}
 		emit(c)

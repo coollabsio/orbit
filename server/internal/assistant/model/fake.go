@@ -81,14 +81,17 @@ func (f *Fake) Step(ctx context.Context, req Request, emit func(wire.Chunk)) (St
 			emit(wire.Chunk{Type: wire.ChunkToolInputError, ToolCallID: call.ID, ToolName: call.Name, Dynamic: &dynamic,
 				ErrorText: "AI_NoSuchToolError: Model tried to call unavailable tool '" + call.Name + "'. Available tools: " +
 					strings.Join(offered, ", ") + "."})
+			// and then ends the call with a masked tool error
+			emit(wire.Chunk{Type: wire.ChunkToolOutputError, ToolCallID: call.ID, Dynamic: &dynamic, ErrorText: "An error occurred."})
 			continue
 		}
 		if !json.Valid(call.Input) {
-			// As the SDK does with input that does not parse: the call ends with a masked error, keeps the raw text
-			// as a JSON string, and is not returned.
+			// As the SDK does with input that does not parse: the call ends with masked input and tool errors, keeps
+			// the raw text as a JSON string, and is not returned.
 			raw, _ := json.Marshal(string(call.Input))
 			emit(wire.Chunk{Type: wire.ChunkToolInputError, ToolCallID: call.ID, ToolName: call.Name, Dynamic: &dynamic,
 				Input: raw, ErrorText: "An error occurred."})
+			emit(wire.Chunk{Type: wire.ChunkToolOutputError, ToolCallID: call.ID, Dynamic: &dynamic, ErrorText: "An error occurred."})
 			continue
 		}
 		emit(wire.Chunk{Type: wire.ChunkToolInputAvailable, ToolCallID: call.ID, ToolName: call.Name, Input: call.Input,

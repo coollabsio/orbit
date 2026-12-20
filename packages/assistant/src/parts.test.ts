@@ -35,6 +35,11 @@ test('the run trace ends with the run state: an answer, a failure or a stop', ()
   expect(runTrace(message(run('running')))).toEqual(['Working'])
 })
 
+test('get_me reads as the account, never as "a me"', () => {
+  expect(runTrace(message(tool('c1', 'get_me', 'output-available'), run('done')))).toEqual(['Read your account'])
+  expect(runTrace(message(tool('c1', 'get_me', 'output-error'), run('failed')))).toEqual(['Could not get your account', 'Failed'])
+})
+
 test('a tool part carries its renderer and decision; an old part without metadata falls back to the chip', () => {
   expect(toolInfo(tool('c1', 'list_tasks', 'output-available', { toolMetadata: { renders: 'TaskList', decision: 'run', group: 'tasks' } }))).toEqual({
     name: 'list_tasks',

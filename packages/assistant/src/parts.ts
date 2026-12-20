@@ -127,8 +127,12 @@ function past(verb: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1)
 }
 
+// Nouns that name the person: get_me → "Read your account".
+const personal: Record<string, string> = { me: 'your account' }
+
 function nounPhrase(noun: string, count: number): string {
   if (!noun) return ''
+  if (personal[noun]) return personal[noun]
   const last = noun.split(' ').at(-1) ?? noun
   if (massNouns.has(last) || noun.endsWith('s')) return noun
   if (count > 1) return `${count} ${noun}s`
