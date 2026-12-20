@@ -29,6 +29,11 @@ export function chartPoints(spec: ChartSpec): { x: string; values: number[] }[] 
   return spec.rows.map((row) => ({ x: xLabel(row[spec.x]), values: spec.series.map((s) => chartValue(row[s.key])) }))
 }
 
+/** Every value is a whole number (counts): the value axis steps by whole numbers too, never 0.25 of a task. */
+export function wholeValues(spec: ChartSpec): boolean {
+  return chartPoints(spec).every((p) => p.values.every(Number.isInteger))
+}
+
 /** A donut's slices from its first series: positive values only, largest first, the rest folded into "Other". */
 export function donutSlices(spec: ChartSpec): { label: string; value: number; other: boolean }[] {
   const key = spec.series[0]?.key

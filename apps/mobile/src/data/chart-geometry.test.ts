@@ -37,3 +37,10 @@ test('long axes label every few points, always the first and the last', () => {
   expect(labelIndexes(4, 6)).toEqual([0, 1, 2, 3])
   expect(labelIndexes(12, 5)).toEqual([0, 3, 6, 9, 11])
 })
+
+test('whole-number ticks for counts: no 0.25 or 2.5 steps', () => {
+  expect(niceTicks(0, 1, 4, true)).toEqual([0, 1])
+  expect(niceTicks(0, 3, 4, true)).toEqual([0, 1, 2, 3])
+  expect(niceTicks(0, 9, 4, true)).toEqual([0, 5, 10])
+  expect(niceTicks(0, 37, 4, true)).toEqual([0, 10, 20, 30, 40])
+})

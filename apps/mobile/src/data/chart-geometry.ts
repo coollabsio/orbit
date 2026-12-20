@@ -2,15 +2,19 @@
 
 const fmt = (n: number) => Number(n.toFixed(2))
 
-/** Round axis steps (1, 2, 2.5 or 5 × 10ⁿ) from below zero or the smallest value to past the largest. */
-export function niceTicks(min: number, max: number, count = 4): number[] {
+/**
+ * Round axis steps (1, 2, 2.5 or 5 × 10ⁿ) from below zero or the smallest value to past the largest. With `whole`
+ * (counts), steps are whole numbers: at least 1, and never 2.5.
+ */
+export function niceTicks(min: number, max: number, count = 4, whole = false): number[] {
   const lo = Math.min(0, min)
   const hi = Math.max(0, max)
   if (hi - lo <= 0) return [0, 1]
   const raw = (hi - lo) / count
   const magnitude = 10 ** Math.floor(Math.log10(raw))
   const norm = raw / magnitude
-  const step = magnitude * (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10)
+  const nice = magnitude * (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 && !whole ? 2.5 : norm <= 5 ? 5 : 10)
+  const step = whole ? Math.max(1, nice) : nice
   const first = Math.floor(lo / step)
   const last = Math.ceil(hi / step)
   return Array.from({ length: last - first + 1 }, (_, i) => Number(((first + i) * step).toFixed(10)))

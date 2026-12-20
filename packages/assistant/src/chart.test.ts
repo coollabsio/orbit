@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { axisLabel, chartLabel, chartPoints, chartTable, compactNumber, donutSlices, type ChartSpec } from './chart'
+import { axisLabel, chartLabel, chartPoints, chartTable, compactNumber, donutSlices, wholeValues, type ChartSpec } from './chart'
 
 const byStatus: ChartSpec = {
   kind: 'bar',
@@ -58,4 +58,10 @@ test('axis labels are short: a date reads as month and day, a long name ends in 
   expect(axisLabel('2026-12-14')).toBe('Dec 14')
   expect(axisLabel('In progress')).toBe('In progres…')
   expect(axisLabel('Todo')).toBe('Todo')
+})
+
+test('a chart of whole numbers (counts) says so, so its axis shows no fractions', () => {
+  const counts: ChartSpec = { kind: 'bar', x: 'status', series: [{ key: 'n', label: 'Tasks' }], rows: [{ status: 'Backlog', n: 1 }, { status: 'Todo', n: 0 }] }
+  expect(wholeValues(counts)).toBe(true)
+  expect(wholeValues({ ...counts, rows: [{ status: 'Backlog', n: 1.5 }] })).toBe(false)
 })

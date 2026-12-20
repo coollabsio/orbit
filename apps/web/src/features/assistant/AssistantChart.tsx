@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, XAxis, YAxis } from 'recharts'
-import { axisLabel, chartLabel, chartPoints, chartTable, compactNumber, donutSlices, type ChartSpec } from '@orbit/assistant'
+import { axisLabel, chartLabel, chartPoints, chartTable, compactNumber, donutSlices, wholeValues, type ChartSpec } from '@orbit/assistant'
 import { Button } from '@/components/ui/button'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 
@@ -49,7 +49,7 @@ function Cartesian({ spec }: { spec: ChartSpec }) {
     <>
       <CartesianGrid vertical={false} />
       <XAxis dataKey="x" tickLine={false} axisLine={false} tickMargin={6} minTickGap={6} interval="preserveStartEnd" tickFormatter={axisLabel} />
-      <YAxis width={32} tickLine={false} axisLine={false} tickMargin={4} tickFormatter={compactNumber} />
+      <YAxis width={32} tickLine={false} axisLine={false} tickMargin={4} tickFormatter={compactNumber} allowDecimals={!wholeValues(spec)} />
     </>
   )
   // Few points get markers; many would crowd the line.

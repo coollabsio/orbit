@@ -58,7 +58,7 @@ export {
 } from './parts'
 export { keepsSavedKey, modelRequestBody, type ModelDraft } from './settings'
 export { limitsText, messageCount, quotaNotice, usageLine, type Quota } from './quota'
-export { axisLabel, chartLabel, chartPoints, chartTable, chartValue, compactNumber, donutSlices, maxSlices, type ChartSpec } from './chart'
+export { axisLabel, chartLabel, chartPoints, chartTable, chartValue, compactNumber, donutSlices, maxSlices, wholeValues, type ChartSpec } from './chart'
 export { acceptedFileTypes, fileRefusal, fileSize, isImage, maxMessageFiles, messageFiles, outgoingMessage, type MessageFile, type OutgoingFile } from './files'
 export { heldReason, promptHeading, promptsHere, type ChatPrompt } from './chatPrompts'
 export {

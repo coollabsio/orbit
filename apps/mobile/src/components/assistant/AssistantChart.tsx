@@ -1,4 +1,4 @@
-import { axisLabel, chartLabel, chartPoints, chartTable, compactNumber, type ChartSpec, donutSlices } from '@orbit/assistant'
+import { axisLabel, chartLabel, chartPoints, chartTable, compactNumber, type ChartSpec, donutSlices, wholeValues } from '@orbit/assistant'
 import { useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import Svg, { Circle, G, Line, Path, Rect } from 'react-native-svg'
@@ -52,7 +52,7 @@ function Cartesian({ spec, width }: { spec: ChartSpec; width: number }) {
   const [selected, setSelected] = useState<number | null>(null)
   const points = chartPoints(spec)
   const values = points.flatMap((p) => p.values)
-  const ticks = niceTicks(Math.min(...values), Math.max(...values))
+  const ticks = niceTicks(Math.min(...values), Math.max(...values), 4, wholeValues(spec))
   const [lo, hi] = [ticks[0], ticks[ticks.length - 1]]
   const plotWidth = Math.max(1, width - GUTTER)
   const y = (v: number) => 4 + (PLOT - 4) * (1 - (v - lo) / (hi - lo))
