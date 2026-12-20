@@ -46,6 +46,17 @@ export function toolInfo(part: Part): ToolInfo | null {
   return { name, renders, decision }
 }
 
+/**
+ * The spec of a show_ui call to draw, or null: none while its input streams in, and none when the call failed (the
+ * model sent a spec that does not parse or validate): the trace says "Could not show a view" instead.
+ */
+export function viewSpec(part: Part): unknown {
+  const state = (part as { state?: string }).state
+  if (state === 'input-streaming' || state === 'output-error') return null
+  const input = (part as { input?: unknown }).input
+  return input !== null && typeof input === 'object' ? ((input as { spec?: unknown }).spec ?? null) : null
+}
+
 function runMark(message: UIMessage): { status?: unknown; error?: unknown } | null {
   for (let i = message.parts.length - 1; i >= 0; i--) {
     const part = message.parts[i]
@@ -157,6 +168,14 @@ const special: Record<string, string> = {
   forget: 'Removed from memory',
 }
 
+// What a call of a special tool that failed says in the trace: show_ui → "Could not show a view".
+const failed: Record<string, string> = {
+  find_tools: 'Could not load tools',
+  [showUITool]: 'Could not show a view',
+  remember: 'Could not save to memory',
+  forget: 'Could not remove from memory',
+}
+
 // What a call did, for a receipt: update_task → "Updated a task".
 export function doneTitle(name: string): string {
   if (special[name]) return special[name]
@@ -191,7 +210,7 @@ export function runTrace(message: UIMessage): string[] {
   }
   const segments = [...groups.values()].map(({ name, outcome, count }) => {
     const { verb, noun } = split(name)
-    if (outcome === 'error') return `Could not ${phrase(verb, noun, 1)}`
+    if (outcome === 'error') return failed[name] ?? `Could not ${phrase(verb, noun, 1)}`
     if (outcome === 'denied') return `Denied: ${phrase(verb, noun, 1)}`
     if (special[name]) return special[name]
     return phrase(past(verb), noun, searchVerbs.has(verb) ? 1 : count)

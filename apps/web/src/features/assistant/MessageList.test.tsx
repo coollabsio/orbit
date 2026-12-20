@@ -165,3 +165,17 @@ test('a message with files shows its images and links its other files', () => {
   expect(view.getByRole('link', { name: /spec\.pdf/ }).getAttribute('href')).toBe('/api/v1/workspaces/w/assistant/files/f2')
   expect(view.getByText('Compare these')).toBeTruthy()
 })
+
+test('a view the model failed to send leaves no note in the answer; the trace names the failure', () => {
+  const broken = {
+    type: 'dynamic-tool', toolName: 'show_ui', toolCallId: 'c1', state: 'output-error', input: '{"spec": broken',
+    errorText: 'The input is not valid JSON. Call show_ui again with a JSON object that matches its schema.',
+  } as unknown as Part
+  const view = render(
+    <Wrapper>
+      <MessageList messages={[user('u1', 'Chart it'), assistant('a1', broken, { type: 'text', text: 'Here it is.' } as Part, run('done'))]} actions={actions([])} />
+    </Wrapper>,
+  )
+  expect(view.queryByText('This view can no longer be shown.')).toBeNull()
+  expect(view.getByText('Could not show a view')).toBeTruthy()
+})

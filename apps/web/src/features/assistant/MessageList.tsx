@@ -1,6 +1,6 @@
 import type { ChatAddToolApproveResponseFunction, UIMessage } from 'ai'
 import { DocumentText } from 'reicon-react'
-import { askUserInputSchema, askUserTool, followUp, isImage, isToolPart, messageFiles, receiptOf, runEnded, runIdOf, runStatus, showUITool, toolInfo, type AskUserAnswer } from '@orbit/assistant'
+import { askUserInputSchema, askUserTool, followUp, isImage, isToolPart, messageFiles, receiptOf, runEnded, runIdOf, runStatus, showUITool, toolInfo, viewSpec, type AskUserAnswer } from '@orbit/assistant'
 import { Button } from '@/components/ui/button'
 import { renderMarkdownBlocks } from '@/lib/markdown'
 import { ApprovalCard } from './ApprovalCard'
@@ -31,8 +31,8 @@ function ToolView({ part, actions, closed, undo }: { part: ToolPart; actions: Me
     return <AskUserForm input={parsed.data} answered={answered} closed={closed} onSubmit={(answer) => actions.answer(part.toolCallId, answer)} />
   }
   if (info.name === showUITool) {
-    if (part.state === 'input-streaming') return null
-    return <ShowUI spec={(input as { spec?: unknown } | undefined)?.spec} onReply={actions.reply} />
+    const spec = viewSpec(part)
+    return spec === null ? null : <ShowUI spec={spec} onReply={actions.reply} />
   }
   const approval = 'approval' in part ? part.approval : undefined
   if (approval && (part.state === 'approval-requested' || part.state === 'approval-responded')) {

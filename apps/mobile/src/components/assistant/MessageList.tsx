@@ -1,4 +1,4 @@
-import { askUserInputSchema, askUserTool, followUp, isImage, isToolPart, messageFiles, receiptOf, runEnded, runIdOf, runStatus, runTrace, showUITool, toolInfo, toolName, type AskUserAnswer, type MessageFile } from '@orbit/assistant'
+import { askUserInputSchema, askUserTool, followUp, isImage, isToolPart, messageFiles, receiptOf, runEnded, runIdOf, runStatus, runTrace, showUITool, toolInfo, viewSpec, toolName, type AskUserAnswer, type MessageFile } from '@orbit/assistant'
 import type { UIMessage } from 'ai'
 import { useEffect, useRef, useState } from 'react'
 import { Animated, Image, Pressable, View } from 'react-native'
@@ -101,8 +101,8 @@ function ToolView({ part, actions, closed, undo }: { part: ToolPart; actions: Me
     return <AskUserForm input={parsed.data} answered={answered} closed={closed} onSubmit={(answer) => actions.answer(part.toolCallId, answer)} />
   }
   if (info.name === showUITool) {
-    if (part.state === 'input-streaming') return null
-    return <ShowUI spec={(input as { spec?: unknown } | undefined)?.spec} onReply={actions.reply} />
+    const spec = viewSpec(part)
+    return spec === null ? null : <ShowUI spec={spec} onReply={actions.reply} />
   }
   const approval = 'approval' in part ? part.approval : undefined
   if (approval && (part.state === 'approval-requested' || part.state === 'approval-responded')) {

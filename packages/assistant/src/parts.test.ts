@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { UIMessage } from 'ai'
-import { describeInput, mailText, receiptOf, runEnded, runIdOf, actionTitle, doneTitle, runStatus, runTrace, shouldContinue, toolInfo } from './parts'
+import { describeInput, mailText, receiptOf, runEnded, runIdOf, actionTitle, doneTitle, runStatus, runTrace, shouldContinue, toolInfo, viewSpec } from './parts'
 
 type Part = UIMessage['parts'][number]
 
@@ -125,4 +125,14 @@ test('a write can be undone when its receipt says so, until it is undone', () =>
 test('the run of a message is the id of its data-run part', () => {
   expect(runIdOf(message(run('done')))).toBe('r1')
   expect(runIdOf(message())).toBeNull()
+})
+
+test('a view the model failed to send is left out; the trace says so in words', () => {
+  const spec = { root: 'c', elements: {} }
+  expect(viewSpec(tool('c1', 'show_ui', 'output-available', { input: { spec } }))).toEqual(spec)
+  expect(viewSpec(tool('c1', 'show_ui', 'input-available', { input: { spec } }))).toEqual(spec)
+  expect(viewSpec(tool('c1', 'show_ui', 'input-streaming', { input: { spec } }))).toBeNull()
+  expect(viewSpec(tool('c1', 'show_ui', 'output-error', { input: '{"spec": broken' }))).toBeNull()
+  expect(runTrace(message(tool('c1', 'show_ui', 'output-error'), run('done')))).toEqual(['Could not show a view'])
+  expect(runTrace(message(tool('c1', 'find_tools', 'output-error'), run('done')))).toEqual(['Could not load tools'])
 })

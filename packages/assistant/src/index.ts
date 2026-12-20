@@ -55,6 +55,7 @@ export {
   type RunStatus,
   type ToolDecision,
   type ToolInfo,
+  viewSpec,
 } from './parts'
 export { keepsSavedKey, modelRequestBody, type ModelDraft } from './settings'
 export { limitsText, messageCount, quotaNotice, usageLine, type Quota } from './quota'
