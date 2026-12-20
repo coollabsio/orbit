@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Composer } from '../components/assistant/Composer'
 import { MessageList, type MessageActions } from '../components/assistant/MessageList'
 import { selectConversation, setFirstMessage, takeFirstMessage, useSelectedConversation } from '../components/assistant/store'
+import { sessionHeaders } from '../data/accounts'
 import { type AssistantConversationDetail, assistantKeys, assistantTransport, cancelRun, pageContext, problemMessage, refreshAfterUndo, undoCall, uploadAssistantFile } from '../data/assistant-api'
 import { useAssistantReady, useAssistantStatus, useConversation, useConversations, useCreateConversation, useDeleteConversation } from '../hooks/assistant'
 import { useOrbit } from '../orbit-context'
@@ -20,14 +21,14 @@ import { EmptyState, Icon, IconButton, KeyboardSpace, PickerSheet, Spinner, Text
 function ChatView({ conversationId, detail, from, onReload }: { conversationId: string; detail: AssistantConversationDetail; from: string; onReload: () => void }) {
   const { client, session, workspaceId } = useOrbit()
   const queryClient = useQueryClient()
-  // read for each request: a refreshed session token is picked up
+  // read for each request: a refreshed session is picked up
   const sessionRef = useRef(session)
   sessionRef.current = session
   const transport = useMemo(
     () =>
       assistantTransport({
         server: session.server,
-        token: () => sessionRef.current.token,
+        headers: () => sessionHeaders(sessionRef.current),
         workspaceId,
         conversationId,
         context: () => pageContext(from),

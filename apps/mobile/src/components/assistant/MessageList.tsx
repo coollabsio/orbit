@@ -3,6 +3,7 @@ import type { UIMessage } from 'ai'
 import { useEffect, useRef, useState } from 'react'
 import { Animated, Image, Pressable, View } from 'react-native'
 
+import { sessionHeaders } from '../../data/accounts'
 import { assistantFileUrl } from '../../data/assistant-api'
 import { markdownToText } from '../../data/markdown'
 import { showError } from '../../hooks/chat'
@@ -158,11 +159,11 @@ function MessageFileView({ file }: { file: MessageFile }) {
   const { colors } = useTheme()
   const { session } = useOrbit()
   const url = assistantFileUrl(session.server, file.url)
-  const open = () => void openFile(url, file.name, session.token ?? '').catch((error) => showError('Could not open the file', error))
+  const open = () => void openFile(url, file.name, sessionHeaders(session)).catch((error) => showError('Could not open the file', error))
   if (isImage(file.mediaType)) {
     return (
       <Pressable accessibilityRole="imagebutton" accessibilityLabel={file.name} onPress={open} className="overflow-hidden rounded-xl border border-border active:opacity-80">
-        <Image source={{ uri: url, headers: { Authorization: `Bearer ${session.token}` } }} resizeMode="cover" className="h-36 w-48" />
+        <Image source={{ uri: url, headers: sessionHeaders(session) }} resizeMode="cover" className="h-36 w-48" />
       </Pressable>
     )
   }

@@ -3,6 +3,7 @@ import { CONTRACT_ID } from '@orbit/api/generated/contract'
 import type { UIMessage } from 'ai'
 
 import { addMemory, automationRuns, automations, createAutomation, deleteAutomation, runAutomation, updateAutomation, answerApprovals, assistantFileUrl, chatPrompts, replyHeld, assistantPaths, assistantTransport, clearMemories, connectedText, deleteMemory, editMemory, memories, memorySource, modelBody, pageContext, problemMessage, savedOverride, refreshAfterUndo, savePreferences, saveWorkspaceLimit, uploadAssistantFile, usage, workspaceLimits } from './assistant-api'
+import { sessionHeaders } from './accounts'
 
 type Call = { url: string; method: string; headers: Headers; body: unknown }
 
@@ -25,10 +26,11 @@ test('the paths of a conversation are under the workspace, encoded', () => {
   })
 })
 
-test('a send posts only the last message with the context, signed with the session token and the contract', async () => {
+test('a send posts only the last message with the context, signed with the session headers and the contract', async () => {
   const { calls, fetch } = recorder()
   let token = 'first'
-  const transport = assistantTransport({ server: 'https://orbit.example.com', token: () => token, workspaceId: 'w1', conversationId: 'c1', context: () => ({ route: '/tasks/t1', entity: { type: 'task', id: 't1' } }), fetch })
+  const access = { clientId: 'access-id', clientSecret: 'access-secret' }
+  const transport = assistantTransport({ server: 'https://orbit.example.com', headers: () => sessionHeaders({ token, access }), workspaceId: 'w1', conversationId: 'c1', context: () => ({ route: '/tasks/t1', entity: { type: 'task', id: 't1' } }), fetch })
   token = 'second'
   await transport.sendMessages({ trigger: 'submit-message', chatId: 'c1', messageId: undefined, messages: [{ id: 'm1', role: 'user', parts: [] }, message], abortSignal: undefined })
   expect(calls).toHaveLength(1)
@@ -36,13 +38,16 @@ test('a send posts only the last message with the context, signed with the sessi
   expect(calls[0].method).toBe('POST')
   // the token is read when the request goes, so a refreshed session is used
   expect(calls[0].headers.get('Authorization')).toBe('Bearer second')
+  // a server behind Cloudflare Access gets the account's service token too
+  expect(calls[0].headers.get('CF-Access-Client-Id')).toBe('access-id')
+  expect(calls[0].headers.get('CF-Access-Client-Secret')).toBe('access-secret')
   expect(calls[0].headers.get('X-Orbit-Contract')).toBe(CONTRACT_ID)
   expect(calls[0].body).toEqual({ message, context: { route: '/tasks/t1', entity: { type: 'task', id: 't1' } } })
 })
 
 test('a reconnect asks for the run stream with the same headers', async () => {
   const { calls, fetch } = recorder()
-  const transport = assistantTransport({ server: 'https://orbit.example.com', token: () => 'tok', workspaceId: 'w1', conversationId: 'c1', context: () => ({ route: '/' }), fetch })
+  const transport = assistantTransport({ server: 'https://orbit.example.com', headers: () => sessionHeaders({ token: 'tok' }), workspaceId: 'w1', conversationId: 'c1', context: () => ({ route: '/' }), fetch })
   await transport.reconnectToStream({ chatId: 'c1' })
   expect(calls[0].url).toBe('https://orbit.example.com/api/v1/workspaces/w1/assistant/conversations/c1/stream')
   expect(calls[0].method).toBe('GET')
@@ -81,7 +86,7 @@ test('a workspace on the instance model sends no override; one with its own mode
 
 test('a continuation posts only the answered calls of the assistant message', async () => {
   const { calls, fetch } = recorder()
-  const transport = assistantTransport({ server: 'https://orbit.example.com', token: () => 'tok', workspaceId: 'w1', conversationId: 'c1', context: () => ({ route: '/' }), fetch })
+  const transport = assistantTransport({ server: 'https://orbit.example.com', headers: () => sessionHeaders({ token: 'tok' }), workspaceId: 'w1', conversationId: 'c1', context: () => ({ route: '/' }), fetch })
   const answered = { type: 'dynamic-tool', toolName: 'delete_task', toolCallId: 'c2', state: 'approval-responded', input: { task_id: 't1' }, approval: { id: 'ap1', approved: true } }
   const assistant = {
     id: 'a1',

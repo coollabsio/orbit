@@ -306,12 +306,13 @@ export function assistantPaths(server: string, workspaceId: string, conversation
 /**
  * The chat transport of one conversation. The server keeps the history: a send carries only the last message (the
  * person's new message, or the assistant message with their approvals and answers) and the screen's context. A
- * reconnect asks for the run's stream, which replays the message and then follows the run. The token is read for
- * each request, never put in a URL.
+ * reconnect asks for the run's stream, which replays the message and then follows the run. The session's headers
+ * (its token, and a Cloudflare Access service token when the account has one) are read for each request, never put
+ * in a URL.
  */
 export function assistantTransport(options: {
   server: string
-  token: () => string | null
+  headers: () => Record<string, string>
   workspaceId: string
   conversationId: string
   context: () => AssistantPageContext
@@ -321,10 +322,7 @@ export function assistantTransport(options: {
   return new DefaultChatTransport<UIMessage>({
     api: paths.messages,
     fetch: options.fetch,
-    headers: () => {
-      const token = options.token()
-      return { 'X-Orbit-Contract': CONTRACT_ID, ...(token ? { Authorization: `Bearer ${token}` } : {}) }
-    },
+    headers: () => ({ 'X-Orbit-Contract': CONTRACT_ID, ...options.headers() }),
     // a continuation sends only the answered calls (requestMessage)
     prepareSendMessagesRequest: ({ messages }) => ({ body: { message: requestMessage(messages[messages.length - 1]), context: options.context() } }),
     prepareReconnectToStreamRequest: () => ({ api: paths.stream }),
