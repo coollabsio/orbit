@@ -136,10 +136,11 @@ export function ChatProvider({
   }, [client, currentUserId, queryClient, workspaceId])
 
   // The others see the user as idle after ten minutes without input in this tab.
-  useEffect(() => (client ? watchIdle((idle) => client.setIdle(idle)) : undefined), [client])
-  // A window out of focus for the time the user chose: their other devices get the notifications too.
+  useEffect(() => (client ? watchIdle((idle, absentMs) => client.setIdle(idle, absentMs)) : undefined), [client])
+  // A window out of focus for the time the user chose: their other devices get the notifications too, and then
+  // also the ones this tab showed after the user left it.
   const [awayMinutes] = useAwayMinutes()
-  useEffect(() => (client ? watchAway((away) => client.setAway(away), awayMinutes * 60_000) : undefined), [client, awayMinutes])
+  useEffect(() => (client ? watchAway((away, absentMs) => client.setAway(away, absentMs), awayMinutes * 60_000) : undefined), [client, awayMinutes])
 
   return (
     <CustomEmojiContext value={customEmoji}>

@@ -1,101 +1,31 @@
 package push
 
-// apns.go: native iOS pushes through Apple's push service (APNs): the payload, the provider token,
-// and ApnsClient, which sends over HTTP/2 to /3/device/<token>.
-//
-// The provider token is a JWT (ES256) signed with the team's .p8 key. APNs takes one for an hour and refuses
-// tokens that change more often than every 20 minutes, so one is kept for tokenLifetime and made again early only
-// when APNs says it expired.
+// apns.go: native iOS pushes. The phone registers with the push relay, which holds the APNs key, and gives this
+// server a sealed device blob; the server sends each notice with the blob to the relay (relay.go).
 
 import (
-	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/x509"
-	"encoding/json"
-	"encoding/pem"
-	"errors"
-	"fmt"
-	"io"
-	"net/http"
-	"strconv"
 	"strings"
-	"sync"
-	"time"
-	"unicode/utf8"
 
-	"github.com/coollabsio/orbit/server/internal/platform/config"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
-	"github.com/coollabsio/orbit/server/internal/platform/jsonx"
-	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
-
-// ApnsMaxPayloadBytes is the largest payload APNs takes for an alert.
-const ApnsMaxPayloadBytes = 4096
-
-const (
-	// The longest apns-collapse-id APNs takes.
-	collapseIDBytes = 64
-	// How long a provider token is used: within the 20 to 60 minutes APNs asks for.
-	tokenLifetime = 40 * time.Minute
-	// How long APNs keeps a push for a phone that is not reachable.
-	expirationSeconds  = 24 * 60 * 60
-	apnsProductionHost = "https://api.push.apple.com"
-	apnsSandboxHost    = "https://api.sandbox.push.apple.com"
-)
-
-// ApnsEnvironment is which APNs a device token belongs to: sandbox for development builds, production for the
-// App Store and TestFlight.
-type ApnsEnvironment string
-
-const (
-	ApnsProduction ApnsEnvironment = "production"
-	ApnsSandbox    ApnsEnvironment = "sandbox"
-)
-
-// ParseApnsEnvironment is ApnsEnvironment::parse.
-func ParseApnsEnvironment(value string) (ApnsEnvironment, bool) {
-	switch ApnsEnvironment(value) {
-	case ApnsProduction, ApnsSandbox:
-		return ApnsEnvironment(value), true
-	}
-	return "", false
-}
-
-// UnmarshalJSON refuses a value that is not a known environment.
-func (e *ApnsEnvironment) UnmarshalJSON(data []byte) error {
-	var value string
-	if err := json.Unmarshal(data, &value); err != nil {
-		return err
-	}
-	parsed, ok := ParseApnsEnvironment(value)
-	if !ok {
-		return fmt.Errorf("unknown variant `%s`", value)
-	}
-	*e = parsed
-	return nil
-}
-
-func (e ApnsEnvironment) host() string {
-	if e == ApnsSandbox {
-		return apnsSandboxHost
-	}
-	return apnsProductionHost
-}
 
 // ApnsDevice is a phone the user gets pushes on.
 type ApnsDevice struct {
 	ID id.ID
-	// Lowercase hex.
-	Token       string
-	Environment ApnsEnvironment
+	// The relay's sealed blob of the APNs token; only the relay opens it.
+	Device string
 }
 
-// ApnsMessage is what goes to every phone of a notice.
+// ApnsMessage is what goes to every phone of a notice. The relay makes the APNs payload of it.
 type ApnsMessage struct {
-	Payload    []byte
-	CollapseID string
+	Title string `json:"title"`
+	Body  string `json:"body,omitempty"`
+	// Notices with the same thread id replace each other on the phone and group in one thread.
+	ThreadID string `json:"thread_id,omitempty"`
+	URL      string `json:"url,omitempty"`
+	// The recipient: a phone with several accounts opens the one it is for.
+	UserID string `json:"user_id,omitempty"`
 }
 
 // ApnsSender sends one push to one phone.
@@ -103,169 +33,34 @@ type ApnsSender interface {
 	Send(ctx context.Context, device ApnsDevice, message ApnsMessage) error
 }
 
-// ParseApnsToken is the device token as it is stored (lowercase hex); ok is false when it is no APNs token.
-// Tokens are 32 bytes today; Apple may make them longer.
-func ParseApnsToken(token string) (string, bool) {
-	token = strings.TrimSpace(token)
-	if len(token) < 16 || len(token) > 200 || len(token)%2 != 0 {
+func apnsMessage(notice Notice, userID id.ID) ApnsMessage {
+	return ApnsMessage{Title: notice.Title, Body: notice.Body, ThreadID: notice.Tag, URL: notice.URL,
+		UserID: userID.String()}
+}
+
+// ParseApnsDeviceKey is the relay's device key as it is stored (64 lowercase hex characters); ok is false when it
+// is no device key.
+func ParseApnsDeviceKey(key string) (string, bool) {
+	if len(key) != 64 {
 		return "", false
 	}
-	for i := 0; i < len(token); i++ {
-		if !isHexDigit(token[i]) {
+	for i := 0; i < len(key); i++ {
+		if c := key[i]; !('0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F') {
 			return "", false
 		}
 	}
-	return strings.ToLower(token), true
+	return strings.ToLower(key), true
 }
 
-func isHexDigit(b byte) bool {
-	return '0' <= b && b <= '9' || 'a' <= b && b <= 'f' || 'A' <= b && b <= 'F'
-}
-
-// apnsMessage is the message of a clamped notice. Notices with the same tag replace each other on the phone, as in
-// a browser, and group in one thread. user_id is the recipient: a phone with several accounts opens the one it is for.
-func apnsMessage(notice Notice, userID id.ID) ApnsMessage {
-	payload, _ := jsonx.Marshal(map[string]any{
-		"aps": map[string]any{
-			"alert":     map[string]any{"title": notice.Title, "body": notice.Body},
-			"sound":     "default",
-			"thread-id": notice.Tag,
-		},
-		"url":     notice.URL,
-		"user_id": userID.String(),
-	})
-	return ApnsMessage{Payload: payload, CollapseID: truncate(notice.Tag, collapseIDBytes)}
-}
-
-// truncate is the longest start of text of at most n bytes that ends at a character boundary.
-func truncate(text string, n int) string {
-	end := min(len(text), n)
-	for end > 0 && end < len(text) && !utf8.RuneStart(text[end]) {
-		end--
+// ValidApnsDevice is whether device can be a relay blob: 1 to 2048 base64url characters. The server never opens it.
+func ValidApnsDevice(device string) bool {
+	if len(device) == 0 || len(device) > 2048 {
+		return false
 	}
-	return text[:end]
-}
-
-// ApnsClient sends to APNs with the team's key. It shares its HTTP/2 connections and its token.
-type ApnsClient struct {
-	client      *http.Client
-	credentials *apnsCredentials
-}
-
-type apnsCredentials struct {
-	key    *ecdsa.PrivateKey
-	keyID  string
-	teamID string
-	topic  string
-
-	mu sync.Mutex
-	// The provider token and when it was made; empty when there is none.
-	token string
-	made  time.Time
-}
-
-func (c *apnsCredentials) currentToken() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.token != "" && time.Since(c.made) < tokenLifetime {
-		return c.token
+	for i := 0; i < len(device); i++ {
+		if c := device[i]; !('0' <= c && c <= '9' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || c == '-' || c == '_') {
+			return false
+		}
 	}
-	c.token = ES256JWT(c.key,
-		map[string]any{"alg": "ES256", "kid": c.keyID},
-		map[string]any{"iss": c.teamID, "iat": timestamp.Now().Int64() / 1000})
-	c.made = time.Now()
-	return c.token
-}
-
-// expired: APNs said expired expired, so the next push makes another one. Pushes that were sent with the same
-// token at the same time do not each make one.
-func (c *apnsCredentials) expired(expired string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.token == expired {
-		c.token = ""
-	}
-}
-
-// NewApnsClient is a client for this key; an error when the key is not a PKCS#8 P-256 key in PEM.
-func NewApnsClient(cfg *config.APNSConfig) (*ApnsClient, error) {
-	key, ok := parseP8(cfg.Key.Expose())
-	if !ok {
-		return nil, errors.New("ORBIT_APNS_KEY is not a .p8 key (PKCS#8 P-256 PEM)")
-	}
-	// APNs speaks HTTP/2 only; TLS negotiates it (ALPN h2).
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.ForceAttemptHTTP2 = true
-	return &ApnsClient{
-		client:      &http.Client{Transport: transport, CheckRedirect: noRedirects},
-		credentials: &apnsCredentials{key: key, keyID: cfg.KeyID, teamID: cfg.TeamID, topic: cfg.Topic},
-	}, nil
-}
-
-func parseP8(text string) (*ecdsa.PrivateKey, bool) {
-	block, rest := pem.Decode([]byte(strings.TrimSpace(text)))
-	if block == nil || block.Type != "PRIVATE KEY" || len(bytes.TrimSpace(rest)) != 0 {
-		return nil, false
-	}
-	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-	if err != nil {
-		return nil, false
-	}
-	key, ok := parsed.(*ecdsa.PrivateKey)
-	if !ok || key.Curve != elliptic.P256() {
-		return nil, false
-	}
-	return key, true
-}
-
-func noRedirects(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-
-func (a *ApnsClient) Send(ctx context.Context, device ApnsDevice, message ApnsMessage) error {
-	credentials := a.credentials
-	token := credentials.currentToken()
-	expiration := timestamp.Now().Int64()/1000 + expirationSeconds
-	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
-	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		device.Environment.host()+"/3/device/"+device.Token, bytes.NewReader(message.Payload))
-	if err != nil {
-		return &SendError{Kind: Failed, Reason: "APNs request: " + err.Error()}
-	}
-	request.Header.Set("authorization", "bearer "+token)
-	request.Header.Set("apns-topic", credentials.topic)
-	request.Header.Set("apns-push-type", "alert")
-	request.Header.Set("apns-priority", "10")
-	request.Header.Set("apns-expiration", strconv.FormatInt(expiration, 10))
-	request.Header.Set("content-type", "application/json")
-	if message.CollapseID != "" {
-		request.Header.Set("apns-collapse-id", message.CollapseID)
-	}
-	response, err := a.client.Do(request)
-	if err != nil {
-		return busy("APNs did not answer")
-	}
-	defer response.Body.Close()
-	status := response.StatusCode
-	if status == http.StatusOK {
-		return nil
-	}
-	var refusal struct {
-		Reason string `json:"reason"`
-	}
-	body, _ := io.ReadAll(io.LimitReader(response.Body, 64<<10))
-	if json.Unmarshal(body, &refusal) != nil {
-		refusal.Reason = ""
-	}
-	refused := fmt.Sprintf("APNs status %d %s", status, refusal.Reason)
-	switch {
-	case status == 410 || status == 400 && (refusal.Reason == "BadDeviceToken" || refusal.Reason == "DeviceTokenNotForTopic"):
-		return gone()
-	// The same push goes again with a new token.
-	case status == 403 && refusal.Reason == "ExpiredProviderToken":
-		credentials.expired(token)
-		return busy(refused)
-	case status == 429 || status >= 500 && status <= 599:
-		return busy(refused)
-	}
-	return &SendError{Kind: Failed, Reason: refused}
+	return true
 }

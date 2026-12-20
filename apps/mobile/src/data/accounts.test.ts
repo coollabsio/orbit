@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { accountKey, activeAccount, addAccount, NO_ACCOUNTS, parseAccounts, removeAccount, updateAccount } from './accounts'
+import { accountKey, activeAccount, addAccount, NO_ACCOUNTS, parseAccounts, removeAccount, sessionHeaders, updateAccount } from './accounts'
 
 const cloud = { server: 'https://app.orbit.so', token: 't1', userId: 'u1', name: 'Ada', email: 'ada@example.com' }
 const own = { server: 'https://orbit.example.com', token: 't2', userId: 'u9' }
@@ -40,4 +40,19 @@ test('an older session that learns its user moves the open key and drops a dupli
   const next = updateAccount(withDuplicate, legacy.active!, { userId: 'u1', name: 'Ada' })
   expect(next.list).toEqual([{ server: cloud.server, token: 'old', userId: 'u1', name: 'Ada' }])
   expect(next.active).toBe(accountKey(cloud))
+})
+
+test('keeps a saved service token and drops an account with a broken one', () => {
+  const behindAccess = { ...cloud, token: 'with-access', access: { clientId: 'id.access', clientSecret: 'secret' } }
+  const broken = { ...cloud, token: 'broken', access: { clientId: 'id.access' } }
+  expect(parseAccounts(JSON.stringify({ list: [behindAccess, broken], active: null }), null, null).list).toEqual([behindAccess])
+})
+
+test('sends the service token only when the account has one', () => {
+  expect(sessionHeaders({ token: 't' })).toEqual({ Authorization: 'Bearer t' })
+  expect(sessionHeaders({ token: 't', access: { clientId: 'id.access', clientSecret: 'secret' } })).toEqual({
+    Authorization: 'Bearer t',
+    'CF-Access-Client-Id': 'id.access',
+    'CF-Access-Client-Secret': 'secret',
+  })
 })

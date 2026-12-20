@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ActivityIndicator, Alert, Image, Pressable, View } from 'react-native'
 
+import { sessionHeaders } from '../../data/accounts'
 import { fileSize } from '../../data/tasks'
 import { useOrbit } from '../../orbit-context'
 import { errorMessage } from '../../session-context'
@@ -31,7 +32,7 @@ export function Attachments({ files, onRemove }: { files: readonly ShownFile[]; 
     if (opening || !file.path) return
     setOpening(file.key)
     try {
-      await openFile(`${session.server}${file.path}`, file.name, session.token)
+      await openFile(`${session.server}${file.path}`, file.name, sessionHeaders(session))
     } catch (error) {
       Alert.alert(`Could not open “${file.name}”`, errorMessage(error))
     } finally {
@@ -65,7 +66,7 @@ function Thumbnail({ file, opening, onPress, onRemove }: { file: ShownFile; open
     <View>
       <Pressable accessibilityRole="imagebutton" accessibilityLabel={`Open ${file.name}`} onPress={onPress} className="size-24 rounded-md overflow-hidden border border-border bg-muted">
         {file.path ? (
-          <Image source={{ uri: `${session.server}${file.path}`, headers: { Authorization: `Bearer ${session.token}` } }} resizeMode="cover" className="size-full" accessibilityIgnoresInvertColors />
+          <Image source={{ uri: `${session.server}${file.path}`, headers: sessionHeaders(session) }} resizeMode="cover" className="size-full" accessibilityIgnoresInvertColors />
         ) : null}
         {opening || !file.path ? <ActivityIndicator className="absolute inset-0" color={colors.foreground} /> : null}
       </Pressable>

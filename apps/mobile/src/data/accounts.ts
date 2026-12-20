@@ -2,9 +2,16 @@
  * The accounts saved on this device: one session per Orbit server and user, and the one that is open. Pure, so the
  * rules are tested without the keychain (`session.ts` stores it).
  */
+/** A Cloudflare Access service token: the app sends it on every request to a server behind Cloudflare Access. */
+export interface ProxyAccess {
+  clientId: string
+  clientSecret: string
+}
+
 export interface StoredSession {
   server: string
   token: string
+  access?: ProxyAccess
   /** Missing only on a session saved before accounts existed, until the server confirms it. */
   userId?: string
   name?: string
@@ -28,8 +35,22 @@ export const activeAccount = (accounts: Accounts) => accounts.list.find((account
 /** `orbit.example.com`: the server without its scheme, as the account rows show it. */
 export const serverHost = (server: string) => server.replace(/^https?:\/\//, '')
 
+/** The headers of the service token; none without one. */
+export const proxyHeaders = (access: ProxyAccess | undefined): Record<string, string> =>
+  access ? { 'CF-Access-Client-Id': access.clientId, 'CF-Access-Client-Secret': access.clientSecret } : {}
+
+/** The headers of a request that the app sends to the account's server by hand (files, images, sockets). */
+export const sessionHeaders = (session: Pick<StoredSession, 'token' | 'access'>): Record<string, string> => ({ Authorization: `Bearer ${session.token}`, ...proxyHeaders(session.access) })
+
+const isAccess = (value: unknown): value is ProxyAccess =>
+  typeof value === 'object' && value !== null && typeof (value as ProxyAccess).clientId === 'string' && typeof (value as ProxyAccess).clientSecret === 'string'
+
 const isSession = (value: unknown): value is StoredSession =>
-  typeof value === 'object' && value !== null && typeof (value as StoredSession).server === 'string' && typeof (value as StoredSession).token === 'string'
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as StoredSession).server === 'string' &&
+  typeof (value as StoredSession).token === 'string' &&
+  ((value as StoredSession).access === undefined || isAccess((value as StoredSession).access))
 
 /** The stored accounts, or the one session (and workspace) an older version saved. Bad data reads as no accounts. */
 export function parseAccounts(raw: string | null, legacySession: string | null, legacyWorkspace: string | null): Accounts {

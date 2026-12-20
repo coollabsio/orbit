@@ -445,11 +445,10 @@ func redactedConfig(cfg config.Config) string {
 	} else {
 		lines = append(lines, "ORBIT_CLOUD=false")
 	}
-	if a := cfg.APNS; a != nil {
-		lines = append(lines, "ORBIT_APNS_KEY=[REDACTED]", "ORBIT_APNS_KEY_ID="+a.KeyID, "ORBIT_APNS_TEAM_ID="+a.TeamID,
-			"ORBIT_APNS_TOPIC="+a.Topic)
+	if cfg.PushRelayURL != "" {
+		lines = append(lines, "ORBIT_PUSH_RELAY_URL="+cfg.PushRelayURL)
 	} else {
-		lines = append(lines, "# ORBIT_APNS_KEY is not set: no native iOS pushes")
+		lines = append(lines, "ORBIT_PUSH_RELAY_URL=off")
 	}
 	if cfg.FCM != nil {
 		lines = append(lines, "ORBIT_FCM_SERVICE_ACCOUNT=[REDACTED]")

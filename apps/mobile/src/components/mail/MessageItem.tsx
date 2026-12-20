@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, View } from 'react-native'
 
+import { sessionHeaders } from '../../data/accounts'
 import { fullDate, timeOfDay } from '../../data/format'
 import { attachmentPath, domainOf, firstLine, peopleLine, personName, splitTextQuote } from '../../data/mail'
 import * as mail from '../../data/mail-api'
@@ -295,7 +296,7 @@ function MailFiles({ files }: { files: MailMessageView['attachments'] }) {
     const name = file.filename?.trim() || 'attachment'
     setOpening(file.id)
     try {
-      await openFile(`${session.server}${attachmentPath(workspaceId, file.id)}`, name, session.token)
+      await openFile(`${session.server}${attachmentPath(workspaceId, file.id)}`, name, sessionHeaders(session))
     } catch (error) {
       Alert.alert(`Could not open “${name}”`, errorMessage(error))
     } finally {

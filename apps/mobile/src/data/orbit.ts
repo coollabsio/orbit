@@ -3,6 +3,7 @@
  * screens, the live hook and a Bun script share them.
  */
 import { createOrbitClient } from '@orbit/api/client'
+import { type ProxyAccess, proxyHeaders } from './accounts'
 import {
   createComment,
   createProject as createProjectRequest,
@@ -103,8 +104,12 @@ export function normalizeServer(input: string): string {
  * React Native sends no `Origin` header, so the server treats the app as a native client: sign-in returns the session
  * token in the body, and every later request sends it as a bearer token.
  */
-export function createClient(server: string, token: () => string | null, onUnauthorized?: () => void, onPaymentRequired?: () => void): OrbitClient {
-  return createOrbitClient({ baseUrl: server, token, onUnauthorized, onPaymentRequired })
+export function createClient(
+  server: string,
+  token: () => string | null,
+  options: { access?: ProxyAccess; onUnauthorized?: () => void; onPaymentRequired?: () => void } = {},
+): OrbitClient {
+  return createOrbitClient({ baseUrl: server, token, headers: proxyHeaders(options.access), onUnauthorized: options.onUnauthorized, onPaymentRequired: options.onPaymentRequired })
 }
 
 export type SignIn = { kind: 'signed_in'; token: string; user: User } | { kind: 'two_factor'; twoFactorToken: string }

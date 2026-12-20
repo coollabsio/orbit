@@ -439,11 +439,16 @@ export function toggleReaction(message: MessageRecord, emoji: string, userId: st
 
 const DEFAULT_QUICK_REACTIONS = ['👍', '👀', '😂']
 
-/** The quick reactions of the action sheet: the ones the user used most in the loaded messages, then the defaults. */
-export function quickReactions(messages: readonly MessageRecord[], userId: string, count = 3): string[] {
+/**
+ * The quick reactions of the action sheet: the ones the user used most in the loaded messages, then the defaults. A
+ * workspace emoji that is no longer in `customEmoji` (deleted) is left out.
+ */
+export function quickReactions(messages: readonly MessageRecord[], userId: string, customEmoji: ReadonlyMap<string, unknown>, count = 3): string[] {
   const counts = new Map<string, number>()
   for (const message of messages) {
     for (const reaction of message.reactions) {
+      const name = customEmojiName(reaction.emoji)
+      if (name !== null && !customEmoji.has(name)) continue
       if (reaction.user_ids.includes(userId)) counts.set(reaction.emoji, (counts.get(reaction.emoji) ?? 0) + 1)
     }
   }

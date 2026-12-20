@@ -7,6 +7,7 @@ import { type Href, router } from 'expo-router'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Linking } from 'react-native'
 
+import { sessionHeaders } from '../../data/accounts'
 import { type DatabaseBlockRef, databaseCard, databaseCardKey, databaseHref } from '../../data/database-card'
 import * as databaseApi from '../../data/database-api'
 import { collabTicket, descendants, fileDataUrl, fileDeleted } from '../../data/docs-api'
@@ -84,8 +85,8 @@ export const EditorView = memo(function EditorView({ ref, pageId, epoch, generat
   const actions = useMemo(
     () => ({
       getTicket: whileMounted(mounted, () => collabTicket(client, pageId)),
-      loadFile: whileMounted(mounted, (url: string) => fileDataUrl(session.server, session.token, url)),
-      fileDeleted: whileMounted(mounted, (url: string) => fileDeleted(session.server, session.token, url)),
+      loadFile: whileMounted(mounted, (url: string) => fileDataUrl(session.server, sessionHeaders(session), url)),
+      fileDeleted: whileMounted(mounted, (url: string) => fileDeleted(session.server, sessionHeaders(session), url)),
       openPage: whileMounted(mounted, async (target: string) => router.push(pageHref(target))),
       openDatabase: whileMounted(mounted, async (block: DatabaseBlockRef, viewId: string | null) => router.push(databaseHref(block, viewId, pageId))),
       onDatabases: whileMounted(mounted, async (blocks: DatabaseBlockRef[]) => setDatabaseBlocks(blocks)),

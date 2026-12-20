@@ -149,7 +149,7 @@ export function TaskList({ savedViewId }: { savedViewId?: string }) {
 
   const header = (
     <>
-      <PaneHeader className="flex-wrap">
+      <PaneHeader>
         {savedViewId ? (
           <IconButton icon="back" label="Back to views" size={32} color={alpha(colors.mutedForeground, 0.7)} onPress={() => (router.canGoBack() ? router.back() : router.navigate('/tasks/views'))} />
         ) : <Pressable
@@ -189,9 +189,10 @@ export function TaskList({ savedViewId }: { savedViewId?: string }) {
         <IconButton icon="display" label="Display" size={32} onPress={() => setSheet('display')} />
         {project ? <IconButton icon="settings" label={`${project.name} settings`} size={32} onPress={() => router.push(`/tasks/settings/${project.id}`)} /> : null}
         <IconButton icon="plus" label="New task" size={32} variant="primary" onPress={() => newTask()} />
-        <View
-          className="h-8.5 mt-1 basis-full flex-row items-center border border-input rounded-lg bg-input/30"
-        >
+      </PaneHeader>
+      {/* its own row under the header row: as a wrapped item of the row (basis 100%), it ran past the right safe area on the iPhone Duo */}
+      <View className="bg-background px-2 pt-1.5 pb-1.5">
+        <View className="h-8.5 flex-row items-center border border-input rounded-lg bg-input/30">
           <View className="w-5.5 items-end">
             <Icon name="search" size={14} color={colors.mutedForeground} />
           </View>
@@ -207,7 +208,7 @@ export function TaskList({ savedViewId }: { savedViewId?: string }) {
             className="flex-1 h-8 pl-2 pr-2.5 font-noto text-[16px] text-foreground"
           />
         </View>
-      </PaneHeader>
+      </View>
       <FilterBar filter={state.filter} options={filterOptions} onChange={setFilter} presetLabel={preset ? PRESET_LABEL[preset] : null} adding={adding} onAddingChange={setAdding} />
     </>
   )

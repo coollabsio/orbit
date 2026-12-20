@@ -55,8 +55,10 @@ test('quick reactions start with the ones the user used most, then the defaults'
     testMessage({ id: 'm1', reactions: [{ emoji: '🎉', userIds: ['me', 'u2'] }, { emoji: '👍', userIds: ['u2'] }] }),
     testMessage({ id: 'm2', reactions: [{ emoji: '🎉', userIds: ['me'] }, { emoji: '🚀', userIds: ['me'] }] }),
   ]
-  expect(quickReactions(messages, 'me')).toEqual(['🎉', '🚀', '👍'])
-  expect(quickReactions(messages, null)).toEqual(['👍', '👀', '😂'])
+  expect(quickReactions(messages, 'me', new Map())).toEqual(['🎉', '🚀', '👍'])
+  expect(quickReactions(messages, null, new Map())).toEqual(['👍', '👀', '😂'])
+  const custom = [testMessage({ id: 'm3', reactions: [{ emoji: ':gone:', userIds: ['me'] }, { emoji: ':kept:', userIds: ['me'] }] })]
+  expect(quickReactions(custom, 'me', new Map([['kept', {}]]))).toEqual([':kept:', '👍', '👀'])
 })
 
 test('the typing line names up to two people', () => {

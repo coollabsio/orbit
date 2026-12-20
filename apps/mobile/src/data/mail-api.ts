@@ -46,6 +46,7 @@ import type {
 import type { ThreadFilter } from './keys'
 import type { ThreadChange } from './mail'
 import { absoluteViewUrl } from './mail-frame'
+import { type ProxyAccess, proxyHeaders } from './accounts'
 import type { OrbitClient } from './orbit'
 
 export type { MailContact, MailCounts, MailDraft, MailFromAddress, MailMe, MailOutbound, MailOutboundItem, MailThreadDetail, MailThreadPage, MailThreadSummary }
@@ -85,10 +86,13 @@ export async function setSenderImages(client: OrbitClient, workspaceId: string, 
 }
 
 /** The message's sandboxed view document: its HTML and the CSP the server sends with it. The URL's token is its key. */
-export async function viewDocument(client: OrbitClient, server: string, workspaceId: string, messageId: string, loadImages: boolean): Promise<{ html: string; policy: string }> {
+export async function viewDocument(client: OrbitClient, server: string, access: ProxyAccess | undefined, workspaceId: string, messageId: string, loadImages: boolean): Promise<{ html: string; policy: string }> {
   const { data } = await createMailViewUrl({ client, path: { workspace_id: workspaceId, message_id: messageId }, body: { load_images: loadImages }, throwOnError: true })
-  // no session header: the token in the URL is the document's only key, and the content origin may be another host
-  const response = await fetch(absoluteViewUrl(data.url, server), { credentials: 'omit' })
+  // no session header: the token in the URL is the document's only key. The content origin may be another host, which
+  // must not get the service token of this server's proxy.
+  const url = absoluteViewUrl(data.url, server)
+  const headers = new URL(url).origin === new URL(server).origin ? proxyHeaders(access) : {}
+  const response = await fetch(url, { credentials: 'omit', headers })
   if (!response.ok) throw new Error(`The message could not be loaded (${response.status}).`)
   const policy = response.headers.get('content-security-policy')
   if (!policy) throw new Error('The server sent the message without its security policy.')

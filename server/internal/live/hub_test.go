@@ -334,3 +334,35 @@ func TestAConnectionThatDoesNotReadIsDropped(t *testing.T) {
 		t.Fatal("queue not closed")
 	}
 }
+
+func TestATabHoldsTheNewestSignalsUntilTheyAreTakenAndTheUserIsActiveAtAnyTab(t *testing.T) {
+	database := testdb.Sqlite(t) // the hub is in memory; the backend does not matter
+	hub := Of(database)
+	workspace, ada := id.New(), id.New()
+	tab := hub.Connect(workspace, ada, false, DefaultStatus())
+	other := hub.Connect(workspace, ada, false, DefaultStatus())
+	hub.SignalUser(ada, true, "notify", map[string]any{"n": 0})
+	for n := 1; n <= heldSignals+1; n++ {
+		hub.SignalActiveAndHold(ada, "notify", map[string]any{"n": n})
+	}
+	held := hub.TakeHeld(workspace, tab.ID, time.Time{})
+	if len(held) != heldSignals || string(held[0]) != `{"n":2}` || string(held[heldSignals-1]) != `{"n":21}` {
+		t.Fatalf("held %s", held)
+	}
+	if len(hub.TakeHeld(workspace, tab.ID, time.Time{})) != 0 {
+		t.Fatal("taken twice")
+	}
+	hub.SetAway(workspace, tab.ID, ada, true)
+	if !hub.Active(ada) {
+		t.Fatal("the other tab is active")
+	}
+	hub.SetIdle(workspace, other.ID, ada, true)
+	if hub.Active(ada) {
+		t.Fatal("no tab is active")
+	}
+	// An away tab gets no held signal.
+	hub.SignalActiveAndHold(ada, "notify", map[string]any{})
+	if len(hub.TakeHeld(workspace, tab.ID, time.Time{})) != 0 {
+		t.Fatal("an away tab held a signal")
+	}
+}

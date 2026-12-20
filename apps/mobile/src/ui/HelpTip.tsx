@@ -1,5 +1,6 @@
 import { type ReactNode, useRef, useState } from 'react'
-import { Modal, Pressable, useWindowDimensions, View, type ViewInstance } from 'react-native'
+import { Pressable, useWindowDimensions, View, type ViewInstance } from 'react-native'
+import { Modal } from './Modal'
 
 import { Text } from './Text'
 
