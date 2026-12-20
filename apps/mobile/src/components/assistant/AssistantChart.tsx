@@ -1,9 +1,9 @@
-import { axisLabel, chartLabel, chartPoints, chartTable, compactNumber, type ChartSpec, donutSlices, wholeValues } from '@orbit/assistant'
+import { axisLabel, chartLabel, chartPoints, chartTable, compactNumber, type ChartSpec, donutSlices, niceTicks, wholeValues } from '@orbit/assistant'
 import { useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import Svg, { Circle, G, Line, Path, Rect } from 'react-native-svg'
 
-import { arcPath, barPath, labelIndexes, linePath, niceTicks } from '../../data/chart-geometry'
+import { arcPath, barPath, labelIndexes, linePath } from '../../data/chart-geometry'
 import { type Colors, useTheme } from '../../theme'
 import { Text } from '../../ui'
 

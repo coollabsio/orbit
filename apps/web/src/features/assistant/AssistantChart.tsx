@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, XAxis, YAxis } from 'recharts'
-import { axisLabel, chartLabel, chartPoints, chartTable, compactNumber, donutSlices, wholeValues, type ChartSpec } from '@orbit/assistant'
+import { axisLabel, chartLabel, chartPoints, chartTable, compactNumber, donutSlices, niceTicks, wholeValues, type ChartSpec } from '@orbit/assistant'
 import { Button } from '@/components/ui/button'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 
@@ -45,11 +45,14 @@ function Cartesian({ spec }: { spec: ChartSpec }) {
   // Labels only: a config color makes ChartContainer write a <style> element, which the CSP blocks; the marks take
   // their color directly.
   const config: ChartConfig = Object.fromEntries(spec.series.map((s, i) => [key(i), { label: s.label }]))
+  // the same round steps as on mobile; counts step by whole numbers
+  const values = chartPoints(spec).flatMap((p) => p.values)
+  const ticks = niceTicks(Math.min(...values), Math.max(...values), 4, wholeValues(spec))
   const axes = (
     <>
       <CartesianGrid vertical={false} />
       <XAxis dataKey="x" tickLine={false} axisLine={false} tickMargin={6} minTickGap={6} interval="preserveStartEnd" tickFormatter={axisLabel} />
-      <YAxis width={32} tickLine={false} axisLine={false} tickMargin={4} tickFormatter={compactNumber} allowDecimals={!wholeValues(spec)} />
+      <YAxis width={32} tickLine={false} axisLine={false} tickMargin={4} tickFormatter={compactNumber} ticks={ticks} domain={[ticks[0], ticks[ticks.length - 1]]} />
     </>
   )
   // Few points get markers; many would crowd the line.

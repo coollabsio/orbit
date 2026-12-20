@@ -1,17 +1,8 @@
 import { expect, test } from 'bun:test'
 
-import { arcPath, barPath, labelIndexes, linePath, niceTicks } from './chart-geometry'
+import { arcPath, barPath, labelIndexes, linePath } from './chart-geometry'
 
-test('ticks are round steps from zero past the largest value', () => {
-  expect(niceTicks(0, 9)).toEqual([0, 2.5, 5, 7.5, 10])
-  expect(niceTicks(0, 37)).toEqual([0, 10, 20, 30, 40])
-  expect(niceTicks(0, 1500)).toEqual([0, 500, 1000, 1500])
-  expect(niceTicks(-3, 7)).toEqual([-5, -2.5, 0, 2.5, 5, 7.5])
-})
 
-test('an empty or flat chart still has an axis', () => {
-  expect(niceTicks(0, 0)).toEqual([0, 1])
-})
 
 test('a bar is anchored to the baseline and rounds only its data end', () => {
   // up from the baseline at y=100 to y=60: the top corners are rounded
@@ -38,9 +29,3 @@ test('long axes label every few points, always the first and the last', () => {
   expect(labelIndexes(12, 5)).toEqual([0, 3, 6, 9, 11])
 })
 
-test('whole-number ticks for counts: no 0.25 or 2.5 steps', () => {
-  expect(niceTicks(0, 1, 4, true)).toEqual([0, 1])
-  expect(niceTicks(0, 3, 4, true)).toEqual([0, 1, 2, 3])
-  expect(niceTicks(0, 9, 4, true)).toEqual([0, 5, 10])
-  expect(niceTicks(0, 37, 4, true)).toEqual([0, 10, 20, 30, 40])
-})
