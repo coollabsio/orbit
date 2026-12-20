@@ -339,20 +339,42 @@ func answerOf(messages []Message, run id.ID) (wire.Message, []wire.Message, erro
 	return wire.Message{}, nil, ErrNotFound
 }
 
-// answerText is the text of an answer as chat shows it.
-func answerText(m wire.Message) string {
-	var parts []string
-	ui := false
+// answerWords is what an answer says to a reader outside the assistant (a chat post, the inbox): the text after the
+// model's last tool call, since the lines before it narrate the work. A view (show_ui) is part of the answer, not
+// work. With no text after the last call, the last text the model wrote stands; a run stopped at the step limit
+// says that it stopped. ui says the answer has a view, which only the assistant shows.
+func answerWords(m wire.Message) (texts []string, ui bool) {
+	var last string
 	for _, part := range m.Parts {
 		switch p := part.(type) {
 		case wire.TextPart:
 			if text := strings.TrimSpace(p.Text); text != "" {
-				parts = append(parts, text)
+				texts, last = append(texts, text), text
 			}
 		case wire.ToolPart:
-			ui = ui || p.ToolName == ToolShowUI
+			if p.ToolName == ToolShowUI {
+				ui = true
+			} else {
+				texts = nil
+			}
+		case wire.DataPart:
+			if p.DataName == "stopped" {
+				var stopped struct{ Steps int }
+				_ = json.Unmarshal(p.Data, &stopped)
+				return []string{fmt.Sprintf("Stopped after %d steps before answering. Open it in the assistant to continue.",
+					stopped.Steps)}, false
+			}
 		}
 	}
+	if len(texts) == 0 && last != "" {
+		texts = []string{last}
+	}
+	return texts, ui
+}
+
+// answerText is the text of an answer as chat shows it.
+func answerText(m wire.Message) string {
+	parts, ui := answerWords(m)
 	text := strings.Join(parts, "\n\n")
 	if ui {
 		text = strings.TrimSpace(text + "\n\n_Open in the assistant to see the rest of the answer._")

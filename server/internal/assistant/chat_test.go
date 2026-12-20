@@ -124,6 +124,36 @@ func TestMentionStartsAChatRun(t *testing.T) {
 	})
 }
 
+// A chat reply is the answer: the lines between tool calls narrate the work and stay in the assistant.
+func TestChatReplyLeavesOutTheWork(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newChatHarness(t, database,
+			model.FakeStep{Text: "Let me check the projects.", Calls: []model.ToolCall{fakeCall("c1", "list_projects", `{}`)}},
+			model.FakeStep{Text: "Two tasks are due."})
+		channel := channelOf(t, database, h.f.ws, h.f.owner, "private", h.f.member)
+		asked := h.say(h.f.owner, channel, nil, chat.OrbitMention+" what is due?")
+		replies := orbitReplies(h.thread(h.f.owner, asked.ID))
+		if len(replies) != 1 || replies[0].Body != "Two tasks are due." {
+			t.Fatalf("replies: %+v", replies)
+		}
+	})
+}
+
+// A model that answers, then looks something up and ends without a word, still posts its answer.
+func TestChatReplyKeepsAnAnswerWrittenBeforeTheLastCall(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newChatHarness(t, database,
+			model.FakeStep{Text: "Two tasks are due.", Calls: []model.ToolCall{fakeCall("c1", "list_projects", `{}`)}},
+			model.FakeStep{})
+		channel := channelOf(t, database, h.f.ws, h.f.owner, "private", h.f.member)
+		asked := h.say(h.f.owner, channel, nil, chat.OrbitMention+" what is due?")
+		replies := orbitReplies(h.thread(h.f.owner, asked.ID))
+		if len(replies) != 1 || replies[0].Body != "Two tasks are due." {
+			t.Fatalf("replies: %+v", replies)
+		}
+	})
+}
+
 func TestDmWithOrbitAnswersInline(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		h := newChatHarness(t, database, model.FakeStep{Text: "Hello!"}, model.FakeStep{Text: "Again."})

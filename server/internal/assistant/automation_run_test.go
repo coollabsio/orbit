@@ -171,6 +171,38 @@ func TestAutomationNoticeIsPlainText(t *testing.T) {
 	})
 }
 
+// The lines the model writes between its tool calls narrate the work; the inbox gets only what it answered.
+func TestAutomationNoticeLeavesOutTheWork(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0,
+			model.FakeStep{Text: "I'll start by finding your tasks.", Calls: []model.ToolCall{fakeCall("c1", "list_projects", `{}`)}},
+			model.FakeStep{Text: "You finished 2 tasks this week."})
+		h.dueAutomation("Summarize my week")
+		h.runDue()
+		notices := h.notices()
+		if len(notices) != 1 || notices[0].Detail == nil || *notices[0].Detail != "You finished 2 tasks this week." {
+			t.Fatalf("notices = %+v", notices)
+		}
+	})
+}
+
+// A run stopped at the step limit has no answer: its notice says so, not the narration of its work.
+func TestAutomationStoppedAtTheStepLimitSaysSo(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 2,
+			model.FakeStep{Text: "I'll start by finding your tasks.", Calls: []model.ToolCall{fakeCall("c1", "list_projects", `{}`)}},
+			model.FakeStep{Text: "Let me look again.", Calls: []model.ToolCall{fakeCall("c2", "list_projects", `{}`)}},
+			model.FakeStep{Text: "Never reached."})
+		h.dueAutomation("Summarize my week")
+		h.runDue()
+		notices := h.notices()
+		want := "Stopped after 2 steps before answering. Open it in the assistant to continue."
+		if len(notices) != 1 || notices[0].Detail == nil || *notices[0].Detail != want {
+			t.Fatalf("notices = %+v, want detail %q", notices, want)
+		}
+	})
+}
+
 func TestAutomationThatChangedSomethingSendsNoAnswer(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		h := newHarness(t, database, 0,

@@ -189,16 +189,14 @@ var (
 	markdownFenceTag = "```"
 )
 
-// noticeText is an answer's words for the inbox and a push, which show plain text: its Markdown (headings, lists,
-// quotes, emphasis, links, code marks) left out. An answer with no words (only a view) says where to read it.
+// noticeText is an answer's words (answerWords) for the inbox and a push, which show plain text: its Markdown
+// (headings, lists, quotes, emphasis, links, code marks) left out. An answer with no words (only a view) says where
+// to read it.
 func noticeText(m wire.Message) string {
 	var words []string
-	for _, part := range m.Parts {
-		text, ok := part.(wire.TextPart)
-		if !ok {
-			continue
-		}
-		for _, line := range strings.Split(text.Text, "\n") {
+	texts, _ := answerWords(m)
+	for _, text := range texts {
+		for _, line := range strings.Split(text, "\n") {
 			line = strings.TrimSpace(line)
 			if strings.HasPrefix(line, markdownFenceTag) {
 				continue
