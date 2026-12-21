@@ -118,6 +118,8 @@ export function decodeMentions(body: string, people: readonly Person[], conversa
 export interface TextPart {
   text: string
   mention: boolean
+  /** `@Orbit`, the assistant: it has its own chip. */
+  orbit?: true
 }
 
 /** As the web's `isMentionBoundary`: a mention ends at the text's end, a space or punctuation. */
@@ -143,7 +145,7 @@ export function mentionParts(text: string, people: readonly Person[], conversati
       continue
     }
     if (cursor > plain) parts.push({ text: text.slice(plain, cursor), mention: false })
-    parts.push({ text: text.slice(cursor, cursor + label.length), mention: true })
+    parts.push(label === '@Orbit' ? { text: text.slice(cursor, cursor + label.length), mention: true, orbit: true } : { text: text.slice(cursor, cursor + label.length), mention: true })
     cursor += label.length
     plain = cursor
   }

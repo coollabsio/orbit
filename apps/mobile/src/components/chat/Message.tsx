@@ -136,7 +136,13 @@ export function MessageItem({ message, groupStart, highlighted = false, handlers
               {message.deleted
                 ? body
                 : handlers.parts(body).map((part, index) =>
-                    part.mention ? (
+                    part.orbit ? (
+                      // Orbit, the assistant, as the web's chip: its mark where the "@" was, on the mention's tint
+                      <Text key={index} accessibilityLabel="@Orbit" className={`font-noto-medium text-[14px] leading-[21px] text-primary ${scheme === 'dark' ? 'bg-primary/20' : 'bg-primary/12'}`}>
+                        <Icon name="magicStar" size={13} color={colors.primary} />
+                        {part.text.slice(1)}
+                      </Text>
+                    ) : part.mention ? (
                       // the web's mention: primary text on a primary tint (`bg-primary/10`, `dark:bg-primary/20`)
                       <Text key={index} className={`font-noto-medium text-[14px] leading-[21px] text-primary ${scheme === 'dark' ? 'bg-primary/20' : 'bg-primary/10'}`}>
                         {part.text}

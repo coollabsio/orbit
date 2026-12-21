@@ -26,7 +26,7 @@ function derive(members: User[], conversations: Conversation[]): ChatPeople {
     members,
     byId: new Map(members.map((member) => [member.id, member])),
     channels,
-    tokens: buildMentionTokens(members, channels),
+    tokens: buildMentionTokens(members, channels, { orbit: true }),
   }
 }
 

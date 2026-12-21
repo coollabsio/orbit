@@ -19,13 +19,15 @@ export interface MentionChannel {
 export type MentionToken = {
   label: string
   color: string
-  kind: 'user' | 'global' | 'channel'
+  /** `assistant` is Orbit, whom chat can ask with `@Orbit`. */
+  kind: 'user' | 'global' | 'channel' | 'assistant'
   href?: string
   /** The member a `user` token names. Absent when two members share the label: the mention then opens no profile. */
   userId?: string
 }
 
-export function buildMentionTokens(users: MentionPerson[], channels: MentionChannel[] = []): MentionToken[] {
+/** `orbit`: `@Orbit` names the assistant (in chat, where a message can ask it). */
+export function buildMentionTokens(users: MentionPerson[], channels: MentionChannel[] = [], { orbit = false }: { orbit?: boolean } = {}): MentionToken[] {
   // a label names one member only when no other member has it as a name or handle
   const owners = new Map<string, string | null>()
   for (const user of users) {
@@ -37,6 +39,8 @@ export function buildMentionTokens(users: MentionPerson[], channels: MentionChan
   }
   const userToken = (label: string): MentionToken => ({ label, color: '#dee0fc', kind: 'user', userId: owners.get(label.toLowerCase()) ?? undefined })
   return [
+    // first: the assistant keeps its chip even when a member is named Orbit
+    ...(orbit ? [{ label: 'Orbit', color: '#dee0fc', kind: 'assistant' } satisfies MentionToken] : []),
     { label: 'channel', color: '#dee0fc', kind: 'global' },
     { label: 'here', color: '#dee0fc', kind: 'global' },
     ...users.flatMap((user): MentionToken[] => [userToken(user.name), userToken(user.handle)]),

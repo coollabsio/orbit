@@ -145,9 +145,11 @@ test('the DM with Orbit is titled Orbit, and <!orbit> shows as a mention of it',
   const people = [{ id: 'me', name: 'Orbit Developer' }]
   expect(conversationTitle({ ...CONVERSATIONS[6]!, self_dm: false, assistant: true }, people, 'me')).toBe('Orbit')
   expect(decodeMentions('<!orbit> what is due?', people, [])).toBe('@Orbit what is due?')
-  expect(mentionParts('@Orbit what is due?', people, [])).toEqual([
-    { text: '@Orbit', mention: true },
-    { text: ' what is due?', mention: false },
+  // the assistant has its own chip: `orbit` marks it
+  expect(mentionParts('@Orbit what is due? @Orbit Developer', people, [])).toEqual([
+    { text: '@Orbit', mention: true, orbit: true },
+    { text: ' what is due? ', mention: false },
+    { text: '@Orbit Developer', mention: true },
   ])
 })
 
