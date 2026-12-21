@@ -1137,3 +1137,15 @@ func TestTooLargeToolResultIsRefused(t *testing.T) {
 		}
 	})
 }
+
+// The data-run part says when the run started, so every client counts its time from the same moment.
+func TestRunMarkSaysWhenTheRunStarted(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0, model.FakeStep{Text: "Hi."})
+		runID := h.start("Hello", nil)
+		mark, ok := markOf(h.answer(), runID)
+		if started := h.run(runID).StartedAt; !ok || started == 0 || mark.Started != started {
+			t.Errorf("data-run = %+v, run started %d", mark, started)
+		}
+	})
+}

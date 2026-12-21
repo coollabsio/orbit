@@ -1,7 +1,7 @@
-import { actionTitle, heldReason, promptHeading, promptsHere, type ChatPrompt } from '@orbit/assistant'
+import { actionTitle, elapsedText, heldReason, promptHeading, promptsHere, type ChatPrompt } from '@orbit/assistant'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 
 import { chatQueryKeys } from '../../chat-cache'
@@ -13,6 +13,7 @@ import { useOrbit } from '../../orbit-context'
 import { useTheme } from '../../theme'
 import { Button, Icon, Text } from '../../ui'
 import { selectConversation } from '../assistant/store'
+import { WorkDot } from '../assistant/WorkLog'
 
 /** Orbit, the assistant: its sparkle on the accent, as on the web. */
 export function OrbitMark({ size = 30 }: { size?: number }) {
@@ -113,9 +114,42 @@ function PromptCard({ prompt }: { prompt: ChatPrompt }) {
   )
 }
 
+/** Seconds since `from` (milliseconds), ticking. */
+function useSince(from: number | undefined): string | null {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!from) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [from])
+  return from ? elapsedText(now - from) : null
+}
+
+/** Orbit at work on the member's question, as the web's `WorkingRow`: one quiet line with how long it has worked. */
+function WorkingRow({ prompt, inChannel }: { prompt: ChatPrompt; inChannel: boolean }) {
+  const since = useSince(prompt.started_at)
+  const heading = `${promptHeading(prompt, { inChannel })}…`
+  return (
+    <View className="flex-row flex-wrap items-center gap-x-2 px-1">
+      <View accessible accessibilityRole="summary" accessibilityLabel={[heading, since].filter(Boolean).join(', ')} className="min-h-8 shrink flex-row items-center gap-2">
+        <OrbitMark size={20} />
+        <WorkDot running />
+        <Text numberOfLines={1} className="shrink text-[13px] leading-[18px] text-muted-foreground">
+          {heading}
+        </Text>
+        {since ? <Text className="text-[12px] leading-[16px] text-muted-foreground/70">{since}</Text> : null}
+      </View>
+      <View className="ml-auto flex-row items-center">
+        {inChannel && prompt.thread_root_id ? <Button size="sm" variant="ghost" muted label="View thread" onPress={() => router.push(`/chat/thread/${prompt.thread_root_id}`)} /> : null}
+        <Button size="sm" variant="ghost" muted label="Open in assistant" onPress={() => openInAssistant(prompt.conversation_id)} />
+      </View>
+    </View>
+  )
+}
+
 /**
- * The web's `ChatPrompts` above the composer: approvals, a question to answer in the assistant, and answers held
- * because not everyone here may see them. Only the member sees them; the live `assistant` signal refreshes them.
+ * The web's `ChatPrompts` above the composer: Orbit at work on the member's question, approvals, a question to answer
+ * in the assistant, and answers held because not everyone here may see them. Only the member sees them; the live `assistant` signal refreshes them.
  */
 export function ChatPrompts({ conversationId, threadRootId = null }: { conversationId: string; threadRootId?: string | null }) {
   const { client, workspaceId } = useOrbit()
@@ -129,9 +163,9 @@ export function ChatPrompts({ conversationId, threadRootId = null }: { conversat
   if (!ready || here.length === 0) return null
   return (
     <ScrollView className="max-h-[45%] grow-0" contentContainerClassName="gap-2 px-2 pb-2">
-      {here.map((prompt) => (
-        <PromptCard key={prompt.run_id} prompt={prompt} />
-      ))}
+      {here.map((prompt) =>
+        prompt.kind === 'working' ? <WorkingRow key={prompt.run_id} prompt={prompt} inChannel={threadRootId === null} /> : <PromptCard key={prompt.run_id} prompt={prompt} />,
+      )}
     </ScrollView>
   )
 }

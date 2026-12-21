@@ -1,11 +1,13 @@
+import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { actionTitle, heldReason, promptHeading, promptsHere, type ChatPrompt } from '@orbit/assistant'
+import { actionTitle, elapsedText, heldReason, promptHeading, promptsHere, type ChatPrompt } from '@orbit/assistant'
 import { answerAssistantApprovals, replyAssistantHeldAnswer } from '@orbit/api/generated/sdk.gen'
 import { toast } from 'sonner'
 import { apiClient } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
 import { Button } from '@/components/ui/button'
 import { OrbitAvatar } from '@/features/chat/components/messages/BotAvatar'
+import { useChatNavigation } from '@/features/chat/useChatNavigation'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { renderMarkdownBlocks } from '@/lib/markdown'
 import { problemMessage, useChatPrompts } from './api'
@@ -92,9 +94,49 @@ function PromptCard({ prompt, workspaceId }: { prompt: ChatPrompt; workspaceId: 
   )
 }
 
+/** Seconds since `from` (milliseconds), ticking. */
+function useSince(from: number | undefined): string | null {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!from) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [from])
+  return from ? elapsedText(now - from) : null
+}
+
 /**
- * The assistant's prompts for the member above a chat composer: approvals with their exact arguments, a question to
- * answer in the assistant, and answers held because not everyone here may see them. Only the member sees them.
+ * Orbit at work on the member's question: one quiet line where they asked, with how long it has worked. Seen from the
+ * channel, it opens the thread the answer comes in.
+ */
+function WorkingRow({ prompt, inChannel }: { prompt: ChatPrompt; inChannel: boolean }) {
+  const since = useSince(prompt.started_at)
+  const { openThreadPane } = useChatNavigation()
+  return (
+    <div role="status" data-slot="assistant-working" className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-[13px] text-muted-foreground">
+      <span className="assistant-orbit-working grid shrink-0 place-items-center rounded-full">
+        <OrbitAvatar size={20} />
+      </span>
+      <span className="assistant-shimmer min-w-0 truncate">{promptHeading(prompt, { inChannel })}…</span>
+      {since ? <span className="shrink-0 text-xs text-muted-foreground/70 tabular-nums">{since}</span> : null}
+      <span className="ml-auto flex shrink-0 items-center gap-1">
+        {inChannel && prompt.thread_root_id ? (
+          <Button size="sm" variant="ghost" className="assistant-press h-7 text-muted-foreground" onClick={() => openThreadPane(prompt.chat_conversation_id, prompt.thread_root_id!)}>
+            View thread
+          </Button>
+        ) : null}
+        <Button size="sm" variant="ghost" className="assistant-press h-7 text-muted-foreground" onClick={() => openAssistant(prompt.conversation_id)}>
+          Open in assistant
+        </Button>
+      </span>
+    </div>
+  )
+}
+
+/**
+ * The assistant's prompts for the member above a chat composer: Orbit at work on their question, approvals with their
+ * exact arguments, a question to answer in the assistant, and answers held because not everyone here may see them.
+ * Only the member sees them.
  */
 export function ChatPrompts({ conversationId, threadRootId = null }: { conversationId: string; /** In a thread: only its own. */ threadRootId?: string | null }) {
   const { workspace } = useWorkspace()
@@ -104,9 +146,13 @@ export function ChatPrompts({ conversationId, threadRootId = null }: { conversat
   if (!ready || here.length === 0) return null
   return (
     <div data-slot="assistant-prompts" className="grid max-h-[45vh] gap-2 overflow-y-auto px-4 pb-2 max-[899px]:px-3">
-      {here.map((prompt) => (
-        <PromptCard key={prompt.run_id} prompt={prompt} workspaceId={workspace.id} />
-      ))}
+      {here.map((prompt) =>
+        prompt.kind === 'working' ? (
+          <WorkingRow key={prompt.run_id} prompt={prompt} inChannel={threadRootId === null} />
+        ) : (
+          <PromptCard key={prompt.run_id} prompt={prompt} workspaceId={workspace.id} />
+        ),
+      )}
     </div>
   )
 }

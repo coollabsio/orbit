@@ -21,14 +21,80 @@
   transform: scale(0.97);
 }
 
-/* The trace's dot breathes while the run works. */
-.assistant-trace-dot[data-running] {
+/* The work: its dot breathes while the run works, and the step it is on shimmers. */
+.assistant-work-dot[data-running] {
   color: var(--primary);
   animation: assistant-breathe 1.2s ease-in-out infinite;
 }
 @keyframes assistant-breathe {
   50% {
     opacity: 0.35;
+  }
+}
+.assistant-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--muted-foreground) 0%,
+    var(--muted-foreground) 35%,
+    var(--foreground) 50%,
+    var(--muted-foreground) 65%,
+    var(--muted-foreground) 100%
+  );
+  background-size: 250% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: assistant-shimmer 1.8s linear infinite;
+}
+@keyframes assistant-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+
+/* Orbit's mark in chat while it answers: a soft ring that comes and goes. */
+.assistant-orbit-working {
+  box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 40%, transparent);
+  animation: assistant-orbit-ring 1.6s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+}
+@keyframes assistant-orbit-ring {
+  70%,
+  100% {
+    box-shadow: 0 0 0 5px color-mix(in oklab, var(--primary) 0%, transparent);
+  }
+}
+
+/* A new step label replaces the last one with a short blur, so the two never read as two words. */
+[data-assistant-work] [data-work-label] {
+  transition:
+    opacity 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    filter 160ms cubic-bezier(0.23, 1, 0.32, 1);
+
+  @starting-style {
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+
+.assistant-chevron {
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.assistant-chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+/* Steps that arrive while the work is open, and a step's detail, settle in from just above. */
+[data-assistant-work] [data-work-item],
+[data-assistant-work] [data-work-detail] {
+  transition:
+    opacity 180ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(-3px);
   }
 }
 
@@ -43,7 +109,33 @@
   .assistant-press:active:not(:disabled) {
     transform: none;
   }
-  .assistant-trace-dot[data-running] {
+  .assistant-work-dot[data-running] {
     animation: none;
+  }
+  .assistant-orbit-working {
+    animation: none;
+  }
+  .assistant-shimmer {
+    animation: none;
+    background-image: none;
+    color: var(--muted-foreground);
+  }
+  .assistant-chevron {
+    transition: none;
+  }
+  [data-assistant-work] [data-work-item],
+  [data-assistant-work] [data-work-detail] {
+    transition: opacity 180ms ease;
+
+    @starting-style {
+      transform: none;
+    }
+  }
+  [data-assistant-work] [data-work-label] {
+    transition: opacity 160ms ease;
+
+    @starting-style {
+      filter: none;
+    }
   }
 }

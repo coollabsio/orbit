@@ -1,4 +1,4 @@
-import { actionTitle, doneTitle, priorityNames, runAt } from '@orbit/assistant'
+import { doneTitle, priorityNames, runAt } from '@orbit/assistant'
 import { router } from 'expo-router'
 import { type ComponentType, type ReactNode, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
@@ -376,31 +376,6 @@ function AutomationReceipt({ name, output }: RendererProps) {
         <Text className="text-[13px] text-muted-foreground">{text(automation.schedule_text)}</Text>
         <Text className="text-[12px] text-muted-foreground/70">{automation.enabled === false || next === null ? 'Paused' : `Next run ${runAt(next, zone)}`}</Text>
       </View>
-    </View>
-  )
-}
-
-/** A call with no view of its own: one line that opens to its input and output. */
-export function ToolChip({ name, state, input, output, errorText }: { name: string; state: string; input: unknown; output?: unknown; errorText?: string }) {
-  const { colors } = useTheme()
-  const [open, setOpen] = useState(false)
-  const label =
-    state === 'output-available' ? doneTitle(name) : state === 'output-error' ? `Could not ${actionTitle(name).toLowerCase()}` : state === 'output-denied' ? `Denied: ${actionTitle(name).toLowerCase()}` : `${actionTitle(name)}…`
-  return (
-    <View className="min-w-0">
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((o) => !o)} className="min-h-8 flex-row items-center gap-1 active:opacity-60">
-        <View style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }}>
-          <Icon name="arrowRight2" size={12} color={colors.mutedForeground} />
-        </View>
-        <Text numberOfLines={1} className={`text-[12px] ${state === 'output-error' ? 'text-destructive' : 'text-muted-foreground'}`}>{label}</Text>
-      </Pressable>
-      {open ? (
-        <ScrollView className="mt-1 max-h-60 rounded-md bg-muted/60 p-2">
-          <Text selectable className="font-mono text-[11px] leading-[16px]">
-            {JSON.stringify({ input, ...(output !== undefined ? { output } : {}), ...(errorText ? { error: errorText } : {}) }, null, 2)}
-          </Text>
-        </ScrollView>
-      ) : null}
     </View>
   )
 }

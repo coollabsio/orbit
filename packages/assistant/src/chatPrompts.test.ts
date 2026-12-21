@@ -25,3 +25,10 @@ test('each kind of prompt says what waits', () => {
   expect(promptHeading(prompt({ kind: 'input' }))).toBe('Orbit has a question')
   expect(promptHeading(prompt({ kind: 'held', calls: [] }))).toBe('Only you can see this answer')
 })
+
+test('a working prompt says Orbit answers, and where', () => {
+  expect(promptHeading(prompt({ kind: 'working', calls: [] }))).toBe('Orbit is answering')
+  // seen from the channel, the answer comes in a thread
+  expect(promptHeading(prompt({ kind: 'working', calls: [] }), { inChannel: true })).toBe('Orbit is answering in the thread')
+  expect(promptHeading(prompt({ kind: 'working', calls: [], thread_root_id: null }), { inChannel: true })).toBe('Orbit is answering')
+})

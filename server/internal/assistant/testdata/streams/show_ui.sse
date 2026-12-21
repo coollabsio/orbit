@@ -1,6 +1,6 @@
 data: {"messageId":"message-1","type":"start"}
 
-data: {"data":{"saves":0,"status":"running"},"id":"run-1","type":"data-run"}
+data: {"data":{"saves":0,"started":"started","status":"running"},"id":"run-1","type":"data-run"}
 
 data: {"type":"start-step"}
 
@@ -12,7 +12,7 @@ data: {"dynamic":true,"output":{"ok":true},"toolCallId":"c1","type":"tool-output
 
 data: {"type":"finish-step"}
 
-data: {"data":{"saves":1,"status":"running"},"id":"run-1","type":"data-run"}
+data: {"data":{"saves":1,"started":"started","status":"running"},"id":"run-1","type":"data-run"}
 
 data: {"type":"start-step"}
 
@@ -24,7 +24,7 @@ data: {"id":"text-1","type":"text-end"}
 
 data: {"type":"finish-step"}
 
-data: {"data":{"saves":2,"status":"done"},"id":"run-1","type":"data-run"}
+data: {"data":{"saves":2,"started":"started","status":"done"},"id":"run-1","type":"data-run"}
 
 data: {"finishReason":"stop","type":"finish"}
 

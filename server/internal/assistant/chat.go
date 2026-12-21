@@ -34,6 +34,7 @@ const (
 	PromptApproval = "approval" // calls wait for the asker's approval
 	PromptInput    = "input"    // a question waits, answered in the assistant
 	PromptHeld     = "held"     // an answer waits to be posted or kept private
+	PromptWorking  = "working"  // Orbit is answering: the asker sees it work where they asked
 )
 
 // Chat replies (assistant_runs.chat_reply).
@@ -125,6 +126,9 @@ func (c *Chat) Asked(ctx context.Context, ws id.ID, message *chat.MessageRecord,
 	if err == nil {
 		_, err = c.runner.Start(ctx, StartInput{WorkspaceID: ws, UserID: asker, ConversationID: conv, Trigger: OriginChat,
 			Message: wire.Message{Parts: []wire.Part{wire.TextPart{Text: question}}}})
+		if err == nil { // the asker sees Orbit work where they asked
+			c.signal(ws, asker)
+		}
 		if err != nil && created { // a refused first mention leaves no empty conversation in the asker's list
 			if drop := c.runner.store.dropEmptyConversation(context.WithoutCancel(ctx), ws, conv); drop != nil {
 				slog.Error("assistant empty chat conversation not dropped", "conversation", conv, "error", drop)
@@ -511,22 +515,24 @@ type ChatPrompt struct {
 	ChatConversationID id.ID `json:"chat_conversation_id"`
 	// The thread the prompt belongs to; null in the DM with Orbit.
 	ThreadRootID *id.ID `json:"thread_root_id"`
-	// PromptApproval, PromptInput or PromptHeld.
+	// PromptApproval, PromptInput, PromptHeld or PromptWorking.
 	Kind  string           `json:"kind"`
 	Calls []ChatPromptCall `json:"calls"`
 	// The held answer (PromptHeld).
 	Text string `json:"text"`
 	// When waiting calls expire (milliseconds); 0 for a held answer.
 	ExpiresAt int64 `json:"expires_at"`
+	// When the run started (milliseconds): how long Orbit has worked.
+	StartedAt int64 `json:"started_at"`
 }
 
 // Prompts are what waits for user in the chat conversation where, oldest first.
 func (c *Chat) Prompts(ctx context.Context, ws, user, where id.ID) ([]ChatPrompt, error) {
 	rows, err := c.runner.store.db.Pool().QueryContext(ctx, "SELECT r.id, r.conversation_id, c.chat_thread_root_id, "+
-		"r.status, r.pending FROM assistant_runs r JOIN assistant_conversations c ON c.id = r.conversation_id "+
+		"r.status, r.pending, r.started_at FROM assistant_runs r JOIN assistant_conversations c ON c.id = r.conversation_id "+
 		"WHERE c.workspace_id = $1 AND c.user_id = $2 AND c.chat_conversation_id = $3 AND c.deleted_at IS NULL "+
-		"AND r.origin = $4 AND (r.status IN ($5, $6) OR r.chat_reply = $7) ORDER BY r.started_at, r.id",
-		ws, user, where, OriginChat, RunAwaitingApproval, RunAwaitingInput, replyHeld)
+		"AND r.origin = $4 AND (r.status IN ($5, $6, $7) OR r.chat_reply = $8) ORDER BY r.started_at, r.id",
+		ws, user, where, OriginChat, RunAwaitingApproval, RunAwaitingInput, RunRunning, replyHeld)
 	if err != nil {
 		return nil, err
 	}
@@ -538,13 +544,16 @@ func (c *Chat) Prompts(ctx context.Context, ws, user, where id.ID) ([]ChatPrompt
 			status  string
 			waiting []byte
 		)
-		if err := rows.Scan(&p.RunID, &p.ConversationID, &p.ThreadRootID, &status, &waiting); err != nil {
+		if err := rows.Scan(&p.RunID, &p.ConversationID, &p.ThreadRootID, &status, &waiting, &p.StartedAt); err != nil {
 			return nil, err
 		}
 		p.ChatConversationID, p.Calls = where, []ChatPromptCall{}
-		if status == RunDone {
+		switch status {
+		case RunDone:
 			p.Kind = PromptHeld
-		} else {
+		case RunRunning:
+			p.Kind = PromptWorking
+		default:
 			var parked pending
 			if err := json.Unmarshal(waiting, &parked); err != nil {
 				return nil, fmt.Errorf("assistant: pending of run %s: %w", p.RunID, err)

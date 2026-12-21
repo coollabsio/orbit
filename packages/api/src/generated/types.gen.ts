@@ -14194,7 +14194,7 @@ export type AssistantChatPrompt = {
      * The thread the prompt belongs to; null in the DM with Orbit.
      */
     thread_root_id: string | null;
-    kind: 'approval' | 'input' | 'held';
+    kind: 'approval' | 'input' | 'held' | 'working';
     calls: Array<AssistantChatPromptCall>;
     /**
      * The held answer (kind held).
@@ -14204,6 +14204,10 @@ export type AssistantChatPrompt = {
      * When waiting calls expire (milliseconds); 0 for a held answer.
      */
     expires_at: number;
+    /**
+     * When the run started (milliseconds): how long Orbit has worked.
+     */
+    started_at: number;
 };
 
 export type AssistantChatPromptCall = {

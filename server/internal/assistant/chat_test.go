@@ -704,3 +704,39 @@ func TestMentionWhileAnApprovalWaitsPointsToIt(t *testing.T) {
 		}
 	})
 }
+
+// While Orbit answers a mention, the asker's prompts say it works, from when it started, and the asker's clients
+// hear of it when it starts and when it ends.
+func TestChatPromptSaysOrbitIsWorking(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		block := make(chan struct{})
+		h := newChatHarness(t, database, model.FakeStep{Block: block, Text: "Two tasks are due."})
+		channel := channelOf(t, database, h.f.ws, h.f.owner, "private", h.f.member)
+		written, err := h.chat.SendMessage(h.ctx, h.f.ws, h.f.owner, chat.SendInput{ConversationID: channel,
+			Body: chat.OrbitMention + " what is due?", Nonce: id.New().String()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		asked := written.Value
+		h.answers.Asked(h.ctx, h.f.ws, &asked, false)
+		h.mu.Lock()
+		started := h.signals
+		h.mu.Unlock()
+		if started != 1 {
+			t.Fatalf("signals when the run started: %d", started)
+		}
+		prompts := h.prompts(h.f.owner, channel)
+		if len(prompts) != 1 || prompts[0].Kind != PromptWorking || prompts[0].ThreadRootID == nil ||
+			*prompts[0].ThreadRootID != asked.ID || prompts[0].StartedAt == 0 {
+			t.Fatalf("prompts while it works: %+v", prompts)
+		}
+		if others := h.prompts(h.f.member, channel); len(others) != 0 {
+			t.Fatalf("another member sees the asker's run: %+v", others)
+		}
+		close(block)
+		h.runner.Wait()
+		if prompts := h.prompts(h.f.owner, channel); len(prompts) != 0 {
+			t.Fatalf("prompts after the answer: %+v", prompts)
+		}
+	})
+}

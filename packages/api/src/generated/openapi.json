@@ -147113,7 +147113,8 @@
           "kind",
           "calls",
           "text",
-          "expires_at"
+          "expires_at",
+          "started_at"
         ],
         "properties": {
           "run_id": {
@@ -147138,7 +147139,8 @@
             "enum": [
               "approval",
               "input",
-              "held"
+              "held",
+              "working"
             ]
           },
           "calls": {
@@ -147155,6 +147157,11 @@
             "type": "integer",
             "format": "int64",
             "description": "When waiting calls expire (milliseconds); 0 for a held answer."
+          },
+          "started_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the run started (milliseconds): how long Orbit has worked."
           }
         }
       },

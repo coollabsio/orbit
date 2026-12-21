@@ -56,7 +56,7 @@ function tool(message: UIMessage, toolCallId: string) {
 function run(message: UIMessage) {
   const parts = message.parts.filter((p) => p.type === 'data-run')
   expect(parts).toHaveLength(1)
-  return (parts[0] as { id?: string; data: { status: string; saves: number } }).data
+  return (parts[0] as { id?: string; data: { status: string; saves: number; started?: unknown } }).data
 }
 
 function text(message: UIMessage) {
@@ -72,7 +72,7 @@ test('text: the answer and its run status', async () => {
   expect(message.id).toBe('message-1')
   expect(text(message)).toBe('Hello there.')
   expect(message.parts.some((p) => p.type === 'step-start')).toBe(true)
-  expect(run(message)).toEqual({ status: 'done', saves: 1 })
+  expect(run(message)).toEqual({ status: 'done', saves: 1, started: 'started' })
 })
 
 test('show_ui: the spec is the tool input and the call has an output', async () => {
@@ -82,7 +82,7 @@ test('show_ui: the spec is the tool input and the call has an output', async () 
   expect(ui.state).toBe('output-available')
   expect((ui.input as { spec: { root: string } }).spec.root).toBe('card')
   expect(text(message)).toBe('Here is the plan.')
-  expect(run(message)).toEqual({ status: 'done', saves: 2 })
+  expect(run(message)).toEqual({ status: 'done', saves: 2, started: 'started' })
 })
 
 test('approval: a risky call waits for the member', async () => {
@@ -110,7 +110,7 @@ test('denied: the continued message ends with the denial and the answer', async 
   expect(errors).toEqual([])
   expect(tool(message, 'c1').state).toBe('output-denied')
   expect(text(message)).toBe('Deleting it.Kept it.')
-  expect(run(message)).toEqual({ status: 'done', saves: 2 })
+  expect(run(message)).toEqual({ status: 'done', saves: 2, started: 'started' })
 })
 
 test('ask_user: the form waits for the member as a client tool call', async () => {

@@ -41,6 +41,7 @@ export {
   receiptOf,
   runEnded,
   runIdOf,
+  runStarted,
   type Receipt,
   runError,
   runTrace,
@@ -77,3 +78,4 @@ export {
   type ScheduleKind,
   type SchedulePlan,
 } from './automations'
+export { elapsedText, messageLayout, progressTitle, resultSummary, type MessageLayout, type StepKind, type StepOutcome, type WorkNote, type WorkStep } from './work'

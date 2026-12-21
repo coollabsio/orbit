@@ -226,12 +226,14 @@ type runMark struct {
 	Saves  int    `json:"saves"`
 	// Error is why the run failed, was interrupted or was stopped by the server, as members read it.
 	Error string `json:"error,omitempty"`
+	// Started is when the run started (milliseconds): the clients count its time from it.
+	Started int64 `json:"started,omitempty"`
 }
 
 const runPart = "run"
 
-func markChunk(run id.ID, status string, saves int, errText string) wire.Chunk {
-	c := wire.Data(runPart, runMark{Status: status, Saves: saves, Error: errText}, false)
+func markChunk(run id.ID, status string, saves int, errText string, started int64) wire.Chunk {
+	c := wire.Data(runPart, runMark{Status: status, Saves: saves, Error: errText, Started: started}, false)
 	c.ID = run.String()
 	return c
 }
@@ -430,7 +432,7 @@ func (r *Runner) launch(ctx context.Context, release func(), st *runState, prelu
 	go func() {
 		defer release()
 		emit := func(c wire.Chunk) { r.emit(st, c) }
-		emit(markChunk(st.row.ID, RunRunning, st.saves, ""))
+		emit(markChunk(st.row.ID, RunRunning, st.saves, "", st.row.StartedAt))
 		prelude(ctx, emit)
 		r.loop(ctx, st, emit)
 	}()
@@ -753,7 +755,7 @@ func positiveZero(value any) any {
 // is false when the run was ended by someone else meanwhile (cancelled from another server): the loop stops.
 func (r *Runner) save(ctx context.Context, st *runState, status string, parked *pending, errText string) bool {
 	st.saves++
-	r.emit(st, markChunk(st.row.ID, status, st.saves, errText))
+	r.emit(st, markChunk(st.row.ID, status, st.saves, errText, st.row.StartedAt))
 	message := r.current(st)
 	stored, err := toStored(message)
 	if err != nil {
@@ -1339,7 +1341,7 @@ func closeMessage(m wire.Message, run id.ID, status, reason string) wire.Message
 			if p.DataName == runPart && p.ID == run.String() {
 				var mark runMark
 				_ = json.Unmarshal(p.Data, &mark)
-				p.Data, _ = json.Marshal(runMark{Status: status, Saves: mark.Saves + 1, Error: reason})
+				p.Data, _ = json.Marshal(runMark{Status: status, Saves: mark.Saves + 1, Error: reason, Started: mark.Started})
 				part, marked = p, true
 			}
 		}

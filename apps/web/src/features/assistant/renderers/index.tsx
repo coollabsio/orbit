@@ -13,7 +13,6 @@ import { TaskCard } from './TaskCard'
 import { TaskList } from './TaskList'
 import type { RendererProps } from './shared'
 
-export { ToolChip } from './ToolChip'
 export type { RendererProps, UndoState } from './shared'
 
 /** The views a tool's metadata can name (`renders`). Any other name shows the plain chip. */

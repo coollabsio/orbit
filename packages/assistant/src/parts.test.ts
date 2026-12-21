@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { UIMessage } from 'ai'
-import { describeInput, mailText, receiptOf, runEnded, runIdOf, actionTitle, doneTitle, runStatus, runTrace, shouldContinue, toolInfo, viewSpec } from './parts'
+import { describeInput, mailText, receiptOf, runEnded, runIdOf, runStarted, actionTitle, doneTitle, runStatus, runTrace, shouldContinue, toolInfo, viewSpec } from './parts'
 
 type Part = UIMessage['parts'][number]
 
@@ -135,4 +135,9 @@ test('a view the model failed to send is left out; the trace says so in words', 
   expect(viewSpec(tool('c1', 'show_ui', 'output-error', { input: '{"spec": broken' }))).toBeNull()
   expect(runTrace(message(tool('c1', 'show_ui', 'output-error'), run('done')))).toEqual(['Could not show a view'])
   expect(runTrace(message(tool('c1', 'find_tools', 'output-error'), run('done')))).toEqual(['Could not load tools'])
+})
+
+test('a run says when it started, once the server put it on its mark', () => {
+  expect(runStarted(message({ type: 'data-run', id: 'r1', data: { status: 'running', saves: 0, started: 1700 } } as Part))).toBe(1700)
+  expect(runStarted(message(run('done')))).toBeNull()
 })

@@ -57,12 +57,18 @@ export function viewSpec(part: Part): unknown {
   return input !== null && typeof input === 'object' ? ((input as { spec?: unknown }).spec ?? null) : null
 }
 
-function runMark(message: UIMessage): { status?: unknown; error?: unknown } | null {
+function runMark(message: UIMessage): { status?: unknown; error?: unknown; started?: unknown } | null {
   for (let i = message.parts.length - 1; i >= 0; i--) {
     const part = message.parts[i]
-    if (part.type === 'data-run') return (part.data ?? {}) as { status?: unknown; error?: unknown }
+    if (part.type === 'data-run') return (part.data ?? {}) as { status?: unknown; error?: unknown; started?: unknown }
   }
   return null
+}
+
+/** When the run that wrote this message started (milliseconds), from its data-run part; null on an older message. */
+export function runStarted(message: UIMessage): number | null {
+  const started = runMark(message)?.started
+  return typeof started === 'number' && started > 0 ? started : null
 }
 
 /** The run that wrote this message: the id of its data-run part. */
@@ -183,6 +189,45 @@ export function doneTitle(name: string): string {
   return phrase(past(verb), noun, 1)
 }
 
+/** How a call ended, for its line in the work: done, failed or denied. */
+export type StepEnd = 'ok' | 'error' | 'denied'
+
+/** What `count` calls of one tool that ended the same way did: "Updated 3 tasks", "Could not create a doc". */
+export function stepTitle(name: string, outcome: StepEnd, count = 1): string {
+  const { verb, noun } = split(name)
+  if (outcome === 'error') return failed[name] ?? `Could not ${phrase(verb, noun, 1)}`
+  if (outcome === 'denied') return `Denied: ${phrase(verb, noun, 1)}`
+  if (special[name]) return special[name]
+  return phrase(past(verb), noun, searchVerbs.has(verb) ? 1 : count)
+}
+
+const progressive: Record<string, string> = { list: 'Searching', search: 'Searching', find: 'Searching', query: 'Searching', get: 'Reading', read: 'Reading', set: 'Setting' }
+const inProgress: Record<string, string> = {
+  find_tools: 'Loading tools',
+  [showUITool]: 'Preparing a view',
+  remember: 'Saving to memory',
+  forget: 'Removing from memory',
+}
+
+/** What a call does while it runs: list_tasks → "Searching tasks", update_task → "Updating a task". */
+export function progressTitle(name: string): string {
+  if (inProgress[name]) return inProgress[name]
+  const { verb, noun } = split(name)
+  const ing = progressive[verb] ?? (verb.endsWith('e') && !verb.endsWith('ee') ? verb.slice(0, -1) : verb) + 'ing'
+  return phrase(ing.charAt(0).toUpperCase() + ing.slice(1), noun, 1)
+}
+
+/** The noun of a tool's name: list_mail_threads → "mail threads". */
+export function toolNoun(name: string): string {
+  return split(name).noun
+}
+
+/** Whether a tool only reads, by its verb: for calls saved before the server said how it runs them. */
+export function readsByVerb(name: string): boolean {
+  const { verb } = split(name)
+  return searchVerbs.has(verb) || verb === 'get' || verb === 'read' || verb === 'aggregate' || verb === 'count'
+}
+
 const waiting: Partial<Record<RunStatus, string>> = {
   awaiting_approval: 'Waiting for approval',
   awaiting_input: 'Waiting for your answer',
@@ -208,13 +253,7 @@ export function runTrace(message: UIMessage): string[] {
     if (group) group.count++
     else groups.set(key, { name, outcome, count: 1 })
   }
-  const segments = [...groups.values()].map(({ name, outcome, count }) => {
-    const { verb, noun } = split(name)
-    if (outcome === 'error') return failed[name] ?? `Could not ${phrase(verb, noun, 1)}`
-    if (outcome === 'denied') return `Denied: ${phrase(verb, noun, 1)}`
-    if (special[name]) return special[name]
-    return phrase(past(verb), noun, searchVerbs.has(verb) ? 1 : count)
-  })
+  const segments = [...groups.values()].map(({ name, outcome, count }) => stepTitle(name, outcome as StepEnd, count))
   const status = runStatus(message)
   const tail = status === 'cancelled' ? (runError(message) ?? waiting.cancelled) : status ? waiting[status] : undefined
   if (tail) segments.push(tail)

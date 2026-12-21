@@ -1,13 +1,13 @@
 import type { ChatAddToolApproveResponseFunction, UIMessage } from 'ai'
 import { DocumentText } from 'reicon-react'
-import { askUserInputSchema, askUserTool, followUp, isImage, isToolPart, messageFiles, receiptOf, runEnded, runIdOf, runStatus, showUITool, toolInfo, viewSpec, type AskUserAnswer } from '@orbit/assistant'
+import { askUserInputSchema, askUserTool, followUp, isImage, messageFiles, messageLayout, receiptOf, runEnded, runIdOf, showUITool, toolInfo, viewSpec, type AskUserAnswer } from '@orbit/assistant'
 import { Button } from '@/components/ui/button'
 import { renderMarkdownBlocks } from '@/lib/markdown'
 import { ApprovalCard } from './ApprovalCard'
 import { AskUserForm } from './AskUserForm'
 import { renderers, type UndoState } from './renderers'
-import { RunTrace } from './RunTrace'
 import { ShowUI } from './ShowUI'
+import { WorkLog } from './WorkLog'
 
 export type MessageActions = {
   addToolApprovalResponse: ChatAddToolApproveResponseFunction
@@ -40,12 +40,12 @@ function ToolView({ part, actions, closed, undo }: { part: ToolPart; actions: Me
   }
   const View = renderers[info.renders]
   if (part.state === 'output-available' && View) return <View name={info.name} input={input} output={part.output} undo={undo} />
-  // the other calls are in the trace
+  // the other calls are in the work
   return null
 }
 
 function AssistantMessage({ message, actions }: { message: UIMessage; actions: MessageActions }) {
-  const traced = message.parts.some(isToolPart) || runStatus(message) !== 'done'
+  const layout = messageLayout(message)
   const closed = runEnded(message)
   const run = runIdOf(message)
   // Undo of a write the server can take back, once its run has ended (the run still writes the message before)
@@ -56,11 +56,10 @@ function AssistantMessage({ message, actions }: { message: UIMessage; actions: M
   }
   return (
     <article aria-label="Assistant" className="flex min-w-0 flex-col gap-2.5">
-      {traced ? <RunTrace message={message} /> : null}
-      {message.parts.map((part, i) => {
-        if (part.type === 'text') {
-          return part.text ? <div key={i} className="min-w-0 text-sm leading-relaxed break-words [&_p]:my-1.5">{renderMarkdownBlocks(part.text, `${message.id}-${i}`)}</div> : null
-        }
+      {layout.showWork ? <WorkLog message={message} layout={layout} /> : null}
+      {layout.answer.map((i) => {
+        const part = message.parts[i]
+        if (part.type === 'text') return <div key={i} className="min-w-0 text-sm leading-relaxed break-words [&_p]:my-1.5">{renderMarkdownBlocks(part.text, `${message.id}-${i}`)}</div>
         if ('toolCallId' in part) return <ToolView key={part.toolCallId} part={part as ToolPart} actions={actions} closed={closed} undo={undoOf(part.toolCallId)} />
         return null
       })}

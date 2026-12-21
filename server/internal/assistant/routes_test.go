@@ -501,6 +501,12 @@ func normalizeStream(t *testing.T, body []byte) []byte {
 			switch {
 			case kind == "data-run":
 				c["id"] = rename("run", v)
+				// when the run started is a clock reading: the stream says only that it has one
+				if data, ok := c["data"].(map[string]any); ok {
+					if started, ok := data["started"].(float64); ok && started > 0 {
+						data["started"] = "started"
+					}
+				}
 			case strings.HasPrefix(kind, "text-"), strings.HasPrefix(kind, "reasoning-"):
 				c["id"] = rename("text", v)
 			}

@@ -61,3 +61,15 @@ test('a question continues in the assistant, on its conversation', async () => {
   await user.click(view.getByRole('button', { name: 'Continue in assistant' }))
   expect(view.getByTestId('panel').textContent).toBe('a3')
 })
+
+test('while Orbit answers, the asker sees it work: how long, and the thread it answers in', async () => {
+  const working = { ...base, run_id: 'r4', conversation_id: 'a4', thread_root_id: 'm4', kind: 'working', started_at: Date.now() - 65_000 }
+  stubFetch(ready, (url) => (url.pathname.endsWith('/assistant/chat/prompts') ? Response.json({ prompts: [working] }) : undefined))
+  const user = userEvent.setup()
+  const view = render(<Wrapper><Panel /><ChatPrompts conversationId="c1" /></Wrapper>)
+  const row = (await view.findByText('Orbit is answering in the thread…')).closest('[role="status"]')!
+  expect(row.textContent).toContain('1m 05s')
+  expect(view.getByRole('button', { name: 'View thread' })).toBeTruthy()
+  await user.click(view.getByRole('button', { name: 'Open in assistant' }))
+  expect(view.getByTestId('panel').textContent).toBe('a4')
+})

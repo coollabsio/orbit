@@ -294,7 +294,7 @@ func TestHubKeepsALongSegmentSmall(t *testing.T) {
 	hub.segmentLimit = 20
 	run := id.New()
 	hub.Publish(run, wire.Start("m1"))
-	hub.Publish(run, markChunk(run, RunRunning, 0, ""))
+	hub.Publish(run, markChunk(run, RunRunning, 0, "", 0))
 	for range 1000 {
 		hub.Publish(run, text("a"))
 	}
@@ -305,7 +305,7 @@ func TestHubKeepsALongSegmentSmall(t *testing.T) {
 	}
 	for saves := 1; saves <= 30; saves++ {
 		hub.Publish(run, wire.Chunk{Type: wire.ChunkToolOutputAvailable, ToolCallID: fmt.Sprint("c", saves), Output: json.RawMessage("1")})
-		hub.Publish(run, markChunk(run, RunRunning, saves, ""))
+		hub.Publish(run, markChunk(run, RunRunning, saves, "", 0))
 	}
 	hub.Publish(run, text("tail"))
 	ch, stop := hub.Subscribe(run)
