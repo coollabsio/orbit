@@ -48,6 +48,15 @@ func TestAgentChatWrite(t *testing.T) {
 		if r := caller.call("POST", channelPath, `{"body":"Ready","nonce":"1"}`); r.status != 200 || r.body["author_id"] != agent.UserID.String() {
 			t.Fatal(r.raw)
 		}
+		if _, err := database.Pool().ExecContext(ctx, "UPDATE instance_settings SET chat_message_max_chars = 5 WHERE id = 1"); err != nil {
+			t.Fatal(err)
+		}
+		if r := caller.call("POST", channelPath, `{"body":"Too long","nonce":"long"}`); r.status != 400 {
+			t.Fatalf("too long %d %s", r.status, r.raw)
+		}
+		if _, err := database.Pool().ExecContext(ctx, "UPDATE instance_settings SET chat_message_max_chars = 20000 WHERE id = 1"); err != nil {
+			t.Fatal(err)
+		}
 		path := dm(agent.UserID)
 		body := `{"body":"Working","nonce":"1"}`
 		if r := caller.call("POST", dm(f.member), body); r.status != 404 {

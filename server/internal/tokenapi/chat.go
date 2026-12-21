@@ -115,5 +115,14 @@ func (a *Authorized) SendMessage(ctx context.Context, conversationID id.ID, body
 		return chat.MessageRecord{}, invalid("Invalid message or nonce")
 	}
 	message, err := a.chatStore().SendAgentMessage(ctx, p.WorkspaceID, p.ActorID, chat.SendInput{ConversationID: conversationID, Body: body, Nonce: nonce, ThreadRootID: root})
+	// The store checks the message before the conversation, so these errors do not show that it exists.
+	var tooLong *chat.TooLongError
+	var field *chat.InvalidError
+	if errors.As(err, &tooLong) {
+		return chat.MessageRecord{}, invalid(tooLong.Error())
+	}
+	if errors.As(err, &field) {
+		return chat.MessageRecord{}, invalid("Invalid message or nonce")
+	}
 	return message, hiddenChat(err)
 }
