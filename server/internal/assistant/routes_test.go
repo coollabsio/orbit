@@ -320,7 +320,7 @@ func TestConversationRoutes(t *testing.T) {
 			t.Fatalf("create: %d %s", created.Code, created.Body)
 		}
 		var conv Conversation
-		if err := json.Unmarshal(created.Body.Bytes(), &conv); err != nil || conv.Title != DefaultTitle {
+		if err := json.Unmarshal(created.Body.Bytes(), &conv); err != nil || conv.Title != "New chat" { // the panel calls an untitled conversation "New chat"
 			t.Fatalf("created %s: %v", created.Body, err)
 		}
 		h.conv = conv.ID

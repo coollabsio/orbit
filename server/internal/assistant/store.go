@@ -47,7 +47,7 @@ const (
 )
 
 // DefaultTitle names a conversation until the model names it.
-const DefaultTitle = "New conversation"
+const DefaultTitle = "New chat"
 
 // Store reads and writes conversations, messages, runs and usage.
 type Store struct {

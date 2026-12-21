@@ -133,7 +133,7 @@ test('a failed answer says why once, under the answer, with Retry', async () => 
 })
 
 test('the header shows the name the conversation got while its first answer ran', async () => {
-  const conversation = { id: 'conv-1', workspace_id: 'workspace-1', user_id: 'user-1', title: 'New conversation', created_at: 1, updated_at: 1 }
+  const conversation = { id: 'conv-1', workspace_id: 'workspace-1', user_id: 'user-1', title: 'New chat', created_at: 1, updated_at: 1 }
   let answered = false
   stubFetch(status('ready'), async (url, request) => {
     if (request.method === 'POST' && url.pathname.endsWith('/assistant/conversations')) return Response.json(conversation, { status: 201 })
