@@ -760,3 +760,26 @@ func TestAnswerTextLeavesOutAFailedView(t *testing.T) {
 		t.Errorf("answer = %q", text)
 	}
 }
+
+// Orbit's answer sends a push, as a member's reply does: the asker may have left the chat while it worked.
+func TestChatAnswerSendsAPush(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		var mu sync.Mutex
+		var pushed []string
+		previous := chat.PushChatMessage
+		chat.PushChatMessage = func(_ *db.Database, message *chat.MessageRecord) {
+			mu.Lock()
+			defer mu.Unlock()
+			pushed = append(pushed, message.Body)
+		}
+		t.Cleanup(func() { chat.PushChatMessage = previous })
+		h := newChatHarness(t, database, model.FakeStep{Text: "Two tasks are due."})
+		channel := channelOf(t, database, h.f.ws, h.f.owner, "private", h.f.member)
+		h.say(h.f.owner, channel, nil, chat.OrbitMention+" what is due?")
+		mu.Lock()
+		defer mu.Unlock()
+		if len(pushed) != 1 || pushed[0] != "Two tasks are due." {
+			t.Fatalf("pushed = %q", pushed)
+		}
+	})
+}

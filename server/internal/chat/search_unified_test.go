@@ -316,3 +316,38 @@ func TestChannelIDsNamedSkipsChannelsTheCallerCannotOpen(t *testing.T) {
 		a2Equal(t, "an outsider", names(got), []string{})
 	})
 }
+
+// Orbit's answers are not the asker's words: from: a member leaves them out, in both searches.
+func TestSearchFromAMemberLeavesOutOrbitsAnswers(t *testing.T) {
+	eachBackend(t, func(t *testing.T, database *db.Database) {
+		w, _ := newWorld(t, database)
+		ada := w.join("ada", "member")
+		store := chat.NewStore(database)
+		ctx := context.Background()
+		channel := ada.channel("plans", "private")
+		root := ada.send(channel, "<!orbit> rocket status?")["id"].(string)
+		if _, err := chat.Publish(ctx, store, w.workspace, chat.AssistantSenderID,
+			func(ctx context.Context) (*chat.Written[chat.MessageRecord], error) {
+				return store.PostAsAssistant(ctx, chat.AssistantPost{WorkspaceID: w.workspace, ConversationID: id.MustParse(channel),
+					ThreadRootID: new(id.MustParse(root)), AskerID: ada.id, Body: "The rocket ships Friday."})
+			}); err != nil {
+			t.Fatal(err)
+		}
+		filters := &searchindex.Filters{Authors: []id.ID{ada.id}}
+		found, err := store.SearchMessagesRanked(ctx, w.workspace, ada.id, searchtext.Parse("rocket", nil), filters,
+			searchtext.ModeAll, false, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a2Equal(t, "ranked from:", hitIDs(found), []string{root})
+		page, err := store.SearchMessages(ctx, w.workspace, ada.id, chat.SearchInput{Query: "rocket", AuthorID: &ada.id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := []string{}
+		for _, hit := range page.Items {
+			ids = append(ids, hit.Message.ID.String())
+		}
+		a2Equal(t, "from:", ids, []string{root})
+	})
+}

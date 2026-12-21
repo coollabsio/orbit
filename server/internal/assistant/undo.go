@@ -306,37 +306,35 @@ func (s *Store) releaseUndo(ctx context.Context, ws, undo id.ID) error {
 // markUndone sets undone on the receipt of the call in the saved message, so the receipt says "Undone" after a
 // reload.
 func (s *Store) markUndone(ctx context.Context, ws, conv id.ID, callID string) error {
+	// find the message before the write lock: a long conversation is many rows
+	var seq int64
+	err := s.db.Pool().QueryRowContext(ctx, "SELECT seq FROM assistant_messages WHERE conversation_id = $1 AND "+
+		"role = 'assistant' AND parts LIKE $2 AND parts LIKE $3 ORDER BY seq DESC LIMIT 1", conv, `%"data-receipt"%`,
+		"%"+callID+"%").Scan(&seq)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
 	tx, err := s.db.WorkspaceTransaction(ctx, ws.String())
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, "SELECT seq, parts FROM assistant_messages WHERE conversation_id = $1 AND "+
-		"role = 'assistant' ORDER BY seq DESC", conv)
+	var stored string
+	err = tx.QueryRowContext(ctx, "SELECT parts FROM assistant_messages WHERE conversation_id = $1 AND seq = $2", conv,
+		seq).Scan(&stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	type found struct {
+	match := struct {
 		seq   int64
 		parts string
-	}
-	var match *found
-	for rows.Next() && match == nil {
-		var f found
-		if err := rows.Scan(&f.seq, &f.parts); err != nil {
-			rows.Close()
-			return err
-		}
-		if strings.Contains(f.parts, `"data-receipt"`) && strings.Contains(f.parts, callID) {
-			match = &f
-		}
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return err
-	}
-	if match == nil {
-		return tx.Commit()
-	}
+	}{seq, stored}
 	var parts []json.RawMessage
 	if err := json.Unmarshal([]byte(match.parts), &parts); err != nil {
 		return err

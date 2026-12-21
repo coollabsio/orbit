@@ -572,6 +572,31 @@ func TestAggregateTasks(t *testing.T) {
 			!strings.Contains(got[0].(map[string]any)["key"].(string), otherTodo) {
 			t.Fatalf("same-named statuses of two projects: %v", merged)
 		}
+		// cycles belong to a project too, but one is not another's: a name that repeats says its project
+		cycles := map[string]string{projectID: id.New().String(), otherProject: id.New().String()}
+		for project, cycle := range cycles {
+			if _, err := f.database.Pool().ExecContext(context.Background(), "INSERT INTO task_cycles (id, workspace_id, "+
+				"project_id, number, starts_at, ends_at, created_at, updated_at) VALUES ($1, $2, $3, 1, 1, 2, 1, 1)", cycle,
+				f.workspaceID, project); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for task, project := range map[string]string{first["id"].(string): projectID, extra["id"].(string): otherProject} {
+			if _, err := f.database.Pool().ExecContext(context.Background(), "UPDATE tasks SET cycle_id = $1 WHERE id = $2",
+				cycles[project], task); err != nil {
+				t.Fatal(err)
+			}
+		}
+		byCycle := f.ok(writer, "aggregate_tasks", map[string]any{"group_by": "cycle"})
+		cycleLabels := []string{}
+		for _, g := range byCycle["groups"].([]any) {
+			cycleLabels = append(cycleLabels, g.(map[string]any)["label"].(string))
+		}
+		slices.Sort(cycleLabels)
+		if !slices.Equal(cycleLabels, []string{"Cycle 1 (AGG)", "Cycle 1 (AGH)", "No cycle"}) {
+			t.Fatalf("cycles of two projects: %v", byCycle)
+		}
+		extra = f.ok(writer, "get_task", map[string]any{"task_id": extra["id"]})
 		f.ok(writer, "delete_task", map[string]any{"task_id": extra["id"], "expected_version": extra["version"]})
 
 		byPriority := f.ok(writer, "aggregate_tasks", map[string]any{"group_by": "priority", "measure": "estimate"})

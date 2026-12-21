@@ -151,3 +151,101 @@ func TestAssistantNoticeIsOnlyForTheAsker(t *testing.T) {
 		}
 	})
 }
+
+// Orbit's answer is unread for its asker, as a reply of someone else: when it arrives, and when the counts are read
+// again from the messages (mark as unread, the Unreads list).
+func TestAssistantAnswerIsUnreadForTheAsker(t *testing.T) {
+	eachBackend(t, func(t *testing.T, database *db.Database) {
+		w, _ := newWorld(t, database)
+		me := w.join("me", "member")
+		store := chat.NewStore(database)
+		ctx := context.Background()
+		answer := func(conversation string, root *id.ID) string {
+			t.Helper()
+			written, err := chat.Publish(ctx, store, w.workspace, chat.AssistantSenderID,
+				func(ctx context.Context) (*chat.Written[chat.MessageRecord], error) {
+					return store.PostAsAssistant(ctx, chat.AssistantPost{WorkspaceID: w.workspace,
+						ConversationID: id.MustParse(conversation), ThreadRootID: root, AskerID: me.id, Body: "Two tasks are due."})
+				})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return written.Value.ID.String()
+		}
+
+		dm := result(me.must(http.StatusOK, "POST", "/chat/dms/orbit", nil))["id"].(string)
+		me.send(dm, "What is due?")
+		reply := answer(dm, nil)
+		a1Eq(t, "unread answer", a1Counts(me, dm), [2]int{1, 0})
+		marked := result(me.must(http.StatusOK, "POST", "/chat/messages/"+reply+"/unread", nil))
+		a1Eq(t, "unread after mark unread", marked["unread_count"], float64(1))
+		assertCountersExact(t, database, "answer in the Orbit DM")
+
+		channel := me.channel("plans", "private")
+		root := me.send(channel, "<!orbit> what is due?")["id"].(string)
+		answer(channel, new(id.MustParse(root)))
+		unread, _ := a2UnreadOf(me)
+		a1Eq(t, "unread thread", unread, []string{"<!orbit> what is due? 1 true"})
+		assertCountersExact(t, database, "answer in a thread")
+	})
+}
+
+// The asker deletes Orbit's answer to them, as their own message, in their Orbit DM and in a channel; another
+// member does not.
+func TestAskerDeletesOrbitsAnswer(t *testing.T) {
+	eachBackend(t, func(t *testing.T, database *db.Database) {
+		w, _ := newWorld(t, database)
+		me, other := w.join("me", "member"), w.join("other", "member")
+		store := chat.NewStore(database)
+		ctx := context.Background()
+		answer := func(conversation string, root *id.ID) string {
+			t.Helper()
+			written, err := chat.Publish(ctx, store, w.workspace, chat.AssistantSenderID,
+				func(ctx context.Context) (*chat.Written[chat.MessageRecord], error) {
+					return store.PostAsAssistant(ctx, chat.AssistantPost{WorkspaceID: w.workspace,
+						ConversationID: id.MustParse(conversation), ThreadRootID: root, AskerID: me.id, Body: "Two tasks are due."})
+				})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return written.Value.ID.String()
+		}
+		dm := result(me.must(http.StatusOK, "POST", "/chat/dms/orbit", nil))["id"].(string)
+		me.send(dm, "What is due?")
+		me.must(http.StatusOK, "DELETE", "/chat/messages/"+answer(dm, nil), nil)
+
+		channel := me.channel("plans", "public", other)
+		root := me.send(channel, "<!orbit> what is due?")["id"].(string)
+		reply := answer(channel, new(id.MustParse(root)))
+		other.must(http.StatusForbidden, "DELETE", "/chat/messages/"+reply, nil)
+		me.must(http.StatusOK, "DELETE", "/chat/messages/"+reply, nil)
+	})
+}
+
+// Orbit's answer names people without notifying them: the model wrote it, and text it read could ask it to ping
+// the whole channel.
+func TestOrbitsAnswerNotifiesNoOneItNames(t *testing.T) {
+	eachBackend(t, func(t *testing.T, database *db.Database) {
+		w, _ := newWorld(t, database)
+		me, other := w.join("me", "member"), w.join("other", "member")
+		store := chat.NewStore(database)
+		ctx := context.Background()
+		channel := me.channel("plans", "public", other)
+		root := me.send(channel, "<!orbit> who reviews?")["id"].(string)
+		written, err := chat.Publish(ctx, store, w.workspace, chat.AssistantSenderID,
+			func(ctx context.Context) (*chat.Written[chat.MessageRecord], error) {
+				return store.PostAsAssistant(ctx, chat.AssistantPost{WorkspaceID: w.workspace, ConversationID: id.MustParse(channel),
+					ThreadRootID: new(id.MustParse(root)), AskerID: me.id, Body: "<@" + other.id.String() + "> reviews it."})
+			})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rows int
+		if err := database.Pool().QueryRowContext(ctx, "SELECT COUNT(*) FROM chat_message_mentions WHERE message_id = $1",
+			written.Value.ID).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		a1Eq(t, "mention rows", rows, 0)
+		assertCountersExact(t, database, "an answer that names a member")
+	})
+}

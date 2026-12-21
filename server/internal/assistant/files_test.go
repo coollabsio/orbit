@@ -470,3 +470,13 @@ func TestUploadNeedsTheAssistantOn(t *testing.T) {
 		}
 	})
 }
+
+// A PDF whose pages take long to read stops at the deadline, with the text read so far: an upload waits for it.
+func TestPDFTextStopsAtItsDeadline(t *testing.T) {
+	before := pdfReadFor
+	pdfReadFor = 0
+	t.Cleanup(func() { pdfReadFor = before })
+	if got := pdfText(testPDF([]string{"Ship on Friday"})); got != "" {
+		t.Fatalf("pdfText = %q, want nothing past the deadline", got)
+	}
+}

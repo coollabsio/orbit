@@ -190,6 +190,7 @@ func TestC2AnAppGetsMentionsAndAnswersInTheThread(t *testing.T) {
 		page := ana.must(http.StatusOK, "GET", "/chat/conversations/"+general+"/messages", nil)
 		summary := c2Find(objects(page["items"]), "id", root)
 		a1Eq(t, "last reply bot", summary["last_reply"].(map[string]any)["bot_name"], "Assistant")
+		a1Eq(t, "last reply bot kind", summary["last_reply"].(map[string]any)["bot_kind"], "webhook")
 		a1Eq(t, "reply_user_ids", summary["reply_user_ids"], []any{ana.id.String()})
 
 		// The member who set the webhook up does not follow the thread the bot answered in; the root's author

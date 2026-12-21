@@ -224,9 +224,19 @@ test('message sheet: own text gets edit and delete, another author only for a mo
 
 test('message sheet: an integration message can be reported, never blocked', () => {
   const bot = { name: 'Deploys', icon_url: null, icon_emoji: null, interactive: false, webhook_id: 'w1' }
+  // it belongs to the channel, not to the member who set it up: they neither edit nor delete it
   const mine = message('m5', { author_id: 'me', pinned: false, sticker_id: null, body: 'ok', bot })
-  expect(messageActions(mine, 'me', false, { inThread: true, canWrite: false, authorBlocked: false })).toEqual(['copy', 'pin', 'unread', 'report', 'edit', 'delete'])
+  expect(messageActions(mine, 'me', false, { inThread: true, canWrite: false, authorBlocked: false })).toEqual(['copy', 'pin', 'unread', 'report'])
+  expect(messageActions(mine, 'me', true, { inThread: true, canWrite: false, authorBlocked: false })).toEqual(['copy', 'pin', 'unread', 'report', 'delete'])
   const theirs = message('m6', { author_id: 'ada', pinned: false, sticker_id: null, body: 'ok', bot })
+  expect(messageActions(theirs, 'me', false, { inThread: true, canWrite: false, authorBlocked: false })).toEqual(['copy', 'pin', 'unread', 'report'])
+})
+
+test('message sheet: the asker deletes Orbit\'s answer to them, and edits nothing of it', () => {
+  const orbit = { name: 'Orbit', icon_url: null, icon_emoji: null, interactive: false, webhook_id: null, kind: 'assistant' as const }
+  const answer = message('m7', { author_id: 'me', pinned: false, sticker_id: null, body: 'Two tasks.', bot: orbit })
+  expect(messageActions(answer, 'me', false, { inThread: true, canWrite: false, authorBlocked: false })).toEqual(['copy', 'pin', 'unread', 'report', 'delete'])
+  const theirs = message('m8', { author_id: 'ada', pinned: false, sticker_id: null, body: 'Two tasks.', bot: orbit })
   expect(messageActions(theirs, 'me', false, { inThread: true, canWrite: false, authorBlocked: false })).toEqual(['copy', 'pin', 'unread', 'report'])
 })
 

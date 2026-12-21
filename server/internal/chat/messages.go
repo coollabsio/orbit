@@ -694,8 +694,9 @@ func (s *Store) DeleteMessage(ctx context.Context, workspaceID, actorID, message
 	if message.Deleted || message.Kind != KindMessage {
 		return nil, ErrNotFound
 	}
-	// An integration's message belongs to the channel, not to the member who set it up.
-	if message.Bot != nil {
+	// An integration's message belongs to the channel, not to the member who set it up; Orbit's answer is the
+	// asker's (its author), as their own message.
+	if message.Bot != nil && message.Bot.Kind != BotAssistant {
 		if err := a.requireManage(); err != nil {
 			return nil, err
 		}

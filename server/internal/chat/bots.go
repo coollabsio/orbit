@@ -172,6 +172,10 @@ func (s *Store) insertBotMessage(ctx context.Context, tx *sql.Tx, c *conversatio
 	if err != nil {
 		return nil, err
 	}
+	// Orbit names people without notifying them: a model wrote the text, and text it read could ask it to ping
+	if bot.Kind == BotAssistant {
+		mentioned = nil
+	}
 	if err := s.insertMentionRows(ctx, tx, message, mentioned); err != nil {
 		return nil, err
 	}

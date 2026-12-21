@@ -108,6 +108,9 @@ const (
 	maxPDFPages = 500
 )
 
+// pdfReadFor is how long the text of one PDF is read: the upload waits for it, and pages can be costly to decode.
+var pdfReadFor = 10 * time.Second
+
 var (
 	// ErrFileType: the assistant does not read files of this type.
 	ErrFileType = errors.New("assistant: the assistant does not read this type of file")
@@ -241,9 +244,11 @@ func pdfText(data []byte) (text string) {
 	if err != nil {
 		return ""
 	}
-	// page by page, so a long PDF is read only until its text is enough, and never past maxPDFPages
+	// page by page, so a long PDF is read only until its text is enough, never past maxPDFPages and never past
+	// pdfReadFor
 	var out strings.Builder
-	for page := 1; page <= min(reader.NumPage(), maxPDFPages) && out.Len() < maxFileText*2; page++ {
+	deadline := time.Now().Add(pdfReadFor)
+	for page := 1; page <= min(reader.NumPage(), maxPDFPages) && out.Len() < maxFileText*2 && time.Now().Before(deadline); page++ {
 		text, err := reader.Page(page).GetPlainText(nil)
 		if err != nil {
 			return ""

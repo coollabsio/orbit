@@ -471,12 +471,18 @@ func (c *Chat) deliver(ctx context.Context, row RunRow, conv Conversation) error
 // post posts text as Orbit, with the "Open in assistant" button of conv.
 func (c *Chat) post(ctx context.Context, ws, asker id.ID, conv Conversation, where id.ID, root *id.ID, text string) error {
 	label, action, value := "Open in assistant", OpenAssistantAction, conv.ID.String()
-	_, err := chat.Publish(ctx, c.chat, ws, asker, func(ctx context.Context) (*chat.Written[chat.MessageRecord], error) {
+	// Orbit is the actor, not the asker: the answer is unread for them, so their state changes too
+	written, err := chat.Publish(ctx, c.chat, ws, chat.AssistantSenderID, func(ctx context.Context) (*chat.Written[chat.MessageRecord], error) {
 		return c.chat.PostAsAssistant(ctx, chat.AssistantPost{WorkspaceID: ws, ConversationID: where, ThreadRootID: root,
 			AskerID: asker, Body: text, Buttons: []chat.ButtonElement{{Text: chat.BlockText{Kind: chat.TextPlain,
 				Text: label}, ActionID: &action, Value: &value}}})
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	// the asker may have left while Orbit worked: the answer is news, as a member's reply is
+	chat.PushChatMessage(c.runner.store.db, &written.Value)
+	return nil
 }
 
 // setChatReply sets the chat reply of row to to, if it is from ("" for none, in both); ok is false when it was not.

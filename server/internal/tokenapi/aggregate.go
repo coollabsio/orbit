@@ -253,7 +253,8 @@ var labelQueries = map[string]string{
 	"label":     "SELECT id, name FROM labels WHERE workspace_id = ",
 	"project":   "SELECT id, name FROM projects WHERE workspace_id = ",
 	"milestone": "SELECT id, name FROM task_milestones WHERE workspace_id = ",
-	"cycle":     "SELECT id, COALESCE(name, 'Cycle ' || CAST(number AS TEXT)) FROM task_cycles WHERE workspace_id = ",
+	"cycle": "SELECT c.id, COALESCE(c.name, 'Cycle ' || CAST(c.number AS TEXT)), p.project_key FROM task_cycles c " +
+		"JOIN projects p ON p.id = c.project_id WHERE c.workspace_id = ",
 }
 
 var noneLabels = map[string]string{"assignee": "Unassigned", "label": "No label", "cycle": "No cycle",
@@ -283,6 +284,8 @@ func (a *Authorized) groupLabels(ctx context.Context, groupBy string, sums map[s
 	var b *db.SqlBuilder
 	if groupBy == "assignee" {
 		b = db.NewSqlBuilder("SELECT id, display_name FROM users WHERE id IN (")
+	} else if groupBy == "cycle" {
+		b = db.NewSqlBuilder(labelQueries[groupBy]).PushBind(a.principal.WorkspaceID).Push(" AND c.id IN (")
 	} else {
 		b = db.NewSqlBuilder(labelQueries[groupBy]).PushBind(a.principal.WorkspaceID).Push(" AND id IN (")
 	}
@@ -296,12 +299,32 @@ func (a *Authorized) groupLabels(ctx context.Context, groupBy string, sums map[s
 		return nil, err
 	}
 	defer rows.Close()
+	// a cycle belongs to its project, and "Cycle 1" of two projects is two cycles: a name that repeats says whose
+	projects := map[string]string{}
 	for rows.Next() {
-		var key, name string
-		if err := rows.Scan(&key, &name); err != nil {
+		var key, name, project string
+		into := []any{&key, &name}
+		if groupBy == "cycle" {
+			into = append(into, &project)
+		}
+		if err := rows.Scan(into...); err != nil {
 			return nil, err
 		}
-		out[key] = name
+		out[key], projects[key] = name, project
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if groupBy == "cycle" {
+		seen := map[string]int{}
+		for key := range projects {
+			seen[out[key]]++
+		}
+		for key, project := range projects {
+			if seen[out[key]] > 1 {
+				out[key] += " (" + project + ")"
+			}
+		}
+	}
+	return out, nil
 }

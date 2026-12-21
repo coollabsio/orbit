@@ -275,7 +275,7 @@ func assertCountersExact(t *testing.T, database *db.Database, step string) {
 			"CAST(COALESCE(SUM(CASE WHEN x.mention_channel <> 0 OR x.mention_here <> 0 THEN 1 ELSE 0 END), 0) AS BIGINT) AS broadcasts " +
 			"FROM chat_members m LEFT JOIN chat_messages x ON x.conversation_id = m.conversation_id " +
 			"AND (x.thread_root_id IS NULL OR x.also_in_channel = 1) AND x.kind = 'message' " +
-			"AND x.deleted_at IS NULL AND x.author_id <> m.user_id " +
+			"AND x.deleted_at IS NULL AND (x.author_id <> m.user_id OR x.webhook_id IS NOT NULL OR x.bot_kind IS NOT NULL) " +
 			"AND (m.last_read_message_id IS NULL OR x.id > m.last_read_message_id) " +
 			"GROUP BY m.conversation_id, m.user_id) unread " +
 			"ON unread.conversation_id = m.conversation_id AND unread.user_id = m.user_id " +
@@ -289,7 +289,7 @@ func assertCountersExact(t *testing.T, database *db.Database, step string) {
 			"OR m.mention_count <> mentions.total OR m.broadcast_count <> unread.broadcasts",
 		"SELECT root_id FROM (SELECT t.root_id, t.user_id, r.reply_count - t.read_reply_count AS stored, " +
 			"(SELECT COUNT(*) FROM chat_messages x WHERE x.thread_root_id = t.root_id " +
-			"AND x.author_id <> t.user_id " +
+			"AND (x.author_id <> t.user_id OR x.bot_kind IS NOT NULL) " +
 			"AND (t.last_read_reply_id IS NULL OR x.id > t.last_read_reply_id)) AS unread, " +
 			"t.mention_count AS stored_mentions, " +
 			"(SELECT COUNT(*) FROM chat_message_mentions x WHERE x.thread_root_id = t.root_id " +

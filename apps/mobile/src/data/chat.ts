@@ -343,7 +343,8 @@ export type MessageAction = 'reply' | 'thread' | 'copy' | 'pin' | 'unpin' | 'unr
 
 /**
  * The web's `actionsFor`: system rows have none; a deleted message keeps "Reply in thread"; edit is for your own text
- * (not a forward, not a sticker or GIF alone); delete for your own message or a moderator. Reactions sit above the list.
+ * (not a forward, not a sticker or GIF alone); delete for your own message (Orbit's answer to you counts) or a moderator.
+ * An integration's message is nobody's own: a moderator deletes it. Reactions sit above the list.
  */
 export function messageActions(
   message: MessageRecord,
@@ -362,8 +363,9 @@ export function messageActions(
   if (!own || message.bot) actions.push('report')
   if (!own && !message.bot) actions.push(options.authorBlocked ? 'unblock' : 'block')
   const stickerOnly = (Boolean(message.sticker_id) || Boolean(message.media)) && message.body === ''
-  if (own && !message.forwarded && !stickerOnly) actions.push('edit')
-  if (own || moderator) actions.push('delete')
+  if (own && !message.bot && !message.forwarded && !stickerOnly) actions.push('edit')
+  const answerToYou = own && message.bot?.kind === 'assistant'
+  if ((own && !message.bot) || answerToYou || moderator) actions.push('delete')
   return actions
 }
 

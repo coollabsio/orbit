@@ -469,7 +469,7 @@ const messageSelect = "SELECT m.id, m.conversation_id, m.thread_root_id, m.kind,
 	"m.body, m.mention_channel, m.mention_here, m.also_in_channel, m.nonce, m.pinned_at, " +
 	"m.edited_at, m.deleted_at, m.created_at, m.reply_count, m.reply_user_ids, m.last_reply_id, " +
 	"l.author_id AS last_author_id, l.body AS last_body, l.created_at AS last_created_at, " +
-	"l.bot_name AS last_bot_name, l.bot_kind AS last_bot_kind, " +
+	"l.bot_name AS last_bot_name, CASE WHEN l.webhook_id IS NOT NULL THEN 'webhook' ELSE l.bot_kind END AS last_bot_kind, " +
 	"(l.sticker_id IS NOT NULL OR COALESCE(l.media_kind, '') = 'sticker') AS last_sticker, " +
 	"COALESCE(l.media_kind, '') = 'gif' AS last_gif, " +
 	"(q.sticker_id IS NOT NULL OR COALESCE(q.media_kind, '') = 'sticker') AS quoted_sticker, " +
@@ -902,7 +902,7 @@ func threadState(ctx context.Context, q db.Querier, root *MessageRecord, userID 
 	if err := q.QueryRowContext(ctx,
 		"SELECT (SELECT MAX(id) FROM chat_messages WHERE thread_root_id = $1 AND id <= $2) AS cursor, "+
 			"(SELECT COUNT(*) FROM chat_messages WHERE thread_root_id = $1 AND id > $2 "+
-			"AND author_id <> $3) AS unread",
+			"AND (author_id <> $3 OR bot_kind IS NOT NULL)) AS unread",
 		root.ID, baseline, userID).Scan(&cursor, &unread); err != nil {
 		return nil, err
 	}
