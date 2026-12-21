@@ -1,5 +1,6 @@
 import { Image, View } from 'react-native'
 
+import { sessionHeaders } from '../data/accounts'
 import { absoluteUrl } from '../data/docs'
 import { useOrbitIfSignedIn } from '../orbit-context'
 
@@ -21,7 +22,7 @@ export function ProjectMark({
     // the endpoint needs the session: native Image sends no cookie, so the bearer token goes in a header (never the URL)
     return (
       <Image
-        source={{ uri: absoluteUrl(orbit.session.server, project.icon_url), headers: { Authorization: `Bearer ${orbit.session.token}` } }}
+        source={{ uri: absoluteUrl(orbit.session.server, project.icon_url), headers: sessionHeaders(orbit.session) }}
         style={{ width: iconSize, height: iconSize, borderRadius: 4 }}
         accessibilityIgnoresInvertColors
       />

@@ -34,7 +34,8 @@ const b64url = (data: string | ArrayBuffer) =>
 async function token(): Promise<string> {
   const now = Math.floor(Date.now() / 1000)
   const header = b64url(JSON.stringify({ alg: 'ES256', kid: env('ASC_KEY_ID'), typ: 'JWT' }))
-  const payload = b64url(JSON.stringify({ iss: env('ASC_ISSUER_ID'), iat: now, exp: now + 600, aud: 'appstoreconnect-v1' }))
+  // `iat` a minute back: Apple refuses a token issued in the future, and a runner clock can be a little ahead
+  const payload = b64url(JSON.stringify({ iss: env('ASC_ISSUER_ID'), iat: now - 60, exp: now + 600, aud: 'appstoreconnect-v1' }))
   const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(`${header}.${payload}`))
   return `${header}.${payload}.${b64url(signature)}`
 }

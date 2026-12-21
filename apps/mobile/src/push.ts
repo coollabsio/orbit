@@ -1,6 +1,7 @@
 /**
- * Native push notifications straight through APNs on iOS and FCM on Android: the server sends to Apple or Google with
- * this device's token, no Expo push service. One query (`thisDeviceKey`) knows whether this device gets notifications;
+ * Native push notifications, no Expo push service. On Android the server sends straight to FCM with this device's
+ * token. On iOS the app gives its APNs token to the push relay (`data/push-relay.ts`), which holds the APNs key, and
+ * gives the server only the relay's opaque `device` and `device_key`; the server sends through the relay. One query (`thisDeviceKey`) knows whether this device gets notifications;
  * reading it registers the token again when the system already allows notifications, since a token can change. Its key has the workspace, so
  * `usePushNotifications` (in the tabs layout) runs it on launch, sign-in and workspace change; it also opens the screen
  * of a tapped notification.
@@ -16,6 +17,7 @@ import { Platform } from 'react-native'
 
 import * as account from './data/account-api'
 import type { OrbitClient } from './data/orbit'
+import { type ApnsEnvironment, type RelayDevice, registerWithRelay } from './data/push-relay'
 import { accountKey } from './data/accounts'
 import { pushRoute, pushUrl, pushUserId } from './data/push-route'
 import { useOrbit } from './orbit-context'
@@ -30,7 +32,7 @@ export type ThisDevice =
   | { state: 'denied' }
   /** Not asked yet, or turned off here (the device was removed). */
   | { state: 'off' }
-  /** The server has no APNs key (iOS) or no FCM service account (Android). */
+  /** The server has the push relay off (iOS) or no FCM service account (Android). */
   | { state: 'not_configured' }
   | { state: 'on'; deviceId: string }
 
@@ -72,19 +74,45 @@ async function prepareChannel() {
 }
 
 /** The APNs environment of this build's provisioning profile: development for a dev build, production for TestFlight. */
-async function environment(): Promise<account.ApnsEnvironment> {
+async function environment(): Promise<ApnsEnvironment> {
   const fromProfile = await Application.getIosPushNotificationServiceEnvironmentAsync().catch(() => null)
   if (fromProfile) return fromProfile === 'production' ? 'production' : 'sandbox'
   return __DEV__ ? 'sandbox' : 'production'
 }
 
+/** A custom build sets its own relay in `app.json` `extra.pushRelayUrl`. */
+const PUSH_RELAY_URL: string = Constants.expoConfig?.extra?.pushRelayUrl ?? 'https://push.orbit.so'
+
+/** The relay's answer per `environment:token` for this launch, so a workspace change does not call the relay again. */
+const relayDevices = new Map<string, Promise<RelayDevice>>()
+
+function relayDevice(token: string, environment: ApnsEnvironment): Promise<RelayDevice> {
+  const key = `${environment}:${token}`
+  let pending = relayDevices.get(key)
+  if (!pending) {
+    pending = registerWithRelay(PUSH_RELAY_URL, { token, environment })
+    // a failure is not kept: Retry calls the relay again
+    pending.catch(() => relayDevices.delete(key))
+    relayDevices.set(key, pending)
+  }
+  return pending
+}
+
+/**
+ * The token of the last registration. On iOS each `getDevicePushTokenAsync()` also fires the push token listener with
+ * the same token, so the listener must only register again for a new one; else it loops and floods the server.
+ */
+let registeredToken: string | null = null
+
 async function register(client: OrbitClient): Promise<ThisDevice> {
   try {
     const { data: token } = await Notifications.getDevicePushTokenAsync()
+    registeredToken = String(token)
+    const label = deviceLabel()
     const device =
       Platform.OS === 'android'
-        ? await account.registerFcmDevice(client, { token: String(token), label: deviceLabel() })
-        : await account.registerApnsDevice(client, { token: String(token), environment: await environment(), label: deviceLabel() })
+        ? await account.registerFcmDevice(client, { token: String(token), label })
+        : await account.registerApnsDevice(client, { ...(await relayDevice(String(token), await environment())), label })
     return { state: 'on', deviceId: device.id }
   } catch (error) {
     if (account.pushNotConfigured(error)) return { state: 'not_configured' }
@@ -176,7 +204,9 @@ export function usePushNotifications() {
 
   useEffect(() => {
     if (!on) return
-    const subscription = Notifications.addPushTokenListener(() => void queryClient.invalidateQueries({ queryKey: thisDeviceKey(workspaceId) }))
+    const subscription = Notifications.addPushTokenListener(({ data }) => {
+      if (String(data) !== registeredToken) void queryClient.invalidateQueries({ queryKey: thisDeviceKey(workspaceId) })
+    })
     return () => subscription.remove()
   }, [on, queryClient, workspaceId])
 

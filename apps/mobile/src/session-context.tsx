@@ -3,6 +3,7 @@ import { createContext, type ReactNode, use, useEffect, useRef, useState } from 
 
 import { accountKey, type Accounts, activeAccount, addAccount, NO_ACCOUNTS, removeAccount, type StoredSession, updateAccount } from './data/accounts'
 import { createClient, currentUser, type OrbitClient, signOut as endSession, type User } from './data/orbit'
+import { retryQuery } from './data/query-retry'
 import { launchErrorEndsSession } from './data/session-launch'
 import { loadAccounts, saveAccounts } from './session'
 
@@ -37,7 +38,7 @@ const SessionContext = createContext<SessionContextValue | null>(null)
 export const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 // Live sockets keep the data fresh; a refetch on every mount would only repeat it.
-export const newQueryClient = () => new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } })
+export const newQueryClient = () => new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: retryQuery } } })
 
 const withUser = (session: StoredSession, user: User): StoredSession => ({ ...session, userId: user.id, name: user.display_name, email: user.email })
 
@@ -67,15 +68,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const open = (session: StoredSession) => {
     current.current = session
     const queries = newQueryClient()
-    const client = createClient(
-      session.server,
-      () => session.token,
-      () => {
+    const client = createClient(session.server, () => session.token, {
+      access: session.access,
+      onUnauthorized: () => {
         if (current.current === session) expire()
       },
       // a write the workspace's subscription refused: fetch the billing state again, so the banner shows at once
-      () => void queries.invalidateQueries({ queryKey: ['billing'] }),
-    )
+      onPaymentRequired: () => void queries.invalidateQueries({ queryKey: ['billing'] }),
+    })
     return { client, queries }
   }
 

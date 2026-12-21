@@ -268,7 +268,9 @@ test('quick reactions: your most used first, then the defaults', () => {
     message('m1', { reactions: [{ emoji: '🎉', user_ids: ['me'] }, { emoji: '👍', user_ids: ['me'] }] }),
     message('m2', { reactions: [{ emoji: '🎉', user_ids: ['me', 'ada'] }, { emoji: '🔥', user_ids: ['ada'] }] }),
   ]
-  expect(quickReactions(messages, 'me')).toEqual(['🎉', '👍', '👀'])
+  expect(quickReactions(messages, 'me', new Map())).toEqual(['🎉', '👍', '👀'])
+  const custom = [message('m3', { reactions: [{ emoji: ':gone:', user_ids: ['me'] }, { emoji: ':kept:', user_ids: ['me'] }] })]
+  expect(quickReactions(custom, 'me', new Map([['kept', '/kept.png']]))).toEqual([':kept:', '👍', '👀'])
   expect(customEmojiName(':party_parrot:')).toBe('party_parrot')
   expect(customEmojiName('🎉')).toBe(null)
 })

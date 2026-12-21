@@ -12,8 +12,9 @@ package chat
 // connection with 1012 (service restart); the client reconnects.
 //
 // The frames a client may send are {"type":"typing","conversation_id":…,"thread_root_id":…} and
-// {"type":"activity","idle":…,"away":…}: idle when the tab has had no input for a while, away when its window
-// has been out of focus for a while.
+// {"type":"activity","idle":…,"away":…,"absent_ms":…}: idle when the tab has had no input for a while, away when its
+// window has been out of focus for a while. absent_ms (optional, with idle or away) is how long ago the user left
+// the tab: the notifications the tab got since then go to the user's other devices, if they are at no other tab.
 
 import (
 	"bytes"
@@ -57,6 +58,8 @@ const (
 	sendTimeout = 5 * time.Second
 	// maxFrameBytes is the largest frame a client may send.
 	maxFrameBytes = 1024
+	// maxAbsentMs is the largest absent_ms of an activity frame: a day.
+	maxAbsentMs = 24 * 60 * 60 * 1000
 	// framesPerSecond is the frames a client may send in one second. The web client sends one every 8 seconds
 	// for each composer.
 	framesPerSecond = 5
@@ -615,6 +618,12 @@ func (h *routes) runSocket(ctx context.Context, socket *websocket.Conn, workspac
 			if frame.activity {
 				h.hub.SetIdle(workspaceID, attached.ID, userID, frame.idle)
 				h.hub.SetAway(workspaceID, attached.ID, userID, frame.away)
+				if (frame.idle || frame.away) && frame.absent != nil {
+					held := h.hub.TakeHeld(workspaceID, attached.ID, time.Now().Add(-*frame.absent))
+					if len(held) > 0 && !h.hub.Active(userID) {
+						PushHeld(h.store.db, userID, sessionID, held)
+					}
+				}
 				continue
 			}
 			// Someone who may not write in the conversation types for nobody.
@@ -638,6 +647,8 @@ type clientFrame struct {
 	conversationID id.ID
 	threadRootID   *id.ID
 	idle, away     bool
+	// How long ago the user left the tab.
+	absent *time.Duration
 }
 
 func parseClientFrame(text []byte) (clientFrame, error) {
@@ -676,6 +687,15 @@ func parseClientFrame(text []byte) (clientFrame, error) {
 				return clientFrame{}, errors.New("away")
 			}
 			delete(fields, "away")
+		}
+		if raw, ok := fields["absent_ms"]; ok {
+			var ms int64
+			if string(bytes.TrimSpace(raw)) == "null" || json.Unmarshal(raw, &ms) != nil || ms < 0 || ms > maxAbsentMs {
+				return clientFrame{}, errors.New("absent_ms")
+			}
+			absent := time.Duration(ms) * time.Millisecond
+			frame.absent = &absent
+			delete(fields, "absent_ms")
 		}
 	default:
 		return clientFrame{}, errors.New("unknown type")

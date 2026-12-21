@@ -3,6 +3,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@t
 import { useEffect, useMemo, useState } from 'react'
 import { Alert, Platform } from 'react-native'
 
+import { proxyHeaders, sessionHeaders } from '../data/accounts'
 import { BUILT_IN_EMOJI, type EmojiGroup, emojiGroups, isChatAdmin, nextKlipyPage } from '../data/chat'
 import * as chat from '../data/chat-api'
 import { keys } from '../data/keys'
@@ -159,7 +160,7 @@ export function useCustomEmoji(): ReadonlyMap<string, string> {
 /** The picker's groups from the server's emojibase copy; the built-in set while it loads or when it cannot. */
 export function useEmojiGroups(): EmojiGroup[] {
   const { session } = useOrbit()
-  const query = useQuery({ queryKey: chatQueryKeys.emojibase(session.server), queryFn: () => chat.emojibase(session.server), staleTime: Infinity, gcTime: Infinity, retry: 1 })
+  const query = useQuery({ queryKey: chatQueryKeys.emojibase(session.server), queryFn: () => chat.emojibase(session.server, proxyHeaders(session.access)), staleTime: Infinity, gcTime: Infinity, retry: 1 })
   return useMemo(() => (query.data ? emojiGroups(query.data) : BUILT_IN_EMOJI), [query.data])
 }
 
@@ -203,7 +204,7 @@ export function useKlipySearch(catalog: chat.KlipyCatalog, query: string, enable
 /** An image source for a server path: the session's bearer token goes with it. */
 export function useServerImage() {
   const { session } = useOrbit()
-  return (path: string) => ({ uri: chat.serverUrl(session.server, path), headers: { Authorization: `Bearer ${session.token}` } })
+  return (path: string) => ({ uri: chat.serverUrl(session.server, path), headers: sessionHeaders(session) })
 }
 
 /**

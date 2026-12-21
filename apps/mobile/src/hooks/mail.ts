@@ -112,7 +112,7 @@ export function useViewDocument(messageId: string, loadImages: boolean) {
   const { client, workspaceId, session } = useOrbit()
   return useQuery({
     queryKey: mailKeys.view(workspaceId, messageId, loadImages),
-    queryFn: () => mail.viewDocument(client, session.server, workspaceId, messageId, loadImages),
+    queryFn: () => mail.viewDocument(client, session.server, session.access, workspaceId, messageId, loadImages),
     staleTime: VIEW_STALE_MS,
     gcTime: VIEW_STALE_MS,
     refetchOnReconnect: false,

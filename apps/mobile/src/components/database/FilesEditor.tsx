@@ -8,6 +8,7 @@ import type { CellValue, FileRef, Row } from '@orbit/database/types'
 import { useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 
+import { sessionHeaders } from '../../data/accounts'
 import { multipart } from '../../data/account-api'
 import { useOrbit } from '../../orbit-context'
 import { useTheme } from '../../theme'
@@ -70,7 +71,7 @@ export function FilesEditor({ row, value, onCommit }: { row: Row; value: CellVal
             accessibilityRole="button"
             accessibilityLabel={`Open ${file.name}`}
             className="flex-1 flex-row items-center gap-2 min-w-0 active:opacity-60"
-            onPress={() => void openFile(`${session.server}${rowFileUrl(workspaceId, row.id, file.file_id)}`, file.name, session.token).catch(() => setError(`${file.name} could not be opened.`))}
+            onPress={() => void openFile(`${session.server}${rowFileUrl(workspaceId, row.id, file.file_id)}`, file.name, sessionHeaders(session)).catch(() => setError(`${file.name} could not be opened.`))}
           >
             <Icon name="attach" size={16} color={colors.mutedForeground} />
             <Text numberOfLines={1} className="shrink text-[15px] text-foreground">

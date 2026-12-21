@@ -73,7 +73,7 @@ export default function TaskTrashScreen() {
 
   return (
     <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
-      <PaneHeader className="min-h-12 px-3 flex-wrap">
+      <PaneHeader className="min-h-12 px-3">
         <IconButton icon="back" label="Back to tasks" color={alpha(colors.mutedForeground, 0.7)} onPress={() => (router.canGoBack() ? router.back() : router.navigate('/tasks'))} />
         <Text numberOfLines={1} className="font-noto-semibold text-[13px] flex-1 min-w-0">
           Trash
@@ -90,24 +90,25 @@ export default function TaskTrashScreen() {
             <Text className="font-noto-medium text-[12.8px] leading-[18px] text-destructive">Empty trash</Text>
           </Pressable>
         ) : null}
-        {count > 0 ? (
-          <View className="h-8.5 mb-1.5 basis-full flex-row items-center border border-input rounded-lg bg-input/30">
-            <View className="w-5.5 items-end">
-              <Icon name="search" size={14} color={colors.mutedForeground} />
-            </View>
-            <TextInput
-              accessibilityLabel="Search trash"
-              placeholder="Search trash"
-              placeholderTextColor={colors.mutedForeground}
-              selectionColor={colors.primary}
-              value={search}
-              onChangeText={setSearch}
-              returnKeyType="search"
-              className="flex-1 h-8 pl-2 pr-2.5 font-noto text-[16px] text-foreground"
-            />
-          </View>
-        ) : null}
       </PaneHeader>
+      {/* its own row under the header row: as a wrapped item of the row (basis 100%), it ran past the right safe area on the iPhone Duo */}
+      {count > 0 ? (
+        <View className="mx-3 mb-3 mt-0.5 h-8.5 flex-row items-center border border-input rounded-lg bg-input/30">
+          <View className="w-5.5 items-end">
+            <Icon name="search" size={14} color={colors.mutedForeground} />
+          </View>
+          <TextInput
+            accessibilityLabel="Search trash"
+            placeholder="Search trash"
+            placeholderTextColor={colors.mutedForeground}
+            selectionColor={colors.primary}
+            value={search}
+            onChangeText={setSearch}
+            returnKeyType="search"
+            className="flex-1 h-8 pl-2 pr-2.5 font-noto text-[16px] text-foreground"
+          />
+        </View>
+      ) : null}
       {failure ? <Text className="text-[13px] mx-4 mb-2 text-destructive">{errorMessage(failure)}</Text> : null}
       {!projects.data || !tasks.data ? (
         projects.isError || tasks.isError ? (

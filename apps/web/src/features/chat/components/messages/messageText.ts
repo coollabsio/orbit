@@ -1,3 +1,4 @@
+import { customEmojiName } from '@/lib/customEmoji'
 import { splitEmoji } from '@/lib/twemoji'
 import type { Message, MessageMedia } from '../../api/types'
 import { isOwnMessage } from '../../lib/bot'
@@ -85,12 +86,15 @@ export function firstLine(text: string, max = 80): string {
 
 /**
  * The three reactions of the hover toolbar: the ones the user used most in the loaded messages, then the defaults.
+ * A workspace emoji that is no longer in `customEmoji` (deleted) is left out.
  */
-export function quickReactions(messages: readonly Message[], userId: string | null): string[] {
+export function quickReactions(messages: readonly Message[], userId: string | null, customEmoji: ReadonlyMap<string, unknown>): string[] {
   const counts = new Map<string, number>()
   if (userId) {
     for (const message of messages) {
       for (const reaction of message.reactions) {
+        const name = customEmojiName(reaction.emoji)
+        if (name !== null && !customEmoji.has(name)) continue
         if (reaction.userIds.includes(userId)) counts.set(reaction.emoji, (counts.get(reaction.emoji) ?? 0) + 1)
       }
     }

@@ -128,8 +128,10 @@ needed. In your MCP client, choose **Streamable HTTP** and **OAuth**, then enter
 1. The client discovers Orbit's authorization server and registers as a public
    client with a callback URI.
 2. Orbit opens its sign-in page if you are not signed in.
-3. Select one or more workspaces, and for each the projects that the client may read.
-4. Click **Allow read access**. Orbit returns an authorization code to the client.
+3. Select one or more workspaces, and for each the projects that the client may use.
+   Task read access is always granted. Turn on any extra permissions you want to give.
+4. Click **Allow selected access** if you turned on extra permissions, or **Allow read
+   access** if you did not. Orbit returns an authorization code to the client.
 5. The client exchanges the code using its S256 PKCE verifier and connects.
 
 One connection can cover several workspaces. Each has its own projects, and the
@@ -138,7 +140,10 @@ workspace, every tool takes a `workspace_id` argument (the IDs are in `get_me`),
 and a call without it fails with a message that says so. With one workspace the argument
 is not needed. API tokens belong to one workspace.
 
-The only scope is `tasks:read`. Project selection is stored in the grant, not in
+Every grant has the base scope `tasks:read`. The optional scopes are `tasks:write`,
+`docs:read`, `docs:write`, `chat:read`, `mail:read` and `mail:write`. You choose them on
+the consent page. See [Permissions and tools](#permissions-and-tools). Project selection
+is stored in the grant, not in
 client-supplied tool arguments. Access tokens last 15 minutes. Refresh tokens
 last 30 days and rotate on every successful refresh. Reuse of a consumed refresh
 token revokes the entire connection. Authorization codes last one minute, can

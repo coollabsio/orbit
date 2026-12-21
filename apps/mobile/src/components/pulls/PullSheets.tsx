@@ -2,7 +2,8 @@ import type { GithubPullDetail, GithubReviewThread } from '@orbit/api/generated/
 import { type CommentTarget, draftKey, mergeDisabledReason, pickMergeMethod, type PullRef, replyDraftKey, squashDefaults, type MergeMethod } from '@orbit/api/github'
 import { ApiProblem } from '@orbit/api/problem'
 import { type ReactNode, useState } from 'react'
-import { Alert, Modal, Pressable, ScrollView, View } from 'react-native'
+import { Alert, Pressable, ScrollView, View } from 'react-native'
+import { Modal } from '../../ui/Modal'
 
 import { clearDraft, readDraft, writeDraft } from '../../data/pull-drafts'
 import { githubMessage } from '../../data/pulls-api'

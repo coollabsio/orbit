@@ -170,10 +170,13 @@ export interface ChatClient {
 
   uploadAttachment(file: File, options?: UploadOptions): Promise<Attachment>
   sendTyping(conversationId: string, threadRootId?: string | null): void
-  /** The tab went idle (no input for a while) or is in use again. Only a change is sent. */
-  setIdle(idle: boolean): void
-  /** The window has been out of focus for a while, or has the focus again. Only a change is sent. */
-  setAway(away: boolean): void
+  /**
+   * The tab went idle (no input for a while) or is in use again. Only a change is sent. `absentMs`: how long ago the
+   * user left the tab; the notifications it showed since then go to the user's other devices.
+   */
+  setIdle(idle: boolean, absentMs?: number): void
+  /** The window has been out of focus for a while, or has the focus again. Only a change is sent; `absentMs` as above. */
+  setAway(away: boolean, absentMs?: number): void
 
   subscribe(listener: (event: ChatEvent) => void): () => void
 }

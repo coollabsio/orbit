@@ -126,6 +126,17 @@ test('the activity frame goes out on a change only, and idle goes again after ea
   client.setAway(true)
   live.onHello([])
   expect(sent.slice(3)).toEqual([{ type: 'activity', idle: false, away: true }, { type: 'activity', idle: false, away: true }])
+  // How long ago the user left goes with a change to idle or away only, in whole milliseconds and a day at most.
+  client.setIdle(true, 600_000.4)
+  client.setIdle(false, 5)
+  client.setAway(false)
+  client.setAway(true, 3 * 24 * 60 * 60_000)
+  expect(sent.slice(5)).toEqual([
+    { type: 'activity', idle: true, away: true, absent_ms: 600_000 },
+    { type: 'activity', idle: false, away: true },
+    { type: 'activity', idle: false, away: false },
+    { type: 'activity', idle: false, away: true, absent_ms: 24 * 60 * 60_000 },
+  ])
 })
 
 test('a send that cannot reach the server goes again when the connection is back', async () => {

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
 import { Image, View } from 'react-native'
 
+import { sessionHeaders } from '../data/accounts'
 import { avatarColors, userColor } from '../data/color'
 import { absoluteUrl } from '../data/docs'
 import { keys } from '../data/keys'
@@ -38,7 +39,7 @@ export interface AvatarProps {
  * Where the person's picture is (`/api/v1/users/{id}/avatar?v=…`), as the web reads it: the signed-in user's from the
  * session, everyone else's from the workspace members (one shared query). `null` without a session or a picture.
  */
-function usePictureUrl(id: string, url: string | null | undefined): { uri: string; headers: { Authorization: string } } | null {
+function usePictureUrl(id: string, url: string | null | undefined): { uri: string; headers: Record<string, string> } | null {
   const orbit = useOrbitIfSignedIn()
   // `select` and an unconditional `data` read: the avatar renders again only when its own picture changes, not on
   // every fetch of the member list (an observer that reads no field is told of every change)
@@ -51,7 +52,7 @@ function usePictureUrl(id: string, url: string | null | undefined): { uri: strin
   if (!orbit) return null
   const path = url !== undefined ? url : id === orbit.user.id ? orbit.user.avatar_url : memberPath
   // the endpoint needs the session: native Image sends no cookie, so the bearer token goes in a header (never the URL)
-  return path ? { uri: absoluteUrl(orbit.session.server, path), headers: { Authorization: `Bearer ${orbit.session.token}` } } : null
+  return path ? { uri: absoluteUrl(orbit.session.server, path), headers: sessionHeaders(orbit.session) } : null
 }
 
 /** The web `UserAvatar`: the person's picture, over the fallback of initials on a tint of their color on the muted surface. */
