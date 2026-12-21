@@ -1,12 +1,12 @@
 import { Link } from 'react-router'
 import { mailThreadPath } from '@/features/mail/mailLib'
 import { relativeTime } from '@/lib/format'
-import { Capped, Empty, ResultCard, asRows, itemsOf, text, type RendererProps, type Row } from './shared'
+import { senderName } from '@orbit/assistant'
+import { Capped, Empty, ResultCard, itemsOf, text, type RendererProps, type Row } from './shared'
 
-/** The first sender: their name, else their address. */
+/** The first sender of a thread, or the sender of one message: their name, else their address. */
 export function senderOf(message: Row): string {
-  const from = asRows(message.from)[0] ?? {}
-  return text(from.name) || text(from.address)
+  return senderName(message.from)
 }
 
 export function MailThreadList({ output }: RendererProps) {

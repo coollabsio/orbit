@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { actionTitle, elapsedText, heldReason, promptHeading, promptsHere, type ChatPrompt } from '@orbit/assistant'
+import { actionTitle, draftIds, elapsedText, heldReason, promptHeading, promptsHere, type ChatPrompt } from '@orbit/assistant'
 import { answerAssistantApprovals, replyAssistantHeldAnswer } from '@orbit/api/generated/sdk.gen'
 import { toast } from 'sonner'
 import { apiClient } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
 import { Button } from '@/components/ui/button'
 import { OrbitAvatar } from '@/features/chat/components/messages/BotAvatar'
+import { useDraftPreviewsReady } from '@/features/mail/api/queries'
 import { useChatNavigation } from '@/features/chat/useChatNavigation'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { renderMarkdownBlocks } from '@/lib/markdown'
@@ -36,6 +37,8 @@ function usePromptAnswer(workspaceId: string) {
 function PromptCard({ prompt, workspaceId }: { prompt: ChatPrompt; workspaceId: string }) {
   const { approve, reply } = usePromptAnswer(workspaceId)
   const busy = approve.isPending || reply.isPending
+  // a mail send is approved on the draft as it is now: Approve waits until it has been read afresh
+  const draftsReady = useDraftPreviewsReady(prompt.kind === 'approval' ? draftIds(prompt.calls.map((call) => call.input)) : [])
   const openHere = () => openAssistant(prompt.conversation_id)
   return (
     <section data-slot="assistant-prompt" aria-label={promptHeading(prompt)} className="min-w-0 rounded-lg border border-primary/40 bg-card text-[13px]">
@@ -62,7 +65,7 @@ function PromptCard({ prompt, workspaceId }: { prompt: ChatPrompt; workspaceId: 
       <footer className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2">
         {prompt.kind === 'approval' ? (
           <>
-            <Button size="sm" disabled={busy} onClick={() => approve.mutate({ conversationId: prompt.conversation_id, approved: true })}>
+            <Button size="sm" disabled={busy || !draftsReady} onClick={() => approve.mutate({ conversationId: prompt.conversation_id, approved: true })}>
               {prompt.calls.length > 1 ? 'Approve all' : 'Approve'}
             </Button>
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => approve.mutate({ conversationId: prompt.conversation_id, approved: false })}>

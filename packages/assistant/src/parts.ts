@@ -334,6 +334,13 @@ export function describeInput(input: unknown): InputLine[] {
   return lines
 }
 
+// The drafts that calls send, each once: an approval of a mail send waits until it
+// has read each of them afresh, so the member approves what goes out.
+export function draftIds(inputs: unknown[]): string[] {
+  const ids = inputs.flatMap((input) => describeInput(input).filter((line) => line.ref === 'draft').map((line) => line.value))
+  return [...new Set(ids)]
+}
+
 // For useChat's sendAutomaticallyWhen: the run waits on approvals or answers,
 // and the person has given every one of them.
 export function shouldContinue({ messages }: { messages: UIMessage[] }): boolean {

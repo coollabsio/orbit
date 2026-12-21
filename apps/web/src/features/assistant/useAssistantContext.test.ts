@@ -51,3 +51,23 @@ test('a task list tells the assistant the saved view or the project it shows', (
   expect(tasksPageEntity(undefined, 'p1')).toEqual({ type: 'project', id: 'p1' })
   expect(tasksPageEntity(undefined, null)).toBeNull()
 })
+
+test('switching workspace shows that workspace\'s conversation and keeps each one\'s own', () => {
+  sessionStorage.setItem('orbit.assistant.panel.w2', JSON.stringify({ open: true, conversationId: 'c9' }))
+  const view = renderHook(
+    ({ workspaceId }) => {
+      useRememberedPanel(workspaceId)
+      return useAssistantPanel()
+    },
+    { initialProps: { workspaceId: 'w1' } },
+  )
+  act(() => openAssistant('c1'))
+
+  view.rerender({ workspaceId: 'w2' })
+  expect(view.result.current).toEqual({ open: true, conversationId: 'c9' })
+  expect(JSON.parse(sessionStorage.getItem('orbit.assistant.panel.w1') ?? 'null')).toEqual({ open: true, conversationId: 'c1' })
+
+  // a workspace with nothing remembered starts a new chat, not the other workspace's
+  view.rerender({ workspaceId: 'w3' })
+  expect(view.result.current.conversationId).toBeNull()
+})

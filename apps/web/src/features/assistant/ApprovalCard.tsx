@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
-import { actionTitle, describeInput, mailText } from '@orbit/assistant'
+import { actionTitle, describeInput, draftIds, mailText } from '@orbit/assistant'
 import type { ChatAddToolApproveResponseFunction } from 'ai'
 import { Button } from '@/components/ui/button'
-import { useDraft, useFromAddresses } from '@/features/mail/api/queries'
+import { useDraftPreview, useDraftPreviewsReady, useFromAddresses } from '@/features/mail/api/queries'
 import { EntityRefView } from './refs'
 
 function Line({ label, children }: { label: string; children: ReactNode }) {
@@ -16,7 +16,7 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 
 /** A mail draft as the lines of what its send does: from, to whom, the subject and the start of the text. */
 function DraftLines({ id }: { id: string }) {
-  const draft = useDraft(id).data
+  const draft = useDraftPreview(id).data
   const from = useFromAddresses(draft?.thread_id ?? undefined).data?.find((a) => a.address_id === draft?.from_address_id)
   if (!draft) {
     return (
@@ -92,6 +92,8 @@ export function ApprovalCard({
   addToolApprovalResponse: ChatAddToolApproveResponseFunction
 }) {
   const waiting = state === 'approval-requested' && !closed
+  // a mail send is approved on the draft as it is now: Approve waits until it has been read afresh
+  const ready = useDraftPreviewsReady(waiting ? draftIds([input]) : [])
   return (
     <section data-assistant-card aria-label={actionTitle(name)} className="min-w-0 rounded-lg border border-primary/40 bg-card text-[13px]">
       <header className="px-3 pt-2.5 pb-2 font-medium">{actionTitle(name)}</header>
@@ -99,7 +101,7 @@ export function ApprovalCard({
       <footer className="flex items-center gap-2 border-t border-border px-3 py-2">
         {waiting ? (
           <>
-            <Button size="sm" onClick={() => addToolApprovalResponse({ id: approval.id, approved: true })}>
+            <Button size="sm" disabled={!ready} onClick={() => addToolApprovalResponse({ id: approval.id, approved: true })}>
               Approve
             </Button>
             <Button size="sm" variant="ghost" onClick={() => addToolApprovalResponse({ id: approval.id, approved: false })}>

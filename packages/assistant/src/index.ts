@@ -32,6 +32,7 @@ export {
   actionTitle,
   askUserTool,
   describeInput,
+  draftIds,
   followUp,
   doneTitle,
   isToolPart,
@@ -80,3 +81,4 @@ export {
   type SchedulePlan,
 } from './automations'
 export { elapsedText, messageLayout, progressTitle, resultSummary, type MessageLayout, type StepKind, type StepOutcome, type WorkNote, type WorkStep } from './work'
+export { databaseTable, senderName } from './results'

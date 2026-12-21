@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { QueryClient } from '@tanstack/react-query'
 import { testMessage } from '../lib/testMessage'
+import { queryKeys } from '@/api/queryKeys'
 import { applyChatEvent, type MessagePages, type ThreadPages, updateOutbox } from './events'
 import { chatKeys } from './keys'
 import type { Category, Conversation, ConversationState, FollowedThread, Message, ThreadState } from './types'
@@ -345,4 +346,11 @@ test('a deleted root that stays for its replies takes the quote away too', () =>
   client.setQueryData(chatKeys.messages(W, 'c1'), pages([testMessage({ id: 'm1', replyCount: 1 }), testMessage({ id: 'm2', replyToId: 'm1', replyTo: quote })]))
   applyChatEvent(client, W, { type: 'message.updated', message: testMessage({ id: 'm1', body: '', deleted: true, replyCount: 1 }) })
   expect(find('m2')).toMatchObject({ replyToId: 'm1', replyTo: null })
+})
+
+test('resync also asks again what the assistant waits for in chat (an approval or a held answer may be among the missed)', () => {
+  const { client } = setup()
+  client.setQueryData(queryKeys.assistant.chatPrompts(W, 'c1'), [])
+  applyChatEvent(client, W, { type: 'resync' })
+  expect(client.getQueryState(queryKeys.assistant.chatPrompts(W, 'c1'))?.isInvalidated).toBe(true)
 })

@@ -13,8 +13,10 @@ export const isImage = (mediaType: string) => imageTypes.includes(mediaType)
 function readable(file: { name: string; type: string }): boolean {
   const type = file.type.toLowerCase()
   if (isImage(type) || type === 'application/pdf' || type === 'application/json' || type.startsWith('text/')) return true
+  // pickers name text files differently (`application/yaml`, `application/x-markdown`): the extension the picker
+  // offers decides, and the server checks that the bytes are text
   const name = file.name.toLowerCase()
-  return (type === '' || type === 'application/octet-stream') && textExtensions.some((ext) => name.endsWith(ext))
+  return textExtensions.some((ext) => name.endsWith(ext))
 }
 
 /** Why a file cannot be attached to a message that already has `count` files, or null when it can. */

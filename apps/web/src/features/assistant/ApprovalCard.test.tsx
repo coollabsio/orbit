@@ -1,6 +1,8 @@
 import { afterEach, expect, mock, test } from 'bun:test'
-import { render } from '@testing-library/react'
+import { render, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { QueryClient } from '@tanstack/react-query'
+import { mailKeys } from '@/features/mail/api/keys'
 import { ApprovalCard } from './ApprovalCard'
 import { stubFetch, Wrapper } from './testing'
 
@@ -74,4 +76,32 @@ test('a mail send shows the draft it sends: recipients, subject and text', async
   expect(view.getByText('lead@orbit.test')).toBeTruthy()
   expect(view.getByText('The team offsite moves to Friday.')).toBeTruthy()
   expect(view.queryByText('draft-1')).toBeNull()
+})
+
+test('a mail send can be approved only once the draft it sends is read afresh', async () => {
+  const draft = {
+    id: 'draft-1', mailbox_id: 'mailbox-1', from_address_id: 'from-1', mode: 'new', thread_id: null, parent_message_id: null,
+    to: ['member@orbit.test'], cc: [], bcc: [], subject: 'Offsite v2', body_html: '<p>New text</p>', files: [], version: 2, created_at: '', updated_at: '',
+  }
+  let answer: (response: Response) => void = () => {}
+  const requests = stubFetch((url) => {
+    if (url.pathname.endsWith('/mail/drafts/draft-1')) return new Promise<Response>((resolve) => (answer = resolve))
+    if (url.pathname.endsWith('/mail/from-addresses')) return Response.json([])
+    return undefined
+  })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // the editor read the draft before: an old copy in the cache is no preview
+  client.setQueryData(mailKeys.draft('workspace-1', 'draft-1'), { ...draft, subject: 'Offsite v1', version: 1 })
+  const view = render(
+    <Wrapper client={client}>
+      <ApprovalCard name="send_mail_draft" input={{ draft_id: 'draft-1' }} state="approval-requested" approval={{ id: 'approval-1' }} addToolApprovalResponse={mock(() => {})} />
+    </Wrapper>,
+  )
+  const approve = view.getByRole('button', { name: 'Approve' }) as HTMLButtonElement
+  expect(approve.disabled).toBe(true)
+  expect(view.queryByText('Offsite v1')).toBeNull()
+  await waitFor(() => expect(requests.some((request) => request.url.endsWith('/mail/drafts/draft-1'))).toBe(true))
+  answer(Response.json(draft))
+  expect(await view.findByText('Offsite v2')).toBeTruthy()
+  expect((view.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(false)
 })

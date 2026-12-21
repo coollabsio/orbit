@@ -12,7 +12,12 @@ import { useSaveWorkspaceLimit } from '@/features/assistant/settingsApi'
  */
 export function WorkspaceLimitForm({ workspaceId, workspaceName, saved, onSaved }: { workspaceId: string; workspaceName?: string; saved: number | null; onSaved?: () => void }) {
   const save = useSaveWorkspaceLimit(workspaceId)
-  const [value, setValue] = useState(saved === null ? '' : String(saved))
+  // the draft belongs to one workspace and the saved value it was edited from: another workspace (the settings stay
+  // mounted when the member switches) or a newer saved value starts it again
+  const from = `${workspaceId}:${saved}`
+  const [draft, setDraft] = useState({ from, value: saved === null ? '' : String(saved) })
+  const value = draft.from === from ? draft.value : saved === null ? '' : String(saved)
+  const setValue = (next: string) => setDraft({ from, value: next })
   const limit = value.trim() === '' ? null : Number(value)
   const valid = limit === null || (Number.isInteger(limit) && limit >= 0)
   const inputId = `assistant-workspace-limit-${workspaceId}`

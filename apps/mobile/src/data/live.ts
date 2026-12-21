@@ -6,6 +6,7 @@ import type { ChatEvent } from '@orbit/api/generated/types.gen'
 
 import { chatKeys, keys, type QueryKey, workspaceDataKeys } from './keys'
 import type { ConversationStateRecord, MessageRecord } from './orbit'
+import { assistantKeys } from './assistant-api'
 import { pullKeys } from './pulls-api'
 
 /** `https://orbit.example.com` → `wss://orbit.example.com/api/v1/…`. React Native's `URL` has no `protocol` setter. */
@@ -123,8 +124,9 @@ export function chatActions(event: ChatEvent, workspaceId: string): ChatAction[]
   }
 }
 
-/** Events were missed and cannot be replayed: refetch everything chat shows. */
-export const chatResyncKeys = (workspaceId: string) => chatKeys(workspaceId)
+/** Events were missed and cannot be replayed: refetch everything chat shows, and what the assistant waits for in chat
+ *  (approvals, held answers), whose `assistant` signals may be among the missed. */
+export const chatResyncKeys = (workspaceId: string): QueryKey[] => [...chatKeys(workspaceId), assistantKeys.chatPrompts(workspaceId)]
 
 /**
  * Where the live socket resumes. It sends the epoch and the number of the last event it got, so the server replays what

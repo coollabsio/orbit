@@ -59,6 +59,10 @@ conversation. A destructive call (a delete) or a call that leaves Orbit (send ma
 conversation shows what it will do, with its arguments, and **Approve** or **Deny**. Nothing the model writes changes
 these rules.
 
+A mail send shows the draft as it is now (from, to, subject and the start of the text), read again when the approval
+shows, and **Approve** waits until that read is done. When the draft changes after the member was asked, the approved
+send is not made: the assistant gets an error and asks again on the new draft.
+
 When the assistant needs a choice it cannot make (which project, which assignee), it asks with a small form that uses
 Orbit's own pickers. The run waits until the member answers.
 
@@ -119,7 +123,9 @@ With several servers on one Postgres database, a run's live answer reaches membe
 server stops it at once.
 
 A deleted conversation goes to the trash, and Orbit deletes it for good, with its messages, after 30 days. The usage
-it counted stays.
+it counted stays, and so do its runs in the workspace's and the member's limits for the month. When a member leaves a
+workspace or deletes their account, their conversations are hidden at once and deleted for good in the next hourly
+cleanup.
 
 ## Charts
 

@@ -105,16 +105,18 @@ export interface MentionMatch {
 }
 
 /**
- * Every `@Name`, `#name`, `@channel` and `@here` in typed text, in order. A name matches without regard to case, must
- * start and end at a word boundary, and the longest name wins ("@Ada Lovelace" before "@Ada"). Code is left alone.
+ * Every `@Name`, `#name`, `@channel` and `@here` in typed text, in order, and in chat (`chat`) `@Orbit`, the assistant.
+ * A name matches without regard to case, must start and end at a word boundary, and the longest name wins
+ * ("@Ada Lovelace" before "@Ada"). Code is left alone.
  */
-export function findMentions(text: string, people: readonly MentionTarget[], channels: readonly MentionTarget[]): MentionMatch[] {
+export function findMentions(text: string, people: readonly MentionTarget[], channels: readonly MentionTarget[], chat = false): MentionMatch[] {
   const byLength = (a: Candidate, b: Candidate) => b.label.length - a.label.length
   const globals: Candidate[] = [
     { label: 'channel', length: 7, target: { kind: 'global', name: 'channel' } },
     { label: 'here', length: 4, target: { kind: 'global', name: 'here' } },
-    // the assistant: a message with it asks Orbit, which answers in its thread
-    { label: 'orbit', length: 5, target: { kind: 'global', name: 'orbit' } },
+    // the assistant, in chat only: a message with it asks Orbit, which answers in its thread. Elsewhere (a task
+    // comment, a doc) `@Orbit` is the member of that name.
+    ...(chat ? [{ label: 'orbit', length: 5, target: { kind: 'global', name: 'orbit' } } satisfies Candidate] : []),
   ]
   const users = [
     ...globals,
@@ -162,7 +164,7 @@ export interface MentionSegment {
 export function mentionSegments(text: string, people: readonly MentionTarget[], channels: readonly MentionTarget[]): MentionSegment[] {
   const out: MentionSegment[] = []
   let cursor = 0
-  for (const match of findMentions(text, people, channels)) {
+  for (const match of findMentions(text, people, channels, true)) {
     if (match.start > cursor) out.push({ text: text.slice(cursor, match.start) })
     out.push({ text: text.slice(match.start, match.end), mention: match.target.kind === 'global' && match.target.name === 'orbit' ? 'orbit' : 'other' })
     cursor = match.end
@@ -177,7 +179,7 @@ const token = (target: MentionMatch['target']) => (target.kind === 'global' ? `<
 export function encodeMentions(text: string, people: readonly MentionTarget[], channels: readonly MentionTarget[]): string {
   let out = ''
   let cursor = 0
-  for (const match of findMentions(text, people, channels)) {
+  for (const match of findMentions(text, people, channels, true)) {
     out += text.slice(cursor, match.start) + token(match.target)
     cursor = match.end
   }

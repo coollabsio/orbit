@@ -6,6 +6,8 @@ export type AssistantEntity = { type: 'task' | 'doc' | 'mail_thread' | 'project'
 type PanelState = { open: boolean; conversationId: string | null }
 
 let panel: PanelState = { open: false, conversationId: null }
+/** The workspace the panel's conversation belongs to; null until `useRememberedPanel` first runs. */
+let panelWorkspace: string | null = null
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
@@ -46,15 +48,22 @@ const panelKey = (workspaceId: string) => `orbit.assistant.panel.${workspaceId}`
  */
 export function useRememberedPanel(workspaceId: string): void {
   useLayoutEffect(() => {
-    if (!panel.open && panel.conversationId === null) {
+    // another workspace (the member switched, the page stayed): its own conversation, or a new chat, never the last
+    // workspace's
+    const switched = panelWorkspace !== null && panelWorkspace !== workspaceId
+    panelWorkspace = workspaceId
+    if (switched || (!panel.open && panel.conversationId === null)) {
+      let restored = false
       try {
         const saved = JSON.parse(sessionStorage.getItem(panelKey(workspaceId)) ?? 'null') as Partial<PanelState> | null
         if (saved && typeof saved.open === 'boolean') {
           setPanel({ open: saved.open, conversationId: typeof saved.conversationId === 'string' ? saved.conversationId : null })
+          restored = true
         }
       } catch {
         // storage off or a bad value: start closed
       }
+      if (switched && !restored) setPanel({ ...panel, conversationId: null })
     }
     const save = () => {
       try {
@@ -100,5 +109,6 @@ export function tasksPageEntity(viewId: string | undefined, projectId: string | 
 /** For tests: closes the panel and forgets the conversation and the entities. */
 export function resetAssistantPanel(): void {
   entities.length = 0
+  panelWorkspace = null
   setPanel({ open: false, conversationId: null })
 }

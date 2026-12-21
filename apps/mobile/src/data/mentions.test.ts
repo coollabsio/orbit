@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { paragraphBlocks } from './docs'
-import { applyMention, encodeMentions, insertTrigger, looksLikeTaskId, mentionedUserIds, mentionQuery, mentionSegments, mentionSuggestions, mixSuggestions, rankTaskSuggestions, taskSearchText } from './mentions'
+import { applyMention, encodeMentions, insertTrigger, looksLikeTaskId, mentionedUserIds, mentionInlineContent, mentionQuery, mentionSegments, mentionSuggestions, mixSuggestions, rankTaskSuggestions, taskSearchText } from './mentions'
 
 const people = [
   { id: 'u1', name: 'Ada Lovelace', handle: 'ada' },
@@ -103,4 +103,11 @@ test('mentionSegments cuts typed text into plain runs and mentions, Orbit apart,
   ])
   expect(segments.map((s) => s.text).join('')).toBe('@Orbit ask @Ada in #general, not `@Ada`')
   expect(mentionSegments('', people, [])).toEqual([])
+})
+
+test('@Orbit is the assistant in chat only: in a task comment or a doc it is the member of that name', () => {
+  const people = [{ id: 'u9', name: 'Orbit', handle: 'orbit' }]
+  expect(mentionedUserIds('Ask @Orbit', people)).toEqual(['u9'])
+  expect(mentionInlineContent('Ask @Orbit', people)).toContainEqual(expect.objectContaining({ type: 'mention', props: expect.objectContaining({ userId: 'u9' }) }))
+  expect(encodeMentions('Ask @Orbit', [], [])).toBe('Ask <!orbit>')
 })

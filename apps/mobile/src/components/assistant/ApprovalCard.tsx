@@ -1,8 +1,8 @@
-import { actionTitle, describeInput, mailText } from '@orbit/assistant'
+import { actionTitle, describeInput, draftIds, mailText } from '@orbit/assistant'
 import type { ReactNode } from 'react'
 import { View } from 'react-native'
 
-import { useDraft, useFromAddresses } from '../../hooks/mail'
+import { useDraftPreviewsReady, useDraftPreview, useFromAddresses } from '../../hooks/mail'
 import { Button, Text } from '../../ui'
 import { EntityRefView } from './refs'
 
@@ -19,7 +19,7 @@ const value = 'text-[13px] leading-[19px]'
 
 /** A mail draft as the lines of what its send does: from, to whom, the subject and the start of the text. */
 function DraftLines({ id }: { id: string }) {
-  const draft = useDraft(id).data
+  const draft = useDraftPreview(id).data
   const from = useFromAddresses(draft?.thread_id ?? undefined).data?.find((a) => a.address_id === draft?.from_address_id)
   if (!draft) {
     return (
@@ -63,6 +63,25 @@ function DraftLines({ id }: { id: string }) {
   )
 }
 
+/** A call's arguments in words, ids as the live entities and a draft as what its send does: what an approval approves. */
+export function CallLines({ input }: { input: unknown }) {
+  const lines = describeInput(input)
+  if (!lines.length) return null
+  return (
+    <View className="gap-1.5 border-t border-border px-3 py-2">
+      {lines.map((line) =>
+        line.ref === 'draft' ? (
+          <DraftLines key={line.key} id={line.value} />
+        ) : (
+          <Line key={line.key} label={line.label}>
+            {line.ref ? line.value.split(', ').map((id) => <EntityRefView key={id} kind={line.ref!} id={id} />) : <Text className={value}>{line.value}</Text>}
+          </Line>
+        ),
+      )}
+    </View>
+  )
+}
+
 type Approval = { id: string; approved?: boolean; reason?: string }
 
 /**
@@ -85,28 +104,17 @@ export function ApprovalCard({
   closed?: boolean
   onAnswer: (reply: { id: string; approved: boolean }) => void
 }) {
-  const lines = describeInput(input)
   const waiting = state === 'approval-requested' && !closed
+  // a mail send is approved on the draft as it is now: Approve waits until it has been read afresh
+  const ready = useDraftPreviewsReady(waiting ? draftIds([input]) : [])
   return (
     <View accessibilityLabel={actionTitle(name)} className="min-w-0 rounded-lg border border-primary/40 bg-card">
       <Text className="px-3 pt-2.5 pb-2 font-noto-medium text-[14px]">{actionTitle(name)}</Text>
-      {lines.length ? (
-        <View className="gap-1.5 border-t border-border px-3 py-2">
-          {lines.map((line) =>
-            line.ref === 'draft' ? (
-              <DraftLines key={line.key} id={line.value} />
-            ) : (
-              <Line key={line.key} label={line.label}>
-                {line.ref ? line.value.split(', ').map((id) => <EntityRefView key={id} kind={line.ref!} id={id} />) : <Text className={value}>{line.value}</Text>}
-              </Line>
-            ),
-          )}
-        </View>
-      ) : null}
+      <CallLines input={input} />
       <View className="flex-row items-center gap-2 border-t border-border px-3 py-2">
         {waiting ? (
           <>
-            <Button label="Approve" size="sm" onPress={() => onAnswer({ id: approval.id, approved: true })} />
+            <Button label="Approve" size="sm" disabled={!ready} onPress={() => onAnswer({ id: approval.id, approved: true })} />
             <Button label="Deny" size="sm" variant="ghost" onPress={() => onAnswer({ id: approval.id, approved: false })} />
           </>
         ) : (

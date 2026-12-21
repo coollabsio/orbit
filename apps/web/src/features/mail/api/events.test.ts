@@ -17,6 +17,7 @@ function setup() {
     me: mailKeys.me(W),
     domains: mailKeys.domains(W),
     viewUrl: mailKeys.viewUrl(W, 'm1', false),
+    draftPreview: mailKeys.draftPreview(W, 'd1'),
     otherWorkspace: mailKeys.counts('w2'),
   }
   for (const key of Object.values(keys)) client.setQueryData(key, {})
@@ -35,7 +36,7 @@ test('thread.updated invalidates exactly the thread, the thread lists and the co
   const invalidate = spyOn(client, 'invalidateQueries')
   emitMailEvent(client, W, { type: 'thread.updated', mailbox_id: 'mb1', thread_id: 't1' })
   await settle()
-  expect(invalidated()).toEqual(['counts', 'inbox', 'label', 'search', 'thread'])
+  expect(invalidated()).toEqual(['counts', 'draftPreview', 'inbox', 'label', 'search', 'thread'])
   expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
     mailKeys.lists(W),
     mailKeys.counts(W),

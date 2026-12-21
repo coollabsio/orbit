@@ -1,5 +1,5 @@
 /** The mail queries and writes the screens share. Each reads its workspace and client from `useOrbit()`. */
-import { type InfiniteData, type QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type InfiniteData, type QueryClient, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiProblem } from '@orbit/api/problem'
 import { router } from 'expo-router'
 import { useSyncExternalStore } from 'react'
@@ -10,6 +10,7 @@ import { mailKeys, type ThreadFilter } from '../data/keys'
 import { changedThread, filterOfKey, patchRows, type ThreadChange } from '../data/mail'
 import * as mail from '../data/mail-api'
 import type { MailThreadDetail, MailThreadPage, MailThreadSummary } from '../data/mail-api'
+import type { OrbitClient } from '../data/orbit'
 import { useOrbit } from '../orbit-context'
 import { errorMessage } from '../session-context'
 
@@ -86,10 +87,23 @@ export function useOutbound(view: 'scheduled' | 'outbox', enabled = true) {
   return useQuery({ queryKey: mailKeys.outbound(workspaceId, view), queryFn: () => mail.outbound(client, workspaceId, view), enabled, staleTime: LIVE_STALE_MS })
 }
 
-/** One saved draft. */
-export function useDraft(draftId: string) {
+/** A draft as an approval of its send shows it: read again on each mount and after each mail event, never the composer's copy. */
+function draftPreviewQuery(client: OrbitClient, workspaceId: string, draftId: string) {
+  return { queryKey: mailKeys.draftPreview(workspaceId, draftId), queryFn: () => mail.draft(client, workspaceId, draftId), staleTime: 0, refetchOnMount: 'always' as const }
+}
+
+export function useDraftPreview(draftId: string) {
   const { client, workspaceId } = useOrbit()
-  return useQuery({ queryKey: mailKeys.draft(workspaceId, draftId), queryFn: () => mail.draft(client, workspaceId, draftId), staleTime: Infinity })
+  return useQuery(draftPreviewQuery(client, workspaceId, draftId))
+}
+
+/** Whether every draft has been read since the approval showed and no read is under way: Approve waits for it. */
+export function useDraftPreviewsReady(draftIds: string[]): boolean {
+  const { client, workspaceId } = useOrbit()
+  return useQueries({
+    queries: draftIds.map((id) => draftPreviewQuery(client, workspaceId, id)),
+    combine: (results) => results.every((result) => result.isSuccess && result.isFetchedAfterMount && !result.isFetching),
+  })
 }
 
 export function useFromAddresses(threadId?: string) {

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { View } from 'react-native'
 
 import { useSaveWorkspaceLimit } from '../../hooks/assistant'
+import { useOrbit } from '../../orbit-context'
 import { errorMessage } from '../../session-context'
 import { Button, Input } from '../../ui'
 import { Note } from '../settings/Shell'
@@ -12,7 +13,14 @@ import { Note } from '../settings/Shell'
  */
 export function WorkspaceLimitForm({ workspaceId, workspaceName, saved, onSaved }: { workspaceId?: string; workspaceName?: string; saved: number | null; onSaved?: () => void }) {
   const save = useSaveWorkspaceLimit(workspaceId)
-  const [value, setValue] = useState(saved === null ? '' : String(saved))
+  // the draft belongs to one workspace and the saved value it was edited from: another workspace (the settings stay
+  // mounted when the member switches) or a newer saved value starts it again
+  const { workspaceId: open } = useOrbit()
+  const target = workspaceId ?? open
+  const from = `${target}:${saved}`
+  const [draft, setDraft] = useState({ from, value: saved === null ? '' : String(saved) })
+  const value = draft.from === from ? draft.value : saved === null ? '' : String(saved)
+  const setValue = (next: string) => setDraft({ from, value: next })
   const limit = value.trim() === '' ? null : Number(value)
   const valid = limit === null || (Number.isInteger(limit) && limit >= 0)
   return (

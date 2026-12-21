@@ -1,4 +1,4 @@
-import { actionTitle, elapsedText, heldReason, promptHeading, promptsHere, type ChatPrompt } from '@orbit/assistant'
+import { actionTitle, draftIds, elapsedText, heldReason, promptHeading, promptsHere, type ChatPrompt } from '@orbit/assistant'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
@@ -9,10 +9,12 @@ import * as assistant from '../../data/assistant-api'
 import { markdownToText } from '../../data/markdown'
 import type { MessageRecord } from '../../data/orbit'
 import { useAssistantReady } from '../../hooks/assistant'
+import { useDraftPreviewsReady } from '../../hooks/mail'
 import { showError } from '../../hooks/chat'
 import { useOrbit } from '../../orbit-context'
 import { useTheme } from '../../theme'
 import { Button, Icon, Text } from '../../ui'
+import { CallLines } from '../assistant/ApprovalCard'
 import { WorkDot } from '../assistant/WorkLog'
 
 /** Orbit, the assistant: its sparkle on the accent, as on the web. */
@@ -30,27 +32,12 @@ export function openInAssistant(conversationId: string) {
   router.push({ pathname: '/assistant', params: { conversation: conversationId } })
 }
 
-/** A call's arguments as label and value, as the web's approval lists them (ids stay ids on the phone). */
-function CallLines({ input }: { input: unknown }) {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return null
-  const lines = Object.entries(input as Record<string, unknown>).filter(([, value]) => value !== null && value !== undefined && value !== '')
-  if (lines.length === 0) return null
-  return (
-    <View className="gap-1 border-t border-border px-3 py-2">
-      {lines.map(([key, value]) => (
-        <View key={key} className="flex-row gap-3">
-          <Text className="text-[12px] leading-[16px] text-muted-foreground">{key.replace(/_/g, ' ')}</Text>
-          <Text className="flex-1 text-[12px] leading-[16px]">{typeof value === 'string' ? value : JSON.stringify(value)}</Text>
-        </View>
-      ))}
-    </View>
-  )
-}
-
 function PromptCard({ prompt }: { prompt: ChatPrompt }) {
   const { client, workspaceId } = useOrbit()
   const queryClient = useQueryClient()
   const [busy, setBusy] = useState(false)
+  // a mail send is approved on the draft as it is now: Approve waits until it has been read afresh
+  const draftsReady = useDraftPreviewsReady(prompt.kind === 'approval' ? draftIds(prompt.calls.map((call) => call.input)) : [])
   const act = async (failure: string, write: () => Promise<void>) => {
     setBusy(true)
     try {
@@ -94,7 +81,7 @@ function PromptCard({ prompt }: { prompt: ChatPrompt }) {
       <View className="flex-row flex-wrap items-center gap-2 border-t border-border px-3 py-2">
         {prompt.kind === 'approval' ? (
           <>
-            <Button size="sm" label={prompt.calls.length > 1 ? 'Approve all' : 'Approve'} disabled={busy} onPress={() => approve(true)} />
+            <Button size="sm" label={prompt.calls.length > 1 ? 'Approve all' : 'Approve'} disabled={busy || !draftsReady} onPress={() => approve(true)} />
             <Button size="sm" variant="ghost" label="Deny" disabled={busy} onPress={() => approve(false)} />
           </>
         ) : null}

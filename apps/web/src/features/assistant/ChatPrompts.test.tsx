@@ -76,3 +76,26 @@ test('while Orbit answers, the asker sees it work: how long, and the thread it a
   await user.click(view.getByRole('button', { name: 'Open in assistant' }))
   expect(view.getByTestId('panel').textContent).toBe('a4')
 })
+
+test('an approval of a mail send waits for the draft and shows what goes out', async () => {
+  const send = { ...base, run_id: 'r4', conversation_id: 'a4', thread_root_id: 'm4', kind: 'approval', calls: [{ id: 'k3', tool: 'send_mail_draft', input: { draft_id: 'draft-1' } }] }
+  const draft = {
+    id: 'draft-1', mailbox_id: 'mailbox-1', from_address_id: 'from-1', mode: 'new', thread_id: null, parent_message_id: null,
+    to: ['member@orbit.test'], cc: [], bcc: [], subject: 'Offsite', body_html: '<p>Friday</p>', files: [], version: 1, created_at: '', updated_at: '',
+  }
+  let answer: (response: Response) => void = () => {}
+  const requests = stubFetch(ready, (url) => {
+    if (url.pathname.endsWith('/assistant/chat/prompts')) return Response.json({ prompts: [send] })
+    if (url.pathname.endsWith('/mail/drafts/draft-1')) return new Promise<Response>((resolve) => (answer = resolve))
+    if (url.pathname.endsWith('/mail/from-addresses')) return Response.json([])
+    return undefined
+  })
+  const view = render(<Wrapper><ChatPrompts conversationId="c1" threadRootId="m4" /></Wrapper>)
+  await view.findByText('Loading the draft…')
+  expect((view.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(true)
+  await waitFor(() => expect(requests.some((request) => request.url.endsWith('/mail/drafts/draft-1'))).toBe(true))
+  answer(Response.json(draft))
+  expect(await view.findByText('Offsite')).toBeTruthy()
+  expect(view.getByText('member@orbit.test')).toBeTruthy()
+  await waitFor(() => expect((view.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(false))
+})

@@ -1,4 +1,4 @@
-import { doneTitle, priorityNames, runAt } from '@orbit/assistant'
+import { databaseTable, doneTitle, priorityNames, runAt, senderName } from '@orbit/assistant'
 import { router } from 'expo-router'
 import { type ComponentType, type ReactNode, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
@@ -174,11 +174,8 @@ function MemberList({ output }: RendererProps) {
   )
 }
 
-/** The first sender: their name, else their address. */
-const senderOf = (message: Row): string => {
-  const from = asRows(message.from)[0] ?? {}
-  return text(from.name) || text(from.address)
-}
+/** The first sender of a thread, or the sender of one message: their name, else their address. */
+const senderOf = (message: Row): string => senderName(message.from)
 
 function MailThreadList({ output }: RendererProps) {
   const threads = itemsOf(output)
@@ -259,14 +256,13 @@ function CommentCard({ output }: RendererProps) {
   return <ResultCard><Comment comment={asRecord(output)} /></ResultCard>
 }
 
-const maxColumns = 6
 const maxRows = 50
-const cell = (value: unknown) => (value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value))
 
-/** Rows of a database view, as a table of their first columns that scrolls sideways. */
+/** Rows of a database view, as a table of their title and first properties that scrolls sideways. */
 function DatabaseRows({ output }: RendererProps) {
   const rows = itemsOf(output)
-  const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))].filter((key) => key !== 'id').slice(0, maxColumns)
+  const table = databaseTable(rows)
+  const columns = table.columns
   return (
     <ResultCard title={count(rows.length, 'row', 'rows')}>
       {rows.length ? (
@@ -275,9 +271,9 @@ function DatabaseRows({ output }: RendererProps) {
             <View className="flex-row">
               {columns.map((column) => <Text key={column} numberOfLines={1} className="w-32 px-3 py-1.5 font-noto-medium text-[12px] text-muted-foreground">{column}</Text>)}
             </View>
-            {rows.slice(0, maxRows).map((row, i) => (
+            {table.rows.slice(0, maxRows).map((cells, i) => (
               <View key={i} className="flex-row border-t border-border">
-                {columns.map((column) => <Text key={column} numberOfLines={1} className="w-32 px-3 py-1.5 text-[12px]">{cell(row[column])}</Text>)}
+                {cells.map((value, column) => <Text key={columns[column]} numberOfLines={1} className="w-32 px-3 py-1.5 text-[12px]">{value}</Text>)}
               </View>
             ))}
           </View>

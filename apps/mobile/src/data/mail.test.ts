@@ -121,3 +121,11 @@ test('the words of a mail search are marked where a word starts with them, as on
   expect(marked('You are invited to the invite', ['inviting'])).toEqual(['invited', 'invite'])
   expect(marked('A busy bus used by us', ['used'])).toEqual(['used'])
 })
+
+test('a mail event refreshes the drafts an approval shows', () => {
+  const preview = mailKeys.draftPreview('w', 'd1')
+  const keys = mailEventKeys({ type: 'outbound.updated', mailbox_id: 'm', outbound_id: 'o' }, 'w')
+  expect(keys.some((key) => key.every((part, i) => part === preview[i]))).toBe(true)
+  // the composer's copy is not a preview: a read does not replace what is being typed
+  expect(keys.some((key) => key.every((part, i) => part === mailKeys.draft('w', 'd1')[i]))).toBe(false)
+})

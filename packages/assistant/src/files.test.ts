@@ -44,3 +44,10 @@ test('a message of files only goes out without a text part', () => {
   expect(outgoingMessage('', files)).toEqual({ files })
   expect(outgoingMessage('Hi', [])).toEqual({ text: 'Hi', files: [] })
 })
+
+test('a text file the picker offers is taken whatever type the picker reports; the server checks the bytes', () => {
+  expect(fileRefusal({ name: 'config.yaml', type: 'application/yaml' }, 0)).toBeNull()
+  expect(fileRefusal({ name: 'notes.MD', type: 'application/x-markdown' }, 0)).toBeNull()
+  expect(fileRefusal({ name: 'app.log', type: 'application/x-log' }, 0)).toBeNull()
+  expect(fileRefusal({ name: 'setup.exe', type: 'application/x-msdownload' }, 0)).toBe('The assistant reads images, PDFs and text files.')
+})

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { chatActions, githubPullKeys, LiveCursor, parseLiveFrame, parseWorkspaceEvent, socketUrl, workspaceEventKeys } from './live'
+import { assistantKeys } from './assistant-api'
+import { chatActions, chatResyncKeys, githubPullKeys, LiveCursor, parseLiveFrame, parseWorkspaceEvent, socketUrl, workspaceEventKeys } from './live'
 import type { MessageRecord } from './orbit'
 
 test('socket urls swap the scheme and encode the query', () => {
@@ -84,4 +85,8 @@ test('a mixed event refreshes the workspace data and the pull requests; a resync
   expect(githubPullKeys(mixed, 'w').length).toBe(3)
   const resync = parseWorkspaceEvent('{"version":1,"kind":"resync_required","sequence":"3","github_only":true}')!
   expect(workspaceEventKeys(resync, 'w').length).toBeGreaterThan(5)
+})
+
+test('a resync also asks again what the assistant waits for in chat (an approval or a held answer may be among the missed)', () => {
+  expect(chatResyncKeys('w1')).toContainEqual(assistantKeys.chatPrompts('w1'))
 })
