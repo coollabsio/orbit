@@ -293,3 +293,28 @@ func TestStepThatStopsSendingFails(t *testing.T) {
 		t.Fatal("the step still waits for a provider that stopped sending")
 	}
 }
+
+// A model that thinks in silence before its first word (hidden reasoning) is not a provider that stopped sending:
+// the wait for the first chunk is longer than the wait between chunks.
+func TestStepWaitsLongerForTheFirstChunk(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.(http.Flusher).Flush()
+		time.Sleep(600 * time.Millisecond) // it reasons before it says anything
+		_, _ = w.Write([]byte(`data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"role":"assistant","content":"Hi"},"finish_reason":null}]}` + "\n\n" +
+			`data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}` + "\n\n" +
+			"data: [DONE]\n\n"))
+	}))
+	t.Cleanup(server.Close)
+	beforeStall, beforeFirst := stallAfter, firstChunkWithin
+	stallAfter, firstChunkWithin = 200*time.Millisecond, 3*time.Second
+	t.Cleanup(func() { stallAfter, firstChunkWithin = beforeStall, beforeFirst })
+	m, err := Open(Config{Provider: OpenAICompatible, BaseURL: server.URL, APIKey: "k", Model: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Step(context.Background(), Request{System: "You are Orbit.", Messages: []wire.Message{userMessage(t, "hi")}},
+		func(wire.Chunk) {}); err != nil {
+		t.Fatalf("err = %v, want the answer", err)
+	}
+}

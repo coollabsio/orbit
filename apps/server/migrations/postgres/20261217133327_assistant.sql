@@ -110,6 +110,8 @@ CREATE TABLE assistant_runs (
     -- then where it went.
     chat_reply TEXT CHECK (chat_reply IS NULL OR chat_reply IN ('held', 'posted', 'private')),
     started_at BIGINT NOT NULL,
+    -- When an answer to its approval or question last resumed the run: its clock counts from here.
+    resumed_at BIGINT,
     ended_at BIGINT
 );
 CREATE INDEX assistant_runs_conversation ON assistant_runs(conversation_id, status);

@@ -18,6 +18,10 @@ func TestDecide(t *testing.T) {
 		// A destructive hint wins over a read-only one: parking is the safe side.
 		{mcp.ToolDef{Name: "odd", Annotations: mcp.Annotations{ReadOnly: true, Destructive: true}}, DecidePark},
 		{mcp.ToolDef{Name: ToolAskUser}, DecideClient},
+		// a schedule runs unattended as the member: creating or changing one waits for them
+		{mcp.ToolDef{Name: ToolCreateAutomation, Group: automationGroup}, DecidePark},
+		{mcp.ToolDef{Name: ToolUpdateAutomation, Group: automationGroup}, DecidePark},
+		{mcp.ToolDef{Name: ToolListAutomations, Group: automationGroup, Annotations: mcp.Annotations{ReadOnly: true}}, DecideRun},
 	} {
 		if got := Decide(c.def); got != c.want {
 			t.Errorf("Decide(%s) = %v, want %v", c.def.Name, got, c.want)

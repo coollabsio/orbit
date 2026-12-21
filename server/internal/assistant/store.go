@@ -106,7 +106,17 @@ type RunRow struct {
 	Model          string
 	Error          string
 	StartedAt      int64
-	EndedAt        int64
+	// ResumedAt is when an answer last resumed the run (0: never); the run's clock counts from it.
+	ResumedAt int64
+	EndedAt   int64
+}
+
+// clockStart is where the run's clock counts from: the waits for the member are not work.
+func (r RunRow) clockStart() int64 {
+	if r.ResumedAt != 0 {
+		return r.ResumedAt
+	}
+	return r.StartedAt
 }
 
 // UsageRow is one model call.
@@ -526,28 +536,29 @@ func (s *Store) UpdateRun(ctx context.Context, tx *sql.Tx, r RunRow) error {
 		r.EndedAt = int64(timestamp.Now())
 	}
 	_, err := tx.ExecContext(ctx, "UPDATE assistant_runs SET status = $2, server_id = $3, steps = $4, pending = $5, "+
-		"error = $6, ended_at = $7 WHERE id = $1", r.ID, r.Status, r.ServerID, r.Steps, nullJSON(r.Pending),
-		nullString(r.Error), nullMillis(r.EndedAt))
+		"error = $6, ended_at = $7, resumed_at = $8 WHERE id = $1", r.ID, r.Status, r.ServerID, r.Steps,
+		nullJSON(r.Pending), nullString(r.Error), nullMillis(r.EndedAt), nullMillis(r.ResumedAt))
 	return err
 }
 
 const runColumns = "id, conversation_id, workspace_id, user_id, origin, status, server_id, steps, pending, key_source, " +
-	"provider, model, error, started_at, ended_at"
+	"provider, model, error, started_at, ended_at, resumed_at"
 
 func scanRun(row interface{ Scan(...any) error }) (RunRow, error) {
 	var (
 		r            RunRow
 		pending, msg sql.NullString
 		ended        sql.NullInt64
+		resumed      sql.NullInt64
 	)
 	if err := row.Scan(&r.ID, &r.ConversationID, &r.WorkspaceID, &r.UserID, &r.Origin, &r.Status, &r.ServerID, &r.Steps,
-		&pending, &r.KeySource, &r.Provider, &r.Model, &msg, &r.StartedAt, &ended); err != nil {
+		&pending, &r.KeySource, &r.Provider, &r.Model, &msg, &r.StartedAt, &ended, &resumed); err != nil {
 		return r, err
 	}
 	if pending.Valid {
 		r.Pending = json.RawMessage(pending.String)
 	}
-	r.Error, r.EndedAt = msg.String, ended.Int64
+	r.Error, r.EndedAt, r.ResumedAt = msg.String, ended.Int64, resumed.Int64
 	return r, nil
 }
 

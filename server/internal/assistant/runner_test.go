@@ -713,6 +713,40 @@ func TestRecoverMarksOwnRunsInterrupted(t *testing.T) {
 	})
 }
 
+// A run that another server took after Recover read it (a member answered its approval there) stays that server's.
+func TestRecoverLeavesARunAnotherServerTook(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0)
+		conv, err := h.store.CreateConversation(h.ctx, h.f.ws, h.f.owner, DefaultTitle)
+		if err != nil {
+			t.Fatal(err)
+		}
+		row := RunRow{ID: id.New(), ConversationID: conv.ID, WorkspaceID: h.f.ws, UserID: h.f.owner, Origin: OriginPanel,
+			Status: RunRunning, ServerID: "dead", KeySource: KeyInstance, Provider: "anthropic", Model: "claude-x"}
+		tx, err := database.WorkspaceTransaction(h.ctx, h.f.ws.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := h.store.CreateRun(h.ctx, tx, row); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		stale := h.run(row.ID)
+		if _, err := database.Pool().ExecContext(h.ctx, "UPDATE assistant_runs SET server_id = $2 WHERE id = $1", row.ID,
+			"alive"); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.runner.mark(h.ctx, stale, RunInterrupted, msgRestarted); err != nil {
+			t.Fatal(err)
+		}
+		if got := h.run(row.ID); got.Status != RunRunning || got.ServerID != "alive" {
+			t.Errorf("run = %s on %s, want running on alive", got.Status, got.ServerID)
+		}
+	})
+}
+
 func TestUsageRowPerModelCall(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		h := newHarness(t, database, 0,
@@ -988,9 +1022,11 @@ func TestRecoverMarksTheMessageInterrupted(t *testing.T) {
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
-		row := h.run(runID)
-		row.ServerID = "dead"
-		if err := h.runner.mark(h.ctx, row, RunInterrupted, msgRestarted); err != nil {
+		if _, err := database.Pool().ExecContext(h.ctx, "UPDATE assistant_runs SET server_id = $2 WHERE id = $1", runID,
+			"dead"); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.runner.mark(h.ctx, h.run(runID), RunInterrupted, msgRestarted); err != nil {
 			t.Fatal(err)
 		}
 		close(block)
@@ -1138,6 +1174,32 @@ func TestTooLargeToolResultIsRefused(t *testing.T) {
 	})
 }
 
+// The calls of one step share the budget of one result: five large results at once would crowd out the context.
+func TestStepResultsShareOneBudget(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0,
+			model.FakeStep{Calls: []model.ToolCall{fakeCall("c1", "list_projects", `{}`)}},
+			model.FakeStep{Text: "One."})
+		createProject(t, h.store, h.box, h.f.ws, h.f.owner, "Engineering", "ENG")
+		h.start("List my projects", nil)
+		one := len(toolParts(h.answer())["c1"].Output)
+
+		h.newConversation()
+		h.fake.Steps = append(h.fake.Steps,
+			model.FakeStep{Calls: []model.ToolCall{fakeCall("c2", "list_projects", `{}`), fakeCall("c3", "list_projects", `{}`)}},
+			model.FakeStep{Text: "Two."})
+		h.runner.outputLimit = one * 3 / 2
+		h.start("List them twice", nil)
+		tools := toolParts(h.answer())
+		if tools["c2"].State != wire.ToolOutputAvailable {
+			t.Errorf("first call = %+v", tools["c2"])
+		}
+		if third := tools["c3"]; third.State != wire.ToolOutputError || third.ErrorText == nil || !strings.Contains(*third.ErrorText, "too large") {
+			t.Errorf("second call = %+v", third)
+		}
+	})
+}
+
 // The data-run part says when the run started, so every client counts its time from the same moment.
 func TestRunMarkSaysWhenTheRunStarted(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
@@ -1146,6 +1208,61 @@ func TestRunMarkSaysWhenTheRunStarted(t *testing.T) {
 		mark, ok := markOf(h.answer(), runID)
 		if started := h.run(runID).StartedAt; !ok || started == 0 || mark.Started != started {
 			t.Errorf("data-run = %+v, run started %d", mark, started)
+		}
+	})
+}
+
+// The clock of a run that waited for approval counts from the answer: the hours it waited are not work.
+func TestResumedRunClockStartsAtTheAnswer(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0)
+		taskID, version := h.task("Old task")
+		runID := destructive(h, taskID, version, model.FakeStep{Text: "Deleted."})
+		started := h.run(runID).StartedAt
+		later := time.Now().Add(3 * time.Hour)
+		h.runner.now = func() time.Time { return later }
+		if _, err := h.runner.Continue(h.ctx, h.conv, h.respond(true)); err != nil {
+			t.Fatal(err)
+		}
+		h.runner.Wait()
+		run := h.run(runID)
+		if run.StartedAt != started || run.ResumedAt != later.UnixMilli() {
+			t.Errorf("run started %d resumed %d, want %d and %d", run.StartedAt, run.ResumedAt, started, later.UnixMilli())
+		}
+		if mark, ok := markOf(h.answer(), runID); !ok || mark.Started != later.UnixMilli() {
+			t.Errorf("data-run = %+v, want started %d", mark, later.UnixMilli())
+		}
+	})
+}
+
+// A Stop that comes while a step's tools run ends the run: a call of the same step that waits for approval does not
+// park it.
+func TestStopDuringToolsDoesNotPark(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		box := toolbox(database)
+		entered, release := make(chan struct{}), make(chan struct{})
+		box.Register(mcp.ToolDef{Name: "slow_read", Group: "test", Core: true, Annotations: mcp.Annotations{ReadOnly: true},
+			InputSchema: json.RawMessage(`{"type":"object"}`), Description: "A read that waits."},
+			func(context.Context, *apitokens.Principal, json.RawMessage) (any, error) {
+				close(entered)
+				<-release
+				return map[string]any{"ok": true}, nil
+			})
+		h := newHarnessWith(t, database, box, 0, model.FakeStep{Calls: []model.ToolCall{fakeCall("c1", "slow_read", `{}`),
+			fakeCall("c2", ToolCreateAutomation, `{"name":"Hourly","instruction":"x","schedule":"0 * * * *"}`)}})
+		runID, err := h.runner.Start(h.ctx, StartInput{WorkspaceID: h.f.ws, UserID: h.f.owner, ConversationID: h.conv,
+			Message: userMessage("hi"), Trigger: OriginPanel})
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-entered
+		if err := h.runner.Cancel(h.ctx, h.conv); err != nil {
+			t.Fatal(err)
+		}
+		close(release)
+		h.runner.Wait()
+		if run := h.run(runID); run.Status != RunCancelled || len(run.Pending) != 0 {
+			t.Fatalf("run = %+v", run)
 		}
 	})
 }

@@ -357,7 +357,8 @@ func answerWords(m wire.Message) (texts []string, ui bool) {
 			}
 		case wire.ToolPart:
 			if p.ToolName == ToolShowUI {
-				ui = true
+				// a view that failed showed nothing
+				ui = ui || p.State == wire.ToolOutputAvailable
 			} else {
 				texts = nil
 			}
@@ -365,8 +366,12 @@ func answerWords(m wire.Message) (texts []string, ui bool) {
 			if p.DataName == "stopped" {
 				var stopped struct{ Steps int }
 				_ = json.Unmarshal(p.Data, &stopped)
-				return []string{fmt.Sprintf("Stopped after %d steps before answering. Open it in the assistant to continue.",
-					stopped.Steps)}, false
+				noun := "steps"
+				if stopped.Steps == 1 {
+					noun = "step"
+				}
+				return []string{fmt.Sprintf("Stopped after %d %s before answering. Open it in the assistant to continue.",
+					stopped.Steps, noun)}, false
 			}
 		}
 	}
@@ -529,7 +534,7 @@ type ChatPrompt struct {
 // Prompts are what waits for user in the chat conversation where, oldest first.
 func (c *Chat) Prompts(ctx context.Context, ws, user, where id.ID) ([]ChatPrompt, error) {
 	rows, err := c.runner.store.db.Pool().QueryContext(ctx, "SELECT r.id, r.conversation_id, c.chat_thread_root_id, "+
-		"r.status, r.pending, r.started_at FROM assistant_runs r JOIN assistant_conversations c ON c.id = r.conversation_id "+
+		"r.status, r.pending, COALESCE(r.resumed_at, r.started_at) FROM assistant_runs r JOIN assistant_conversations c ON c.id = r.conversation_id "+
 		"WHERE c.workspace_id = $1 AND c.user_id = $2 AND c.chat_conversation_id = $3 AND c.deleted_at IS NULL "+
 		"AND r.origin = $4 AND (r.status IN ($5, $6, $7) OR r.chat_reply = $8) ORDER BY r.started_at, r.id",
 		ws, user, where, OriginChat, RunAwaitingApproval, RunAwaitingInput, RunRunning, replyHeld)

@@ -143,6 +143,8 @@ func TestAutomationLimit(t *testing.T) {
 	})
 }
 
+// A schedule runs as the member, unattended, until they stop it: text the run read (a task, a doc, a mail) could
+// ask for one, so creating or changing it waits for the member's approval.
 func TestCreateAutomationTool(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		h := newHarness(t, database, 0,
@@ -152,13 +154,23 @@ func TestCreateAutomationTool(t *testing.T) {
 		if _, err := database.Pool().ExecContext(h.ctx, "UPDATE users SET timezone = 'Europe/Berlin' WHERE id = $1", h.f.owner); err != nil {
 			t.Fatal(err)
 		}
-		h.start("Every Monday at 9 summarize my week", nil)
+		runID := h.start("Every Monday at 9 summarize my week", nil)
+		if run := h.run(runID); run.Status != RunAwaitingApproval {
+			t.Fatalf("run = %+v", run)
+		}
+		if list, _ := h.store.ListAutomations(h.ctx, h.f.ws, h.f.owner); len(list) != 0 {
+			t.Fatalf("created before approval: %+v", list)
+		}
+		if _, err := h.runner.Continue(h.ctx, h.conv, h.respond(true)); err != nil {
+			t.Fatal(err)
+		}
+		h.runner.Wait()
 		list, err := h.store.ListAutomations(h.ctx, h.f.ws, h.f.owner)
 		if err != nil || len(list) != 1 || list[0].Timezone != "Europe/Berlin" || list[0].Schedule != "0 9 * * 1" || !list[0].Enabled {
 			t.Fatalf("automations = %+v, %v", list, err)
 		}
 		tool := toolParts(h.answer())["c1"]
-		if string(tool.ToolMetadata["renders"]) != `"AutomationReceipt"` || string(tool.ToolMetadata["decision"]) != `"receipt"` {
+		if string(tool.ToolMetadata["renders"]) != `"AutomationReceipt"` || string(tool.ToolMetadata["decision"]) != `"park"` {
 			t.Errorf("metadata = %s", tool.ToolMetadata)
 		}
 		if !strings.Contains(string(tool.Output), `"schedule_text":"Mondays at 9:00 (Berlin time)"`) {
@@ -180,12 +192,18 @@ func TestAutomationToolsListAndUpdate(t *testing.T) {
 			{Calls: []model.ToolCall{fakeCall("c2", ToolUpdateAutomation, fmt.Sprintf(`{"automation_id":%q,"enabled":false}`, a.ID))}},
 			{Calls: []model.ToolCall{fakeCall("c3", ToolUpdateAutomation, `{"automation_id":"nope","enabled":false}`)}},
 			{Text: "Paused."}}
-		h.start("Pause my standup automation", nil)
+		runID := h.start("Pause my standup automation", nil)
+		for h.run(runID).Status == RunAwaitingApproval {
+			if _, err := h.runner.Continue(h.ctx, h.conv, h.respond(true)); err != nil {
+				t.Fatal(err)
+			}
+			h.runner.Wait()
+		}
 		parts := toolParts(h.answer())
 		if string(parts["c1"].ToolMetadata["decision"]) != `"run"` || !strings.Contains(string(parts["c1"].Output), a.ID.String()) {
 			t.Errorf("list = %s %s", parts["c1"].ToolMetadata, parts["c1"].Output)
 		}
-		if string(parts["c2"].ToolMetadata["decision"]) != `"receipt"` {
+		if string(parts["c2"].ToolMetadata["decision"]) != `"park"` {
 			t.Errorf("update metadata = %s", parts["c2"].ToolMetadata)
 		}
 		if parts["c3"].ErrorText == nil || *parts["c3"].ErrorText != "There is no such automation." {

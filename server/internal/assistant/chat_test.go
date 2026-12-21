@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/coollabsio/orbit/server/internal/assistant/model"
+	"github.com/coollabsio/orbit/server/internal/assistant/wire"
 	"github.com/coollabsio/orbit/server/internal/chat"
 	"github.com/coollabsio/orbit/server/internal/httpx"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
@@ -739,4 +740,23 @@ func TestChatPromptSaysOrbitIsWorking(t *testing.T) {
 			t.Fatalf("prompts after the answer: %+v", prompts)
 		}
 	})
+}
+
+// A view that failed showed nothing, so the answer in chat does not send readers to the assistant for it; a stop
+// after one step says "step".
+func TestAnswerTextLeavesOutAFailedView(t *testing.T) {
+	failed := wire.Message{Parts: []wire.Part{wire.TextPart{Text: "You have 3 tasks."},
+		wire.ToolPart{ToolName: ToolShowUI, State: wire.ToolOutputError}}}
+	if text := answerText(failed); text != "You have 3 tasks." {
+		t.Errorf("answer = %q", text)
+	}
+	shown := wire.Message{Parts: []wire.Part{wire.TextPart{Text: "You have 3 tasks."},
+		wire.ToolPart{ToolName: ToolShowUI, State: wire.ToolOutputAvailable}}}
+	if text := answerText(shown); !strings.Contains(text, "Open in the assistant") {
+		t.Errorf("answer = %q", text)
+	}
+	stopped := wire.Message{Parts: []wire.Part{wire.DataPart{DataName: "stopped", Data: json.RawMessage(`{"steps":1}`)}}}
+	if text := answerText(stopped); !strings.HasPrefix(text, "Stopped after 1 step before") {
+		t.Errorf("answer = %q", text)
+	}
 }

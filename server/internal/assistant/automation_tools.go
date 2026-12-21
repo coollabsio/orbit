@@ -11,8 +11,9 @@ import (
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 )
 
-// The automation tools (spec §8): ordinary writes with a receipt that says the schedule in words. They are core: a
-// member asks for a schedule in any conversation.
+// The automation tools (spec §8): writes that wait for the member's approval (Decide), with a receipt that says the
+// schedule in words. They are core: a member asks for a schedule in any conversation, but not in an automation's own
+// run, so a run cannot make or change schedules.
 const (
 	ToolCreateAutomation = "create_automation"
 	ToolListAutomations  = "list_automations"

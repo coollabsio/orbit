@@ -53,6 +53,16 @@ type notice struct {
 	WorkspaceMatch bool
 }
 
+// automationConversation is a conversation of the automation, as its runs make.
+func (h *harness) automationConversation(automation id.ID) id.ID {
+	h.t.Helper()
+	conv, err := h.store.createAutomationConversation(h.ctx, h.f.ws, h.f.owner, automation, "Run")
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return conv
+}
+
 func (h *harness) notices() []notice {
 	h.t.Helper()
 	rows, err := h.db.Pool().QueryContext(h.ctx, "SELECT assistant_conversation_id, assistant_notice, assistant_title, "+
@@ -241,6 +251,22 @@ func TestAutomationApprovalNotifies(t *testing.T) {
 		h.runner.Wait()
 		if notices := h.notices(); len(notices) != 1 {
 			t.Fatalf("a run that changed something sent its answer too: %+v", notices)
+		}
+	})
+}
+
+// A server that stops in the middle of a run is not the automation's fault: the run counts as no failure.
+func TestInterruptedAutomationRunIsNoFailure(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0)
+		a := h.dueAutomation("Summarize my week")
+		for range automationFailureLimit {
+			h.runner.automationSettled(RunRow{Origin: OriginAutomation, Status: RunInterrupted, WorkspaceID: h.f.ws,
+				UserID: h.f.owner, ConversationID: h.automationConversation(a.ID)})
+		}
+		after, _ := h.store.GetAutomation(h.ctx, h.f.ws, h.f.owner, a.ID)
+		if after.Failures != 0 || !after.Enabled {
+			t.Fatalf("after interrupted runs: %+v", after)
 		}
 	})
 }

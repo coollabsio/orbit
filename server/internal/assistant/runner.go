@@ -201,6 +201,7 @@ type runState struct {
 	page     string
 	usage    []model.Usage
 	saves    int                         // the saves of the message, as its data-run part counts them
+	output   int                         // the bytes of the results of the step's calls so far
 	undo     []undoRecord                // the inverses of the writes since the last save
 	memory   bool                        // the member has memory on: the memory tools are offered
 	files    map[string]*modelFileSource // the member's files the model reads, by URL (modelFiles)
@@ -432,7 +433,7 @@ func (r *Runner) launch(ctx context.Context, release func(), st *runState, prelu
 	go func() {
 		defer release()
 		emit := func(c wire.Chunk) { r.emit(st, c) }
-		emit(markChunk(st.row.ID, RunRunning, st.saves, "", st.row.StartedAt))
+		emit(markChunk(st.row.ID, RunRunning, st.saves, "", st.row.clockStart()))
 		prelude(ctx, emit)
 		r.loop(ctx, st, emit)
 	}()
@@ -451,7 +452,8 @@ func (r *Runner) loop(ctx context.Context, st *runState, emit func(wire.Chunk)) 
 			r.fail(ctx, st, err)
 			return
 		}
-		offered, tools := r.tools(p, st.loaded, st.memory, st.shared)
+		// a run of an automation makes no schedules: text it read cannot set up another unattended run
+		offered, tools := r.tools(p, st.loaded, st.memory, st.shared || st.row.Origin == OriginAutomation)
 		emit(wire.Chunk{Type: wire.ChunkStartStep})
 		mark := len(st.chunks)
 		messages := forModel(append(slices.Clone(st.history), r.current(st)), modelBudget-fileTextBudget)
@@ -464,12 +466,17 @@ func (r *Runner) loop(ctx context.Context, st *runState, emit func(wire.Chunk)) 
 		st.row.Steps++
 		st.usage = append(st.usage, result.Usage)
 		var parked []pendingCall
+		st.output = 0
 		for _, c := range result.Calls {
 			if call := r.execute(ctx, st, p, offered, c, emit); call != nil {
 				parked = append(parked, *call)
 			}
 		}
 		emit(wire.Chunk{Type: wire.ChunkFinishStep})
+		if ctx.Err() != nil { // a Stop that came while the step's tools ran
+			r.fail(ctx, st, ctx.Err())
+			return
+		}
 		if len(parked) > 0 {
 			r.park(ctx, st, parked)
 			return
@@ -495,13 +502,14 @@ func (r *Runner) current(st *runState) wire.Message {
 }
 
 // tools are the tools a step offers: the core set and the loaded groups, as p may call them. The member's memories
-// and automations are private, so a shared run (its answer goes to a channel) offers neither.
-func (r *Runner) tools(p *apitokens.Principal, loaded []string, memory, shared bool) (map[string]mcp.ToolDef, []model.Tool) {
+// and automations are private, so a shared run (its answer goes to a channel) offers neither; noSchedules leaves the
+// automation tools out.
+func (r *Runner) tools(p *apitokens.Principal, loaded []string, memory, noSchedules bool) (map[string]mcp.ToolDef, []model.Tool) {
 	offered := map[string]mcp.ToolDef{}
 	var tools []model.Tool
 	for _, def := range r.toolbox.List(p) {
 		if (!def.Core && !slices.Contains(loaded, def.Group)) || (!memory && def.Group == memoryGroup) ||
-			(shared && def.Group == automationGroup) {
+			(noSchedules && def.Group == automationGroup) {
 			continue
 		}
 		offered[def.Name] = def
@@ -650,11 +658,18 @@ func (r *Runner) run(ctx context.Context, st *runState, p *apitokens.Principal, 
 		return
 	}
 	output, text := toolOutput(out)
-	if !isError && len(output) > r.outputLimit {
-		toolError(emit, callID, fmt.Sprintf("The result is too large (%d KB; at most %d KB). Ask for less: use a "+
-			"filter, a smaller limit or the next page.", (len(output)+999)/1000, r.outputLimit/1000))
+	// the calls of one step share one result's budget
+	if !isError && st.output+len(output) > r.outputLimit {
+		if st.output == 0 {
+			toolError(emit, callID, fmt.Sprintf("The result is too large (%d KB; at most %d KB). Ask for less: use a "+
+				"filter, a smaller limit or the next page.", (len(output)+999)/1000, r.outputLimit/1000))
+		} else {
+			toolError(emit, callID, fmt.Sprintf("The results of this step are too large together (%d KB; at most %d KB). "+
+				"Ask for less, or make this call in the next step.", (st.output+len(output)+999)/1000, r.outputLimit/1000))
+		}
 		return
 	}
+	st.output += len(output)
 	if isError {
 		if text == "" {
 			text = "The tool failed."
@@ -755,7 +770,7 @@ func positiveZero(value any) any {
 // is false when the run was ended by someone else meanwhile (cancelled from another server): the loop stops.
 func (r *Runner) save(ctx context.Context, st *runState, status string, parked *pending, errText string) bool {
 	st.saves++
-	r.emit(st, markChunk(st.row.ID, status, st.saves, errText, st.row.StartedAt))
+	r.emit(st, markChunk(st.row.ID, status, st.saves, errText, st.row.clockStart()))
 	message := r.current(st)
 	stored, err := toStored(message)
 	if err != nil {
@@ -1022,6 +1037,7 @@ func (r *Runner) Continue(ctx context.Context, conv id.ID, answers wire.Message)
 	defer tx.Rollback()
 	claimed := *row
 	claimed.Status, claimed.Pending, claimed.ServerID = RunRunning, nil, r.serverID
+	claimed.ResumedAt = r.now().UnixMilli()
 	ok, err := r.store.updateRunIf(ctx, tx, claimed, row.Status)
 	if err != nil {
 		return id.ID{}, err
@@ -1285,7 +1301,7 @@ func (r *Runner) mark(ctx context.Context, row RunRow, status, reason string) er
 	defer tx.Rollback()
 	from := row.Status
 	row.Status, row.Error = status, reason
-	if ok, err := r.store.updateRunIf(ctx, tx, row, from); err != nil || !ok {
+	if ok, err := r.store.updateRunIf(ctx, tx, row, from, row.ServerID); err != nil || !ok {
 		return err
 	}
 	if err := r.closeRun(ctx, tx, row); err != nil {
@@ -1400,13 +1416,20 @@ func fromStoredAll(messages []Message) ([]wire.Message, error) {
 }
 
 // updateRunIf is UpdateRun when the run's status is still from; false when it changed meanwhile.
-func (s *Store) updateRunIf(ctx context.Context, tx *sql.Tx, r RunRow, from string) (bool, error) {
+func (s *Store) updateRunIf(ctx context.Context, tx *sql.Tx, r RunRow, from string, fromServer ...string) (bool, error) {
 	if finished(r.Status) && r.EndedAt == 0 {
 		r.EndedAt = time.Now().UnixMilli()
 	}
-	result, err := tx.ExecContext(ctx, "UPDATE assistant_runs SET status = $2, server_id = $3, steps = $4, pending = $5, "+
-		"error = $6, ended_at = $7 WHERE id = $1 AND status = $8", r.ID, r.Status, r.ServerID, r.Steps, nullJSON(r.Pending),
-		nullString(r.Error), nullMillis(r.EndedAt), from)
+	query := "UPDATE assistant_runs SET status = $2, server_id = $3, steps = $4, pending = $5, error = $6, ended_at = $7, " +
+		"resumed_at = $9 WHERE id = $1 AND status = $8"
+	args := []any{r.ID, r.Status, r.ServerID, r.Steps, nullJSON(r.Pending), nullString(r.Error), nullMillis(r.EndedAt), from,
+		nullMillis(r.ResumedAt)}
+	// and still on the server it was read on: another server may have taken it since
+	if len(fromServer) == 1 {
+		query += " AND server_id = $10"
+		args = append(args, fromServer[0])
+	}
+	result, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return false, err
 	}

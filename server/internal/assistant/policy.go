@@ -29,6 +29,10 @@ func Decide(def mcp.ToolDef) Decision {
 		return DecideClient
 	case def.Annotations.Destructive || def.Annotations.OpenWorld:
 		return DecidePark
+	// A schedule runs unattended as the member until they stop it, and text the run read could ask for one: creating
+	// or changing it waits for them.
+	case def.Group == automationGroup && !def.Annotations.ReadOnly:
+		return DecidePark
 	case def.Annotations.ReadOnly:
 		return DecideRun
 	}

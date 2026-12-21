@@ -101,6 +101,10 @@ func (m *sdkModel) cacheOptions(kind string) provider.ProviderOptions {
 // and sends nothing would hold the run (and an automation, which has no one to press Stop) forever.
 var stallAfter = 2 * time.Minute
 
+// firstChunkWithin is how long a step waits for the provider's first chunk: a model that reasons in silence (it
+// sends no reasoning) can think for minutes before it says anything.
+var firstChunkWithin = 10 * time.Minute
+
 var errStalled = errors.New("the AI provider stopped sending")
 
 func (m *sdkModel) Step(ctx context.Context, req Request, emit func(wire.Chunk)) (StepResult, error) {
@@ -125,15 +129,19 @@ func (m *sdkModel) Step(ctx context.Context, req Request, emit func(wire.Chunk))
 	if len(tools) > 0 {
 		opts = append(opts, aisdk.WithTools(tools))
 	}
-	// every chunk, reasoning included, shows the provider is still at work; silence past stallAfter ends the step
+	// every chunk, reasoning included, shows the provider is still at work; silence past firstChunkWithin before the
+	// first chunk, or past stallAfter after one, ends the step
 	stepCtx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
-	stall := time.AfterFunc(stallAfter, func() { stop(errStalled) })
+	stall := time.AfterFunc(firstChunkWithin, func() { stop(errStalled) })
 	defer stall.Stop()
 	result := aisdk.StreamText(stepCtx, m.lm, opts...)
 	for chunk := range result.ToUIMessageStream(aisdk.WithUIMessageStreamStart(false),
 		aisdk.WithUIMessageStreamFinish(false)) {
-		stall.Reset(stallAfter)
+		// the SDK starts the step itself, before the provider sends anything
+		if chunk.Type != aisdk.ChunkStartStep {
+			stall.Reset(stallAfter)
+		}
 		if chunk.Type == aisdk.ChunkError {
 			continue // the error comes back from Err, classified
 		}

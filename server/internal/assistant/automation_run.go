@@ -55,6 +55,13 @@ func (r *Runner) startAutomation(ctx context.Context, a Automation) (id.ID, erro
 		name = strings.TrimSpace(string([]rune(name)[:automationTitleNameRunes-1])) + "…"
 	}
 	title := name + " — " + r.now().In(loc).Format("2 Jan 2006")
+	// a run that would be skipped (the assistant is off, or the owner lost access) makes no conversation first
+	if _, err := r.settings.Resolve(ctx, a.workspace); err != nil {
+		return id.ID{}, err
+	}
+	if _, err := r.store.Principal(ctx, a.workspace, a.userID); err != nil {
+		return id.ID{}, err
+	}
 	conv, err := r.store.createAutomationConversation(ctx, a.workspace, a.userID, a.ID, title)
 	if err != nil {
 		return id.ID{}, err
@@ -150,7 +157,10 @@ func (r *Runner) automationSettled(row RunRow) {
 		err = r.store.addNotice(ctx, a, &conv.ID, NoticeApproval, approvalText(row.Pending))
 	case RunAwaitingInput:
 		err = r.store.addNotice(ctx, a, &conv.ID, NoticeQuestion, "Orbit has a question for you.")
-	case RunFailed, RunInterrupted:
+	case RunInterrupted:
+		// the server stopped in the middle of the run: not the automation's fault, and its next run comes as planned
+		return
+	case RunFailed:
 		text := row.Error
 		if text == "" {
 			text = msgFailed
