@@ -242,10 +242,9 @@ type roomState struct {
 	lastChange       time.Time
 	lastEditor       *id.ID
 	stateBytes       int
-	// missingBytes is the size of the client updates that left something waiting for a missing dependency
-	// (waiting): they produce no delta, so stateBytes does not count them.
+	// missingBytes is the size of what the document holds back for a missing dependency
+	// (ygo.PendingUpdate): it produces no delta, so stateBytes does not count it.
 	missingBytes int
-	waiting      [][]byte
 	connections  int
 	// awarenessOwners maps an awareness client id to its owning connection.
 	awarenessOwners map[uint64]uint64
@@ -278,7 +277,6 @@ func (st *roomState) resetDoc() {
 	st.aw = awareness{}
 	st.captured = nil
 	st.missingBytes = 0
-	st.waiting = nil
 }
 
 // emptyUpdate: no structs and no deletes (the update observer does not fire for such a transaction, as in yrs).
@@ -1055,10 +1053,10 @@ func updateTooDeep(st *roomState, update []byte) (bool, error) {
 	if err != nil || deep {
 		return deep, err
 	}
-	if len(st.waiting) == 0 {
+	if !ygo.HasPending(st.doc) {
 		return false, nil
 	}
-	merged, err := ygo.MergeUpdates(append(append([][]byte{}, st.waiting...), update))
+	merged, err := ygo.MergeUpdates([][]byte{ygo.PendingUpdate(st.doc), update})
 	if err != nil {
 		return false, err
 	}
