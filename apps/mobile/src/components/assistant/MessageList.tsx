@@ -5,13 +5,13 @@ import { Image, Pressable, View } from 'react-native'
 
 import { sessionHeaders } from '../../data/accounts'
 import { assistantFileUrl } from '../../data/assistant-api'
-import { markdownToText } from '../../data/markdown'
 import { showError } from '../../hooks/chat'
 import { useOrbit } from '../../orbit-context'
 import { useTheme } from '../../theme'
 import { openFile } from '../tasks/files'
 import { Button, Icon, Text } from '../../ui'
 import { ApprovalCard } from './ApprovalCard'
+import { Markdown } from './Markdown'
 import { AskUserForm } from './AskUserForm'
 import { renderers, type UndoState } from './renderers'
 import { ShowUI } from './ShowUI'
@@ -68,7 +68,7 @@ const AssistantMessage = memo(function AssistantMessage({ message, actions, live
       {layout.showWork ? <WorkLog message={message} layout={layout} /> : null}
       {layout.answer.map((i) => {
         const part = message.parts[i]
-        if (part.type === 'text') return <Text key={i} selectable className="text-[15px] leading-[23px]">{markdownToText(part.text)}</Text>
+        if (part.type === 'text') return <Markdown key={i} text={part.text} />
         if ('toolCallId' in part) return <ToolView key={part.toolCallId} part={part as ToolPart} actions={actions} closed={closed} undo={undoOf(part.toolCallId)} />
         return null
       })}

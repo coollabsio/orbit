@@ -3,9 +3,9 @@ import type { UIMessage } from 'ai'
 import { useEffect, useRef, useState } from 'react'
 import { Animated, Pressable, ScrollView, View } from 'react-native'
 
-import { markdownToText } from '../../data/markdown'
 import { useTheme } from '../../theme'
 import { Icon, Text, useReduceMotion } from '../../ui'
+import { Markdown } from './Markdown'
 import { renderers } from './renderers'
 
 // When the screen first saw each running message whose run does not say when it started.
@@ -149,9 +149,9 @@ export function WorkLog({ message, layout }: { message: UIMessage; layout: Messa
           <View className="absolute top-2 bottom-2 left-[7.5px] w-px bg-border" />
           {layout.work.map((item) =>
             item.type === 'note' ? (
-              <Text key={`n${item.index}`} className="py-1 pl-6 text-[12px] leading-[18px] text-muted-foreground">
-                {markdownToText(item.text)}
-              </Text>
+              <View key={`n${item.index}`} className="py-1 pl-6">
+                <Markdown text={item.text} variant="note" />
+              </View>
             ) : (
               <StepRow key={item.toolCallId} step={item} part={message.parts[item.index]} />
             ),

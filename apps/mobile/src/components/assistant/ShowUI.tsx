@@ -4,9 +4,9 @@ import { catalog, dropUnknownActions, validateSpec, withDefaultOpen } from '@orb
 import { type ReactNode, useMemo } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 
-import { markdownToText } from '../../data/markdown'
 import { Button, Text } from '../../ui'
 import { AssistantChart } from './AssistantChart'
+import { Markdown } from './Markdown'
 import { DocRef, MailThreadRef, openEntity, PersonRef, ProjectRef, TaskRef } from './refs'
 
 const TONE: Record<string, { box: string; text: string }> = {
@@ -51,7 +51,7 @@ const { registry } = defineRegistry(catalog, {
     ),
     Separator: () => <View className="h-px bg-border" />,
     Text: ({ props }) => <Text className={`text-[13px] leading-[19px] ${props.muted ? 'text-muted-foreground' : ''}`}>{props.content}</Text>,
-    Markdown: ({ props }) => <Text className="text-[13px] leading-[19px]">{markdownToText(props.content)}</Text>,
+    Markdown: ({ props }) => <Markdown text={props.content} variant="view" />,
     Badge: ({ props }) => {
       const tone = TONE[props.tone ?? 'neutral']
       return (
