@@ -85,6 +85,9 @@ func (a *Authorized) AggregateTasks(ctx context.Context, query AggregateQuery) (
 	page.Sort, page.Limit = nil, new(int)
 	*page.Limit = 100
 	page.Cursor = nil
+	if query.Completed != nil {
+		page.Completed = query.Completed
+	}
 	for {
 		tasks, err := a.ListTasks(ctx, page)
 		if err != nil {
@@ -92,9 +95,6 @@ func (a *Authorized) AggregateTasks(ctx context.Context, query AggregateQuery) (
 		}
 		views := tasks.Items
 		scanned += len(views)
-		if query.Completed != nil {
-			views = slices.DeleteFunc(views, func(v TaskView) bool { return (v.CompletedAt != nil) != *query.Completed })
-		}
 		logged, err := a.loggedMinutes(ctx, query.Measure, views)
 		if err != nil {
 			return Aggregate{}, err

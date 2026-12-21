@@ -218,7 +218,7 @@ chat is read-only there too. See [Orbit public REST API](public-api.md).
 | Tool | Arguments | Result |
 | --- | --- | --- |
 | `list_projects` | None | Approved live projects only. |
-| `list_tasks` | Optional `project_id`, `query`, `parent_task_id`, `milestone_id`, `cycle_id`, `view_id`, `cursor`, `limit` | Tasks and `next_cursor`. `view_id` (from `list_views`) gives the tasks of that saved view, in its order. |
+| `list_tasks` | Optional `project_id`, `query`, `status_id`, `assignee_id` (a member's ID, `me` or `none`), `label_id`, `priority`, `due_before`, `due_after`, `has_due_date`, `completed`, `completed_after`, `parent_task_id`, `milestone_id`, `cycle_id`, `view_id`, `cursor`, `limit` | Tasks and `next_cursor`. `view_id` (from `list_views`) gives the tasks of that saved view, in its order. `completed_after` (a day from its UTC midnight, or an RFC 3339 time) lists the tasks completed since then. |
 | `aggregate_tasks` | Required `group_by` (`status`, `assignee`, `label`, `project`, `cycle`, `priority`, `milestone` or `week`); optional `measure` (`count`, `estimate` or `logged_minutes`), `week_of` (`created`, `completed` or `due`), `completed` and the filters of `list_tasks` | `groups` (`key`, `label`, `value`), `total`, `tasks` and `truncated`. It reads up to 2,000 tasks; a task with several assignees or labels counts in each of their groups. Statuses, labels or milestones with the same name in several projects are one group, whose `key` lists their ids separated by commas. |
 | `get_task` | Required `task_id` | One task in an approved project. |
 | `create_project` | Required `name`, `key`; optional `color` | The new project, with the default statuses. Needs task write and an all-projects connection. |

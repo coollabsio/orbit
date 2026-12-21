@@ -639,3 +639,82 @@ func TestAggregateTasks(t *testing.T) {
 		}
 	})
 }
+
+// list_tasks takes the filters of the REST API, and completed and completed_after, so "what did I finish this
+// week" is one call: assignee_id me, completed_after the Monday. aggregate_tasks takes the same filters.
+func TestListTasksFilters(t *testing.T) {
+	eachBackend(t, func(t *testing.T, f *fixture) {
+		writer := f.mustToken(apitokens.Projects{All: true}, apitokens.TasksRead, apitokens.TasksWrite).Token
+		projectID, todo := f.project(writer, "FLT")
+		var done string
+		for _, s := range f.ok(writer, "list_task_statuses", map[string]any{"project_id": projectID})["items"].([]any) {
+			if status := s.(map[string]any); status["category"] == "completed" {
+				done = status["id"].(string)
+			}
+		}
+		owner := f.ownerID.String()
+		create := func(title, status, priority string, assignees []string, due any) {
+			args := map[string]any{"project_id": projectID, "status_id": status, "title": title, "priority": priority,
+				"assignee_ids": assignees}
+			if due != nil {
+				args["due_at"] = due
+			}
+			f.ok(writer, "create_task", args)
+		}
+		create("Mine open", todo, "high", []string{owner}, "2026-12-05")
+		create("Nobody's", todo, "low", []string{}, nil)
+		create("Mine done", done, "low", []string{owner}, nil)
+
+		titles := func(tool string, args map[string]any) []string {
+			t.Helper()
+			got := f.ok(writer, tool, args)
+			out := []string{}
+			for _, item := range got["items"].([]any) {
+				out = append(out, item.(map[string]any)["title"].(string))
+			}
+			slices.Sort(out)
+			return out
+		}
+		for name, c := range map[string]struct {
+			args map[string]any
+			want []string
+		}{
+			"me":                   {map[string]any{"assignee_id": "me"}, []string{"Mine done", "Mine open"}},
+			"a member":             {map[string]any{"assignee_id": owner}, []string{"Mine done", "Mine open"}},
+			"unassigned":           {map[string]any{"assignee_id": "none"}, []string{"Nobody's"}},
+			"status":               {map[string]any{"status_id": todo}, []string{"Mine open", "Nobody's"}},
+			"priority":             {map[string]any{"priority": "high"}, []string{"Mine open"}},
+			"completed":            {map[string]any{"completed": true}, []string{"Mine done"}},
+			"open":                 {map[string]any{"completed": false}, []string{"Mine open", "Nobody's"}},
+			"finished by me":       {map[string]any{"assignee_id": "me", "completed_after": "2000-01-03"}, []string{"Mine done"}},
+			"finished later":       {map[string]any{"completed_after": "2999-01-01"}, []string{}},
+			"due before":           {map[string]any{"due_before": "2026-12-06"}, []string{"Mine open"}},
+			"due after":            {map[string]any{"due_after": "2026-12-06"}, []string{}},
+			"without a due date":   {map[string]any{"has_due_date": false}, []string{"Mine done", "Nobody's"}},
+			"open and due already": {map[string]any{"completed": false, "has_due_date": true}, []string{"Mine open"}},
+		} {
+			if got := titles("list_tasks", c.args); !slices.Equal(got, c.want) {
+				t.Errorf("%s: %v, want %v", name, got, c.want)
+			}
+		}
+
+		mine := f.ok(writer, "aggregate_tasks", map[string]any{"group_by": "status", "assignee_id": "me",
+			"completed_after": "2000-01-03"})
+		if mine["tasks"] != float64(1) {
+			t.Errorf("aggregate with filters: %v", mine)
+		}
+
+		for args, want := range map[string]string{
+			`{"assignee_id":"bob"}`:           "assignee_id must be a member's id, me or none",
+			`{"completed_after":"last week"}`: "completed_after must be YYYY-MM-DD or an RFC 3339 time",
+			`{"due_before":"tomorrow"}`:       "due_before must be YYYY-MM-DD or an RFC 3339 time",
+			`{"priority":"whenever"}`:         "priority must be urgent, high, medium, low or none",
+		} {
+			var parsed map[string]any
+			_ = json.Unmarshal([]byte(args), &parsed)
+			if got := f.call(writer, "list_tasks", parsed); got.error != want && got.refusal != want {
+				t.Errorf("%s: %+v, want %q", args, got, want)
+			}
+		}
+	})
+}

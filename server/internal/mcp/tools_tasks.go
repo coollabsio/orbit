@@ -5,6 +5,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/coollabsio/orbit/server/internal/httpx"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
@@ -75,27 +76,44 @@ type deleteTaskArgs struct {
 }
 
 type listTasksArgs struct {
-	ProjectID    *string `json:"project_id"`
-	Query        *string `json:"query"`
-	ParentTaskID *string `json:"parent_task_id"`
-	MilestoneID  *string `json:"milestone_id"`
-	CycleID      *string `json:"cycle_id"`
-	ViewID       *string `json:"view_id"`
-	Cursor       *string `json:"cursor"`
-	Limit        *uint   `json:"limit"`
+	ProjectID      *string `json:"project_id"`
+	Query          *string `json:"query"`
+	ParentTaskID   *string `json:"parent_task_id"`
+	MilestoneID    *string `json:"milestone_id"`
+	CycleID        *string `json:"cycle_id"`
+	ViewID         *string `json:"view_id"`
+	Cursor         *string `json:"cursor"`
+	Limit          *uint   `json:"limit"`
+	Completed      *bool   `json:"completed"`
+	StatusID       *string `json:"status_id"`
+	AssigneeID     *string `json:"assignee_id"`
+	LabelID        *string `json:"label_id"`
+	Priority       *string `json:"priority"`
+	DueBefore      *string `json:"due_before"`
+	DueAfter       *string `json:"due_after"`
+	HasDueDate     *bool   `json:"has_due_date"`
+	CompletedAfter *string `json:"completed_after"`
 }
 
 type aggregateTasksArgs struct {
-	GroupBy      string  `json:"group_by"`
-	Measure      *string `json:"measure"`
-	WeekOf       *string `json:"week_of"`
-	Completed    *bool   `json:"completed"`
-	ProjectID    *string `json:"project_id"`
-	Query        *string `json:"query"`
-	ParentTaskID *string `json:"parent_task_id"`
-	MilestoneID  *string `json:"milestone_id"`
-	CycleID      *string `json:"cycle_id"`
-	ViewID       *string `json:"view_id"`
+	GroupBy        string  `json:"group_by"`
+	Measure        *string `json:"measure"`
+	WeekOf         *string `json:"week_of"`
+	Completed      *bool   `json:"completed"`
+	ProjectID      *string `json:"project_id"`
+	Query          *string `json:"query"`
+	ParentTaskID   *string `json:"parent_task_id"`
+	MilestoneID    *string `json:"milestone_id"`
+	CycleID        *string `json:"cycle_id"`
+	ViewID         *string `json:"view_id"`
+	StatusID       *string `json:"status_id"`
+	AssigneeID     *string `json:"assignee_id"`
+	LabelID        *string `json:"label_id"`
+	Priority       *string `json:"priority"`
+	DueBefore      *string `json:"due_before"`
+	DueAfter       *string `json:"due_after"`
+	HasDueDate     *bool   `json:"has_due_date"`
+	CompletedAfter *string `json:"completed_after"`
 }
 
 type commentsArgs struct {
@@ -408,7 +426,9 @@ func init() {
 			return nil, err
 		}
 		query, err := taskQuery(ctx, api, listTasksArgs{ProjectID: a.ProjectID, Query: a.Query, ParentTaskID: a.ParentTaskID,
-			MilestoneID: a.MilestoneID, CycleID: a.CycleID, ViewID: a.ViewID})
+			MilestoneID: a.MilestoneID, CycleID: a.CycleID, ViewID: a.ViewID, StatusID: a.StatusID,
+			AssigneeID: a.AssigneeID, LabelID: a.LabelID, Priority: a.Priority, DueBefore: a.DueBefore,
+			DueAfter: a.DueAfter, HasDueDate: a.HasDueDate, CompletedAfter: a.CompletedAfter})
 		if err != nil {
 			return nil, err
 		}
@@ -482,7 +502,48 @@ func taskQuery(ctx context.Context, api *tokenapi.Authorized, a listTasksArgs) (
 		return tokenapi.TaskQuery{}, err
 	}
 	query := tokenapi.TaskQuery{ProjectID: projectID, ViewID: viewID, Query: a.Query, Cursor: a.Cursor,
-		Limit: limit(a.Limit)}
+		Limit: limit(a.Limit), HasDueDate: a.HasDueDate, Completed: a.Completed}
+	if query.StatusID, err = optionalID(a.StatusID); err != nil {
+		return tokenapi.TaskQuery{}, err
+	}
+	if query.LabelID, err = optionalID(a.LabelID); err != nil {
+		return tokenapi.TaskQuery{}, err
+	}
+	if a.AssigneeID != nil {
+		switch *a.AssigneeID {
+		case "none":
+			query.Assignee = &tokenapi.AssigneeFilter{}
+		case "me":
+			me := api.Principal().ActorID
+			query.Assignee = &tokenapi.AssigneeFilter{User: &me}
+		default:
+			user, err := id.Parse(*a.AssigneeID)
+			if err != nil {
+				return tokenapi.TaskQuery{}, invalidParams("assignee_id must be a member's id, me or none")
+			}
+			query.Assignee = &tokenapi.AssigneeFilter{User: &user}
+		}
+	}
+	if a.Priority != nil {
+		if !slices.Contains(tokenapi.Priorities, *a.Priority) {
+			return tokenapi.TaskQuery{}, invalidParams("priority must be urgent, high, medium, low or none")
+		}
+		query.Priority = a.Priority
+	}
+	if query.DueBefore, err = parseDue(a.DueBefore, "due_before"); err != nil {
+		return tokenapi.TaskQuery{}, err
+	}
+	if query.DueAfter, err = parseDue(a.DueAfter, "due_after"); err != nil {
+		return tokenapi.TaskQuery{}, err
+	}
+	if a.CompletedAfter != nil {
+		// a day starts at its UTC midnight
+		at, ok := tokenapi.ParsePlanTime(*a.CompletedAfter, 0)
+		if !ok {
+			return tokenapi.TaskQuery{}, invalidParams("completed_after must be YYYY-MM-DD or an RFC 3339 time")
+		}
+		query.CompletedAfter = &at
+	}
 	if a.MilestoneID != nil {
 		filter, err := tokenapi.ParseMilestoneFilter(*a.MilestoneID)
 		if err != nil {
