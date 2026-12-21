@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { Modal, Pressable, ScrollView, View } from 'react-native'
+import { Pressable, ScrollView, View } from 'react-native'
+import { Modal, useAfterDismiss } from '../../ui/Modal'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useTheme } from '../../theme'
@@ -19,8 +20,9 @@ export interface SheetAction {
 export function ActionSheet({ visible, title, actions, onClose }: { visible: boolean; title?: string; actions: readonly SheetAction[]; onClose: () => void }) {
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
+  const after = useAfterDismiss()
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} onDismiss={after.onDismiss} statusBarTranslucent>
       <Pressable accessibilityLabel="Close" onPress={onClose} className="flex-1 bg-black/50" />
       <View className="absolute left-2 right-2 rounded-xl bg-popover border border-border py-1.5" style={{ bottom: 8 + insets.bottom }}>
         {title ? (
@@ -36,8 +38,8 @@ export function ActionSheet({ visible, title, actions, onClose }: { visible: boo
             accessibilityState={{ disabled: action.disabled }}
             disabled={action.disabled}
             onPress={() => {
+              after.later(action.onPress)
               onClose()
-              action.onPress()
             }}
             className={`min-h-11 flex-row items-center gap-2.5 mx-1.5 px-2 rounded-md active:bg-muted ${action.disabled ? 'opacity-50' : 'opacity-100'}`}
           >

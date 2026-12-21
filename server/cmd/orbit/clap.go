@@ -24,7 +24,9 @@ type command struct {
 	options     []option // after the global options, in help order
 	positional  string   // a required positional argument (backup verify/restore <ID>)
 	subcommands []*command
-	hidden      bool
+	// runsAlone: the command runs without a subcommand too (push-relay, push-relay healthcheck).
+	runsAlone bool
+	hidden    bool
 }
 
 var globalOptions = []option{
@@ -79,6 +81,9 @@ var rootCommand = &command{name: "orbit", about: "Orbit server and operations CL
 			"instance admin", email)),
 	leaf("openapi", "", option{long: "output", value: "OUTPUT", required: true}),
 	group("setup-token", "", leaf("init", "", origin), leaf("rotate", "", origin)),
+	{name: "push-relay", about: "Runs the iOS push relay: it seals APNs device tokens and sends pushes to APNs " +
+		"for Orbit servers. It reads only ORBIT_PUSH_RELAY_* and ORBIT_APNS_* and opens no database",
+		runsAlone: true, subcommands: []*command{leaf("healthcheck", "Exits 0 when the local relay answers /healthz")}},
 	{name: "version", hidden: true}, // Go only: prints the app version
 }}
 
@@ -177,7 +182,7 @@ func checkArgs(args []string) *clapExit {
 		}
 		return unexpected(cmd, path, used, arg, "")
 	}
-	if len(cmd.subcommands) > 0 {
+	if len(cmd.subcommands) > 0 && !cmd.runsAlone {
 		if !seenOption {
 			return &clapExit{text: help(cmd, path), code: 2}
 		}
@@ -403,7 +408,7 @@ func helpUsage(cmd *command, path []string) string {
 		usage += " <" + cmd.positional + ">"
 	}
 	if len(cmd.subcommands) > 0 {
-		usage += " <COMMAND>"
+		usage += " " + commandSpec(cmd)
 	}
 	return usage
 }
@@ -424,9 +429,16 @@ func smartUsage(cmd *command, path []string, used map[string]bool, smart bool) s
 		usage += " <" + cmd.positional + ">"
 	}
 	if len(cmd.subcommands) > 0 {
-		usage += " <COMMAND>"
+		usage += " " + commandSpec(cmd)
 	}
 	return usage
+}
+
+func commandSpec(cmd *command) string {
+	if cmd.runsAlone {
+		return "[COMMAND]"
+	}
+	return "<COMMAND>"
 }
 
 const termWidth = 100

@@ -5,7 +5,11 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 test('idle after the time without input, active on the next input, and only changes are reported', async () => {
   const reports: boolean[] = []
-  const stop = watchIdle((idle) => reports.push(idle), 60)
+  const absences: (number | undefined)[] = []
+  const stop = watchIdle((idle, absentMs) => {
+    reports.push(idle)
+    absences.push(absentMs)
+  }, 60)
   await wait(30)
   // input keeps the tab active and reports nothing
   window.dispatchEvent(new Event('pointermove'))
@@ -13,6 +17,8 @@ test('idle after the time without input, active on the next input, and only chan
   expect(reports).toEqual([])
   await wait(50)
   expect(reports).toEqual([true])
+  // the absence counts from the last input
+  expect(absences[0]).toBeGreaterThanOrEqual(60)
   window.dispatchEvent(new Event('keydown'))
   window.dispatchEvent(new Event('keydown'))
   expect(reports).toEqual([true, false])
@@ -27,9 +33,13 @@ test('idle after the time without input, active on the next input, and only chan
 
 test('away after the window is out of focus for the time, back on focus, and a short look elsewhere reports nothing', async () => {
   const reports: boolean[] = []
+  const absences: (number | undefined)[] = []
   const hasFocus = document.hasFocus
   document.hasFocus = () => true
-  const stop = watchAway((away) => reports.push(away), 60)
+  const stop = watchAway((away, absentMs) => {
+    reports.push(away)
+    absences.push(absentMs)
+  }, 60)
   // a short look at another window
   window.dispatchEvent(new Event('blur'))
   await wait(30)
@@ -40,6 +50,8 @@ test('away after the window is out of focus for the time, back on focus, and a s
   window.dispatchEvent(new Event('blur'))
   await wait(90)
   expect(reports).toEqual([true])
+  // the absence counts from the first blur
+  expect(absences[0]).toBeGreaterThanOrEqual(60)
   window.dispatchEvent(new Event('focus'))
   expect(reports).toEqual([true, false])
   // an away tab that stops watching is not left as away

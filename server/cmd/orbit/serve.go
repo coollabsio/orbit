@@ -46,6 +46,11 @@ func runServerCommand(path string, c *cli) int {
 		}
 		output, err = writeOpenAPI(*c.output)
 	case "healthcheck":
+		// The image's HEALTHCHECK always runs `orbit healthcheck`; in a container that runs `orbit push-relay`,
+		// it must check the relay.
+		if os.Getenv("ORBIT_PUSH_RELAY_SEAL_KEY") != "" {
+			return runPushRelay("push-relay healthcheck", c)
+		}
 		var cfg config.Config
 		if cfg, err = effectiveConfig(c); err == nil {
 			output, err = healthcheck(healthcheckAddress(cfg))

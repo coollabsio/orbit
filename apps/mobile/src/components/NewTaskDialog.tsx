@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { type ReactNode, useState } from 'react'
-import { Alert, Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
+import { Alert, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
+import { Modal } from '../ui/Modal'
 import { showsTaskProperty } from '@orbit/api/taskProperties'
 import { TextInput } from '../ui/scaled'
 

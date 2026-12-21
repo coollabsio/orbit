@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { proxyHeaders } from '../../data/accounts'
 import { applyChatActions, applyChatEvents, chatQueryKeys } from '../../chat-cache'
 import { router } from 'expo-router'
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react'
@@ -9,7 +10,7 @@ import * as chat from '../../data/chat-api'
 import { dayLabel } from '../../data/format'
 import { markdownToText } from '../../data/markdown'
 import type { MessageRecord } from '../../data/orbit'
-import { confirmAction, showError, useChatWrite, useFollowedThreads, useIsBlocked, useIsChatAdmin, useSetBlocked } from '../../hooks/chat'
+import { confirmAction, showError, useChatWrite, useCustomEmoji, useFollowedThreads, useIsBlocked, useIsChatAdmin, useSetBlocked } from '../../hooks/chat'
 
 import { useOrbit } from '../../orbit-context'
 import { useConversations, usePeople } from '../../queries'
@@ -30,7 +31,7 @@ function useEmojiNames() {
   const { session } = useOrbit()
   const seen = useRef(false)
   const [wanted, setWanted] = useState(false)
-  const query = useQuery({ queryKey: chatQueryKeys.emojibase(session.server), queryFn: () => chat.emojibase(session.server), staleTime: Infinity, gcTime: Infinity, retry: 1, enabled: wanted })
+  const query = useQuery({ queryKey: chatQueryKeys.emojibase(session.server), queryFn: () => chat.emojibase(session.server, proxyHeaders(session.access)), staleTime: Infinity, gcTime: Infinity, retry: 1, enabled: wanted })
   useEffect(() => {
     if (seen.current && !wanted) setWanted(true)
   })
@@ -73,7 +74,8 @@ const ACTION_LOOK: Record<MessageAction, { label: string; icon: IconName; destru
   delete: { label: 'Delete', icon: 'trash', destructive: true },
 }
 
-// iOS drops a focus that happens while the action sheet's Modal is still on screen.
+// iOS drops a focus that happens while the action sheet's Modal is still on screen, and it does not present a second
+// Modal then: the picker stayed hidden and its invisible Modal blocked every touch.
 const AFTER_SHEET = Platform.OS === 'web' ? 0 : 350
 
 /**
@@ -87,6 +89,7 @@ export function useMessageSheet({ inThread, composer, loaded, onMarkedUnread }: 
   const run = useChatWrite()
   const words = useMessageText()
   const followed = useFollowedThreads()
+  const customEmoji = useCustomEmoji()
   const [selected, setSelected] = useState<MessageRecord | null>(null)
   const [picking, setPicking] = useState<MessageRecord | null>(null)
   const [reporting, setReporting] = useState<MessageRecord | null>(null)
@@ -141,7 +144,7 @@ export function useMessageSheet({ inThread, composer, loaded, onMarkedUnread }: 
         onMarkedUnread?.()
         return void run('Could not mark as unread', (client, workspaceId) => chat.markUnread(client, workspaceId, message.id))
       case 'report':
-        return setReporting(message)
+        return void setTimeout(() => setReporting(message), AFTER_SHEET)
       case 'block':
       case 'unblock':
         return void setBlocked({ id: message.author_id, name: words.nameOf(message.author_id) }, action === 'block')
@@ -155,7 +158,7 @@ export function useMessageSheet({ inThread, composer, loaded, onMarkedUnread }: 
   const items: SheetItem[] = selected
     ? messageActions(selected, user.id, moderator, { inThread, canWrite: composer !== null, authorBlocked: isBlocked(selected.author_id) }).map((action) => ({ key: action, ...ACTION_LOOK[action], onPress: () => runAction(action, selected) }))
     : []
-  const quick = quickReactions(loaded, user.id, 5)
+  const quick = quickReactions(loaded, user.id, customEmoji, 5)
 
   const sheet = (
     <>
@@ -172,8 +175,9 @@ export function useMessageSheet({ inThread, composer, loaded, onMarkedUnread }: 
                 setSelected(null)
               }}
               onMore={() => {
-                setPicking(selected)
+                const message = selected
                 setSelected(null)
+                setTimeout(() => setPicking(message), AFTER_SHEET)
               }}
             />
           ) : undefined

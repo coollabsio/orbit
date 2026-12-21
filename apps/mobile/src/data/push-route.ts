@@ -10,8 +10,8 @@ import { pullRoute } from './pull-route'
 const ACCOUNT_PAGES = new Set(['notifications', 'security', 'sessions', 'appearance', 'agentic'])
 
 /**
- * The app route for a web path: `/chat/<id>?thread=<root>` → `/chat/thread/<root>`, `/views/<view>/<task>` →
- * `/tasks/<task>`, `/profile/notifications` → `/settings/notifications`, `/mail/…/t/<thread>` → `/mail/<thread>`. `null` for a path the app has no screen for.
+ * The app route for a web path: `/chat/<id>?thread=<root>` → `/chat/thread/<root>`, `/views/<view>` →
+ * `/tasks/view/<view>`, `/views/<view>/<task>` → `/tasks/<task>`, `/profile/notifications` → `/settings/notifications`, `/mail/…/t/<thread>` → `/mail/<thread>`. `null` for a path the app has no screen for.
  */
 export function pushRoute(url: string): string | null {
   const match = /^(?:[a-z]+:\/\/[^/]+)?(\/[^?#]*)?(?:\?([^#]*))?/i.exec(url.trim())
@@ -43,7 +43,7 @@ export function pushRoute(url: string): string | null {
       return first ? `/tasks/${first}` : '/tasks'
     }
     case 'views':
-      return second ? `/tasks/${second}` : '/tasks'
+      return second ? `/tasks/${second}` : first ? `/tasks/view/${first}` : '/tasks/views'
     case 'docs':
       return first && first !== 'import' ? (first === 'trash' ? '/docs/trash' : `/docs/${first}`) : '/docs'
     case 'mail':
@@ -66,8 +66,15 @@ export function pushRoute(url: string): string | null {
  * The web path a notification carries. On iOS the remote payload is in `trigger.payload` (expo-notifications puts only
  * an Expo-style `body` key in `content.data`). On Android expo-notifications puts the FCM `data` in `content.data`.
  */
-export function pushUrl(request: { content: { data?: Record<string, unknown> | null }; trigger?: unknown }): string | null {
+type PushRequest = { content: { data?: Record<string, unknown> | null }; trigger?: unknown }
+
+function pushField(request: PushRequest, key: string): string | null {
   const payload = (request.trigger as { payload?: Record<string, unknown> } | null | undefined)?.payload
-  const url = payload?.url ?? request.content.data?.url
-  return typeof url === 'string' && url.length > 0 ? url : null
+  const value = payload?.[key] ?? request.content.data?.[key]
+  return typeof value === 'string' && value.length > 0 ? value : null
 }
+
+export const pushUrl = (request: PushRequest) => pushField(request, 'url')
+
+/** The user the notification is for, so a phone with several accounts opens the right one; older servers send none. */
+export const pushUserId = (request: PushRequest) => pushField(request, 'user_id')

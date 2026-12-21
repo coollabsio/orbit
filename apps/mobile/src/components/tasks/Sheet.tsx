@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { TextInput } from '../../ui/scaled'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useAfterDismiss } from '../../ui/Modal'
 
 import { useTheme } from '../../theme'
 import { BottomSheet, Icon, type IconName, ListRow, Text } from '../../ui'
@@ -14,6 +15,7 @@ import { BottomSheet, Icon, type IconName, ListRow, Text } from '../../ui'
 export function useSheet<S>() {
   const [sheet, setSheet] = useState<S | null>(null)
   const [visible, setVisible] = useState(false)
+  const after = useAfterDismiss()
   return {
     sheet,
     visible,
@@ -22,14 +24,20 @@ export function useSheet<S>() {
       setVisible(true)
     },
     close: () => setVisible(false),
+    /** Closes, then runs `run` once the sheet is gone: for a share sheet or another modal. Give `onDismiss` to `Sheet`. */
+    closeThen: (run: () => void) => {
+      after.later(run)
+      setVisible(false)
+    },
+    onDismiss: after.onDismiss,
   }
 }
 
 /** The bottom sheet of every task picker (the `PickerSheet` look): a title over the content. Tapping outside closes it. */
-export function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ visible, title, onClose, onDismiss, children }: { visible: boolean; title: string; onClose: () => void; onDismiss?: () => void; children: ReactNode }) {
   const insets = useSafeAreaInsets()
   return (
-    <BottomSheet visible={visible} onClose={onClose} avoidKeyboard className="rounded-t-xl border border-border bg-popover" style={{ paddingBottom: insets.bottom + 8 }}>
+    <BottomSheet visible={visible} onClose={onClose} onDismiss={onDismiss} avoidKeyboard className="rounded-t-xl border border-border bg-popover" style={{ paddingBottom: insets.bottom + 8 }}>
           <Text numberOfLines={1} className="shrink-0 p-4 pb-2 font-noto-semibold text-[17px] leading-[22px]">
             {title}
           </Text>

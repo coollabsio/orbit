@@ -70,3 +70,25 @@ test('reports an expired session once and rejects with the problem', async () =>
   })
   expect(unauthorized).toBe(1)
 })
+
+test('rejects an answer that a proxy redirected to another origin', async () => {
+  const fetch = async () => {
+    const page = new Response('<html>Sign in</html>', { headers: { 'content-type': 'text/html' } })
+    Object.defineProperty(page, 'url', { value: 'https://team.cloudflareaccess.com/cdn-cgi/access/login/orbit.example.test' })
+    return page
+  }
+  const client = createOrbitClient({ baseUrl: 'https://orbit.example.test', fetch, token: () => null })
+
+  await expect(setupStatus({ client, throwOnError: true })).rejects.toMatchObject({ status: 502, code: 'proxy_redirect' })
+})
+
+test('accepts an answer from the same origin', async () => {
+  const fetch = async () => {
+    const answer = Response.json({ complete: true })
+    Object.defineProperty(answer, 'url', { value: 'https://orbit.example.test/api/v1/setup/status' })
+    return answer
+  }
+  const client = createOrbitClient({ baseUrl: 'https://orbit.example.test', fetch, token: () => null })
+
+  expect((await setupStatus({ client, throwOnError: true })).data).toEqual({ complete: true })
+})

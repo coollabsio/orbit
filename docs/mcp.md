@@ -128,8 +128,10 @@ needed. In your MCP client, choose **Streamable HTTP** and **OAuth**, then enter
 1. The client discovers Orbit's authorization server and registers as a public
    client with a callback URI.
 2. Orbit opens its sign-in page if you are not signed in.
-3. Select one or more workspaces, and for each the projects that the client may read.
-4. Click **Allow read access**. Orbit returns an authorization code to the client.
+3. Select one or more workspaces, and for each the projects that the client may use.
+   Task read access is always granted. Turn on any extra permissions you want to give.
+4. Click **Allow selected access** if you turned on extra permissions, or **Allow read
+   access** if you did not. Orbit returns an authorization code to the client.
 5. The client exchanges the code using its S256 PKCE verifier and connects.
 
 One connection can cover several workspaces. Each has its own projects, and the
@@ -138,7 +140,10 @@ workspace, every tool takes a `workspace_id` argument (the IDs are in `get_me`),
 and a call without it fails with a message that says so. With one workspace the argument
 is not needed. API tokens belong to one workspace.
 
-The only scope is `tasks:read`. Project selection is stored in the grant, not in
+Every grant has the base scope `tasks:read`. The optional scopes are `tasks:write`,
+`docs:read`, `docs:write`, `chat:read`, `mail:read` and `mail:write`. You choose them on
+the consent page. See [Permissions and tools](#permissions-and-tools). Project selection
+is stored in the grant, not in
 client-supplied tool arguments. Access tokens last 15 minutes. Refresh tokens
 last 30 days and rotate on every successful refresh. Reuse of a consumed refresh
 token revokes the entire connection. Authorization codes last one minute, can
@@ -308,8 +313,10 @@ Administration tools (also mail domains, routes and mailbox members) are not exp
 | `upload_task_attachment` | Required `task_id`, `filename`, `content_base64`; optional `comment_id` | The file. At most 1 MiB. |
 | `delete_task_attachment` | Required `task_id`, `attachment_id`; optional `comment_id` | `{"deleted": true}`. |
 | `download_task_attachment` | Required `task_id`, `attachment_id`; optional `comment_id` | `{content_type, size_bytes, content_base64, download_path, deleted}`. |
+| `read_task_attachment` | Required `task_id`, `attachment_id`; optional `comment_id` | One MCP `image` content block (`data`, `mimeType`) that the model can see. Only PNG, JPEG, GIF and WebP, at most 3 MiB. |
 | `upload_doc_file` | Required `page_id`, `filename`, `content_base64` | The file, with the `url` to put in the doc's Markdown. At most 1 MiB. Refused on a locked doc. |
 | `download_doc_file` | Required `page_id`, `file_id` | As `download_task_attachment`. |
+| `read_doc_file` | Required `page_id`, `file_id` | As `read_task_attachment`. |
 
 These tools act as the connection's user: a service-account token gets an error from the
 notification and view tools and from uploads and deletes. Notifications show only when the
@@ -325,6 +332,16 @@ workspace's storage quota apply. A download returns the bytes only up to 64 KiB,
 does not fill the model's context: otherwise `content_base64` is `null`, and `download_path` is
 the public REST path that streams the file with the same token. Upload larger files through the
 REST API (multipart).
+
+To let the model see an image, such as a screenshot that a task description embeds, use
+`read_task_attachment` (`read_doc_file` for an image in a doc: its `file_id` is the last segment
+of the doc's file URL, and the doc must be readable with docs access). The task's Markdown links the image with a web URL
+(`/api/v1/workspaces/…/tasks/…/attachments/<attachment_id>/download`) that needs a browser
+session; take the `attachment_id` from it, or from `list_task_attachments`. The tool checks the
+same access as `download_task_attachment`: the task must be in an approved project, and the file
+must belong to that task (or to the given comment), or to the given doc. The server detects the type from the bytes.
+It refuses a deleted file, a file that is not a PNG, JPEG, GIF or WebP image, and a file larger
+than 3 MiB (its base64 stays below the 5 MB image limit of common model APIs).
 
 ## Deployment
 

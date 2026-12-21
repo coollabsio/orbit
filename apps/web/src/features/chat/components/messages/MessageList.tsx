@@ -1,4 +1,5 @@
 import {
+  useContext,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -16,6 +17,7 @@ import { EmojiPicker } from '@/components/common/EmojiPicker'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { Spinner } from '@/components/ui/spinner'
+import { CustomEmojiContext } from '@/lib/customEmojiContext'
 import { wordlessPreview } from '@/lib/messagePreview'
 import { useChatContext } from '../../api/chatContext'
 import { useBlockedIds } from '../../api/moderation'
@@ -283,7 +285,8 @@ export function MessageList({
   // The day of the first row in view, for the chip that stays at the top of a list that is scrolled.
   const dayAbove = items.slice(0, firstVisible + 1).findLast((item) => item.type === 'message' && item.day !== undefined)
 
-  const quickEmojis = quickReactions(allMessages, currentUserId)
+  const customEmoji = useContext(CustomEmojiContext)
+  const quickEmojis = quickReactions(allMessages, currentUserId, customEmoji)
   const overlayMessage = overlay ? allMessages.find((message) => message.id === overlay.messageId) : undefined
 
   function rowElement(messageId: string): HTMLElement | null {

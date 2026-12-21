@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Animated, Easing, Modal, Pressable, type StyleProp, useWindowDimensions, View, type ViewStyle } from 'react-native'
+import { Animated, Easing, Pressable, type StyleProp, useWindowDimensions, View, type ViewStyle } from 'react-native'
+import { Modal } from './Modal'
 
 import { alpha, cssColors } from '../theme'
 import { KeyboardSpace } from './KeyboardSpace'
@@ -16,6 +17,7 @@ export function BottomSheet({
   maxHeight = 0.8,
   avoidKeyboard = false,
   statusBarTranslucent,
+  onDismiss,
   children,
 }: {
   visible: boolean
@@ -27,6 +29,8 @@ export function BottomSheet({
   maxHeight?: number
   avoidKeyboard?: boolean
   statusBarTranslucent?: boolean
+  /** iOS only: the modal is gone (see `useAfterDismiss`). */
+  onDismiss?: () => void
   children: ReactNode
 }) {
   const { height } = useWindowDimensions()
@@ -61,7 +65,7 @@ export function BottomSheet({
     </>
   )
   return (
-    <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent={statusBarTranslucent}>
+    <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} onDismiss={onDismiss} statusBarTranslucent={statusBarTranslucent}>
       {avoidKeyboard ? (
         <KeyboardSpace className="flex-1 justify-end">
           {panel}

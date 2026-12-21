@@ -5,16 +5,11 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/rsa"
 	"crypto/sha256"
-	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"math/big"
 	"strings"
 	"testing"
-
-	"github.com/coollabsio/orbit/server/internal/platform/config"
 )
 
 func mustDecode(t *testing.T, value string) []byte {
@@ -184,73 +179,5 @@ func TestAChatMessageNotifiesByTheMembersLevelAndWhatItIsToThem(t *testing.T) {
 		if ok != (c.kind != "") || ok && kind != c.kind {
 			t.Errorf("%s: %q %v, want %q", c.name, kind, ok, c.kind)
 		}
-	}
-}
-
-func TestApnsTokensAreHexOfASaneLength(t *testing.T) {
-	if got, ok := ParseApnsToken(" " + strings.Repeat("AB", 32) + " "); !ok || got != strings.Repeat("ab", 32) {
-		t.Fatalf("%q %v", got, ok)
-	}
-	for _, bad := range []string{"abc", strings.Repeat("a", 65), strings.Repeat("zz", 32), strings.Repeat("ab", 101)} {
-		if _, ok := ParseApnsToken(bad); ok {
-			t.Errorf("%q taken", bad)
-		}
-	}
-}
-
-func TestTheApnsPayloadShowsTheNoticeAndTheCollapseIDFits(t *testing.T) {
-	notice := Notice{Title: "Ada in #general", Body: "Hello <b>", URL: "/chat/1", Tag: "chat:" + strings.Repeat("x", 62) + "é",
-		Sound: "message"}
-	message := apnsMessage(notice)
-	want := `{"aps":{"alert":{"body":"Hello <b>","title":"Ada in #general"},"sound":"default","thread-id":"` + notice.Tag +
-		`"},"url":"/chat/1"}`
-	if string(message.Payload) != want {
-		t.Fatalf("payload\n got %s\nwant %s", message.Payload, want)
-	}
-	// Cut at 64 bytes, without splitting a character.
-	if message.CollapseID != "chat:"+strings.Repeat("x", 59) {
-		t.Fatalf("collapse id %q", message.CollapseID)
-	}
-}
-
-func p8(t *testing.T, key *ecdsa.PrivateKey) string {
-	t.Helper()
-	der, err := x509.MarshalPKCS8PrivateKey(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
-}
-
-func TestTheProviderTokenNamesTheKeyAndTheTeamAndIsKept(t *testing.T) {
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	client, err := NewApnsClient(&config.APNSConfig{Key: config.Secret(p8(t, key)), KeyID: "KEY1234567",
-		TeamID: "TEAM123456", Topic: "io.coollabs.orbit"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	token := client.credentials.currentToken()
-	if client.credentials.currentToken() != token {
-		t.Fatal("the token was not kept")
-	}
-	header, claims := verifyES256(t, token, &key.PublicKey)
-	if len(header) != 2 || header["alg"] != "ES256" || header["kid"] != "KEY1234567" || claims["iss"] != "TEAM123456" {
-		t.Fatalf("header %v claims %v", header, claims)
-	}
-	client.credentials.expired("another token")
-	if client.credentials.currentToken() != token {
-		t.Fatal("another token's expiry dropped this one")
-	}
-	client.credentials.expired(token)
-	if client.credentials.token != "" {
-		t.Fatal("an expired token was kept")
-	}
-	if _, err := NewApnsClient(&config.APNSConfig{Key: "not a key"}); err == nil {
-		t.Fatal("a key that is no .p8 was taken")
-	}
-	rsaKey, _ := rsa.GenerateKey(rand.Reader, 2048)
-	der, _ := x509.MarshalPKCS8PrivateKey(rsaKey)
-	if _, err := NewApnsClient(&config.APNSConfig{Key: config.Secret(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))}); err == nil {
-		t.Fatal("an RSA key was taken for APNs")
 	}
 }

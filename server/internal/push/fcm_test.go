@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/coollabsio/orbit/server/internal/platform/config"
+	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/jsonx"
 )
 
@@ -51,12 +52,13 @@ func TestFcmTokensAreBase64URLWithColonsOfASaneLength(t *testing.T) {
 }
 
 func TestTheFcmMessageShowsTheNoticeWithItsURLAsData(t *testing.T) {
+	user := id.New()
 	message := fcmMessage(Notice{Title: "Ada in #general", Body: "Hello", URL: "/chat/1?thread=2", Tag: "chat:1",
-		Sound: "message"})
+		Sound: "message"}, user)
 	body, _ := jsonx.Marshal(message.Body("device-token"))
 	// The keys are sorted.
 	want := `{"message":{"android":{"notification":{"channel_id":"default","sound":"default","tag":"chat:1"},` +
-		`"priority":"high","ttl":"86400s"},"data":{"url":"/chat/1?thread=2"},` +
+		`"priority":"high","ttl":"86400s"},"data":{"url":"/chat/1?thread=2","user_id":"` + user.String() + `"},` +
 		`"notification":{"body":"Hello","title":"Ada in #general"},"token":"device-token"}}`
 	if string(body) != want {
 		t.Fatalf("body\n got %s\nwant %s", body, want)
@@ -185,7 +187,7 @@ func TestTheFcmClientSignsInWithTheServiceAccountKeepsTheTokenAndSends(t *testin
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	message := fcmMessage(Notice{Title: "Ada", Body: "Hello", URL: "/chat/1", Tag: "chat:1", Sound: "message"})
+	message := fcmMessage(Notice{Title: "Ada", Body: "Hello", URL: "/chat/1", Tag: "chat:1", Sound: "message"}, id.New())
 	for _, token := range []string{"phone-1", "phone-2"} {
 		if err := client.Send(ctx, FcmDevice{Token: token}, message); err != nil {
 			t.Fatal(err)

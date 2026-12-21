@@ -385,9 +385,9 @@ export interface EmojibaseData {
   shortcodes: Record<string, string | string[]>
 }
 
-export async function emojibase(server: string): Promise<EmojibaseData> {
+export async function emojibase(server: string, headers: Record<string, string>): Promise<EmojibaseData> {
   const get = async <T>(path: string): Promise<T> => {
-    const response = await fetch(`${server}${EMOJIBASE_PATH}/${path}`)
+    const response = await fetch(`${server}${EMOJIBASE_PATH}/${path}`, { headers })
     if (!response.ok) throw new Error(`Could not load ${path} (${response.status}).`)
     return (await response.json()) as T
   }

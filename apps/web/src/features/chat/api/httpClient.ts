@@ -511,15 +511,15 @@ export function createHttpChatClient(options: HttpChatClientOptions): ChatClient
     sendTyping(conversationId, threadRootId = null) {
       socket?.send({ type: 'typing', conversation_id: conversationId, thread_root_id: threadRootId })
     },
-    setIdle(next) {
+    setIdle(next, absentMs) {
       if (idle === next) return
       idle = next
-      socket?.send({ type: 'activity', idle, away })
+      socket?.send(activityFrame(idle, away, next ? absentMs : undefined))
     },
-    setAway(next) {
+    setAway(next, absentMs) {
       if (away === next) return
       away = next
-      socket?.send({ type: 'activity', idle, away })
+      socket?.send(activityFrame(idle, away, next ? absentMs : undefined))
     },
 
     subscribe(listener) {
@@ -535,4 +535,13 @@ export function createHttpChatClient(options: HttpChatClientOptions): ChatClient
       }
     },
   }
+}
+
+/** The server takes an absence of a day at most, in whole milliseconds. */
+const MAX_ABSENT_MS = 24 * 60 * 60_000
+
+/** The activity frame; with `absentMs`, the server sends the notifications the tab showed since then to the user's other devices. */
+function activityFrame(idle: boolean, away: boolean, absentMs?: number) {
+  if (absentMs === undefined) return { type: 'activity', idle, away }
+  return { type: 'activity', idle, away, absent_ms: Math.min(MAX_ABSENT_MS, Math.max(0, Math.round(absentMs))) }
 }

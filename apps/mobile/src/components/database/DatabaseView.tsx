@@ -289,7 +289,7 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
           allProperties={view.type === 'list'}
         />
       )}
-      <Sheet visible={sheet.visible} title={sheetTitle(sheet.sheet, moving)} onClose={sheet.close}>
+      <Sheet visible={sheet.visible} title={sheetTitle(sheet.sheet, moving)} onClose={sheet.close} onDismiss={sheet.onDismiss}>
         {sheet.sheet?.kind === 'views' ? (
           <SheetList>
             {sortedViews(database.views).map((candidate) => (
@@ -331,8 +331,7 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
               label="Export view as CSV"
               icon="documentDownload"
               onPress={() => {
-                sheet.close()
-                exportCsv().catch(() => notify('Could not export the view.'))
+                sheet.closeThen(() => void exportCsv().catch(() => notify('Could not export the view.')))
               }}
             />
             <SheetNote>Import a CSV or merge one into this database on the web.</SheetNote>

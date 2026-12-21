@@ -6,6 +6,7 @@ package mcp_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -22,6 +23,7 @@ import (
 	"github.com/coollabsio/orbit/server/internal/mcp"
 	"github.com/coollabsio/orbit/server/internal/oauth"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
+	"github.com/coollabsio/orbit/server/internal/platform/files"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 	"github.com/coollabsio/orbit/server/internal/search"
@@ -45,9 +47,12 @@ func eachBackend(t *testing.T, test func(t *testing.T, f *fixture)) {
 	testdb.EachBackendNamed(t, "go_d8b_mcp_", func(t *testing.T, database *db.Database) {
 		router := httpx.NewRouter()
 		tokens := apitokens.NewStore(database)
+		uploads := files.NewUploadService(database, files.NewLocalBlobStore(t.TempDir()),
+			files.NewAttachmentMutationCoordinator(), files.DefaultUploadLimits())
 		server := mcp.NewServer(tokens, oauth.New(database, origin),
 			mcp.NewTools(mcp.NewCalls(tokenapi.New(database, origin).
-				WithSearch(search.NewService(database, chat.NewStore(database), nil)))), origin, "test")
+				WithSearch(search.NewService(database, chat.NewStore(database), nil)).
+				WithUploads(uploads))), origin, "test")
 		mcp.Register(router, server)
 		ownerID := testdb.User(t, database, "owner@example.com")
 		workspaceID := testdb.Workspace(t, database, ownerID, "Orbit")
@@ -420,6 +425,106 @@ func TestTaskDueDates(t *testing.T) {
 			"due_at": nil})
 		if cleared["due_start_at"] != nil || cleared["due_at"] != nil {
 			t.Errorf("clear: %v %v", cleared["due_start_at"], cleared["due_at"])
+		}
+	})
+}
+
+// read_task_attachment returns an image of an approved task as MCP image content, and nothing for another
+// project's task, another task's file, a revoked token, a deleted file, a non-image or a file above the limit.
+func TestReadTaskAttachmentReturnsImages(t *testing.T) {
+	eachBackend(t, func(t *testing.T, f *fixture) {
+		writer := f.mustToken(apitokens.Projects{All: true}, apitokens.TasksRead, apitokens.TasksWrite).Token
+		mine, mineStatus := f.project(writer, "IMG")
+		other, otherStatus := f.project(writer, "HID")
+		task := f.ok(writer, "create_task", map[string]any{"project_id": mine, "status_id": mineStatus, "title": "Shot"})
+		sibling := f.ok(writer, "create_task", map[string]any{"project_id": mine, "status_id": mineStatus, "title": "Other"})
+		hidden := f.ok(writer, "create_task", map[string]any{"project_id": other, "status_id": otherStatus, "title": "Hidden"})
+		upload := func(taskID any, name string, data []byte) string {
+			file := f.ok(writer, "upload_task_attachment", map[string]any{"task_id": taskID, "filename": name,
+				"content_base64": base64.StdEncoding.EncodeToString(data)})
+			return file["id"].(string)
+		}
+		png := append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"),
+			bytes.Repeat([]byte{0}, 2000)...)
+		image := upload(task["id"], "shot.png", png)
+		text := upload(task["id"], "notes.txt", []byte("plain notes, not an image"))
+		hiddenImage := upload(hidden["id"], "hidden.png", png)
+
+		mineID := id.MustParse(mine)
+		reader := f.mustToken(apitokens.Projects{Only: []id.ID{mineID}}, apitokens.TasksRead)
+		read := func(taskID any, attachmentID string) map[string]any {
+			encoded, _ := json.Marshal(map[string]any{"task_id": taskID, "attachment_id": attachmentID})
+			_, body := f.post(reader.Token, fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_task_attachment","arguments":%s}}`, encoded))
+			return body
+		}
+		content := read(task["id"], image)["result"].(map[string]any)["content"].([]any)[0].(map[string]any)
+		if content["type"] != "image" || content["mimeType"] != "image/png" ||
+			content["data"] != base64.StdEncoding.EncodeToString(png) {
+			t.Errorf("approved image: %v", content)
+		}
+
+		refused := func(name string, taskID any, attachmentID, want string) {
+			t.Helper()
+			got := f.call(reader.Token, "read_task_attachment", map[string]any{"task_id": taskID, "attachment_id": attachmentID})
+			if got.refusal != want {
+				t.Errorf("%s: %+v", name, got)
+			}
+		}
+		refused("other project", hidden["id"], hiddenImage, "Task resource is not available")
+		refused("file of another task", sibling["id"], image, "Resource is not available")
+		refused("not an image", task["id"], text, "The file is not a PNG, JPEG, GIF or WebP image; use download_task_attachment")
+		mcp.LowerMaxImageBytes(t.Cleanup, 1024)
+		refused("too large", task["id"], image, "The file is larger than 0 MiB; use download_task_attachment for its download_path")
+		mcp.LowerMaxImageBytes(t.Cleanup, 3*1024*1024)
+
+		f.ok(writer, "delete_task_attachment", map[string]any{"task_id": task["id"], "attachment_id": image})
+		if got := f.call(reader.Token, "read_task_attachment", map[string]any{"task_id": task["id"], "attachment_id": image}); got.refusal != "Resource is not available" {
+			t.Errorf("deleted file: %+v", got)
+		}
+		second := upload(task["id"], "again.png", png)
+		if err := f.tokens.Revoke(context.Background(), f.workspaceID, reader.ID, f.ownerID, "test", timestamp.Now()); err != nil {
+			t.Fatal(err)
+		}
+		encoded, _ := json.Marshal(map[string]any{"task_id": task["id"], "attachment_id": second})
+		if status, _ := f.post(reader.Token, fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_task_attachment","arguments":%s}}`, encoded)); status != http.StatusUnauthorized {
+			t.Errorf("revoked token: status %d", status)
+		}
+	})
+}
+
+// read_doc_file returns an image of a doc as MCP image content, and nothing for another doc's file, a non-image
+// or a connection without docs access.
+func TestReadDocFileReturnsImages(t *testing.T) {
+	eachBackend(t, func(t *testing.T, f *fixture) {
+		write := f.mustToken(apitokens.Projects{}, apitokens.DocsRead, apitokens.DocsWrite).Token
+		doc := f.ok(write, "create_doc", map[string]any{"title": "Photos"})
+		other := f.ok(write, "create_doc", map[string]any{"title": "Other"})
+		upload := func(name string, data []byte) string {
+			file := f.ok(write, "upload_doc_file", map[string]any{"page_id": doc["id"], "filename": name,
+				"content_base64": base64.StdEncoding.EncodeToString(data)})
+			return file["id"].(string)
+		}
+		gif := []byte("GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;")
+		image := upload("dot.gif", gif)
+		text := upload("notes.txt", []byte("plain notes, not an image"))
+
+		reader := f.mustToken(apitokens.Projects{}, apitokens.DocsRead).Token
+		encoded, _ := json.Marshal(map[string]any{"page_id": doc["id"], "file_id": image})
+		_, body := f.post(reader, fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_doc_file","arguments":%s}}`, encoded))
+		content := body["result"].(map[string]any)["content"].([]any)[0].(map[string]any)
+		if content["type"] != "image" || content["mimeType"] != "image/gif" ||
+			content["data"] != base64.StdEncoding.EncodeToString(gif) {
+			t.Errorf("doc image: %v", content)
+		}
+		if got := f.call(reader, "read_doc_file", map[string]any{"page_id": other["id"], "file_id": image}); got.result != nil || got.refusal == "" {
+			t.Errorf("file of another doc: %+v", got)
+		}
+		if got := f.call(reader, "read_doc_file", map[string]any{"page_id": doc["id"], "file_id": text}); got.refusal != "The file is not a PNG, JPEG, GIF or WebP image; use download_doc_file" {
+			t.Errorf("not an image: %+v", got)
+		}
+		tasksOnly := f.mustToken(apitokens.Projects{All: true}, apitokens.TasksRead).Token
+		if got := f.call(tasksOnly, "read_doc_file", map[string]any{"page_id": doc["id"], "file_id": image}); got.error != "Connection lacks the required permission" {
+			t.Errorf("tasks-only token: %+v", got)
 		}
 	})
 }
