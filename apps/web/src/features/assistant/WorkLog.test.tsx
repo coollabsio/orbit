@@ -65,3 +65,12 @@ test('a run that waits on the person says so in the accent', () => {
   expect(label?.textContent).toBe('Waiting for your approval')
   expect(label?.className).toContain('text-primary')
 })
+
+test('a run that failed before any step shows how it ended, without a chevron that opens nothing', () => {
+  const m = message({ type: 'data-run', id: 'r1', data: { status: 'failed', error: 'The AI provider is busy.' } } as Part)
+  const view = show(m)
+  const header = view.container.querySelector('[data-assistant-work] button') as HTMLButtonElement
+  expect(header.textContent).toBe('Failed')
+  expect(header.disabled).toBe(true)
+  expect(header.querySelector('.assistant-chevron')).toBeNull()
+})

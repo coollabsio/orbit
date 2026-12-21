@@ -130,11 +130,11 @@ export function WorkLog({ message, layout }: { message: UIMessage; layout: Messa
         <View className="size-4 items-center justify-center">
           {running ? (
             <WorkDot running />
-          ) : (
+          ) : layout.work.length ? (
             <View style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }}>
               <Icon name="arrowRight2" size={13} color={colors.mutedForeground} />
             </View>
-          )}
+          ) : null}
         </View>
         <Text numberOfLines={1} className={`shrink text-[13px] ${waiting ? 'font-noto-medium text-primary' : layout.status === 'failed' || layout.stalled ? 'text-destructive' : 'text-muted-foreground'}`}>
           {label}

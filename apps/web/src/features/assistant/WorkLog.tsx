@@ -107,9 +107,9 @@ export function WorkLog({ message, layout }: { message: UIMessage; layout: Messa
         <span className="grid size-4 shrink-0 place-items-center">
           {running ? (
             <span aria-hidden data-running className="assistant-work-dot size-1.5 rounded-full bg-current" />
-          ) : (
+          ) : layout.work.length ? (
             <ArrowRight2 aria-hidden data-open={open || undefined} className="assistant-chevron size-3.5" />
-          )}
+          ) : null}
         </span>
         <span
           key={layout.summary}
