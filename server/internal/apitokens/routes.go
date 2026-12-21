@@ -3,6 +3,7 @@ package apitokens
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -91,9 +92,9 @@ func (h *routes) create(c *httpx.Ctx) error {
 	if name == "" || utf8.RuneCountInString(name) > 100 ||
 		(taskScope && !body.AllProjects && len(projectIDs) == 0) ||
 		!ValidCombination(body.Scopes, body.ServiceAccount) ||
-		(agentID != nil && (body.ServiceAccount || !ValidAgentScopes(body.Scopes))) {
+		(agentID == nil && slices.Contains(body.Scopes, ChatWrite)) || (agentID != nil && (body.ServiceAccount || !ValidAgentScopes(body.Scopes))) {
 		return httpx.NewError(http.StatusUnprocessableEntity, "invalid_api_token", "Invalid API token",
-			"Token names must contain 1 to 100 characters, at least one scope is required, a task scope needs at least one project or all projects, an export scope must be the only scope of a personal token, a service account gets task scopes only, and an agent gets no export, webhook or import scope.")
+			"Use a name of 1 to 100 characters and select at least one scope. For task access, select one or more projects or all projects. Export requires a personal token with only one scope. Integration tokens can only access tasks. Only agents can write to chat. Agent tokens cannot use export, webhook or import scopes.")
 	}
 	now := timestamp.Now()
 	var expiresAt *timestamp.Millis
@@ -160,7 +161,7 @@ func problem(err error) error {
 		return notFound()
 	case errors.Is(err, ErrNameTaken):
 		return httpx.NewError(http.StatusConflict, "service_account_name_taken", "Name taken",
-			"An agent of this workspace has this name. Choose another service account name, or create the token for the agent.")
+			"An agent of this workspace has this name. Choose another integration name, or create the token for the agent.")
 	case errors.Is(err, ErrForbidden):
 		return httpx.NewError(http.StatusForbidden, "workspace_action_forbidden", "Workspace action forbidden",
 			"Only workspace owners and administrators may manage API tokens. Other members may create a personal token whose only scope is `workspace:export:personal`.")

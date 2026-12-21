@@ -12,7 +12,7 @@ For local development, `just dev` also loads a root `.env.local` file. Put `ORBI
 
 ## Register the workspace App and connect a project
 
-1. Open **Settings → GitHub** as a workspace owner or admin.
+1. Open **Settings → Integrations → GitHub** as a workspace owner or admin.
 2. Enter a GitHub organization name if the organization should own the App, or leave it blank for a personal App. Select **Register GitHub App**. Orbit sends a private App manifest to GitHub; only the App owner can install it. Approve the registration on GitHub. GitHub sends a one-time code to Orbit, and Orbit stores the App credentials. This needs a reachable HTTPS origin.
 3. Select **Install or change repositories** in workspace settings. Install the App on the GitHub account and select the repositories. GitHub sends installation events to Orbit.
 4. Open **Tasks → Project settings → GitHub** and refresh after installation. Select a repository and enter a GitHub label, then save. Create the same label in GitHub. You can connect more projects to the same repository if each project uses a different label. A project has one repository connection.

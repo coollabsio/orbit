@@ -213,7 +213,7 @@ export type ApiTokenRecord = {
     service_account_name?: string | null;
     token_prefix: string;
     /**
-     * The agent the token acts as; null for a personal or service-account token.
+     * The agent the token acts as; null for a personal or integration token.
      */
     agent_id?: string | null;
     agent_name?: string | null;
@@ -225,7 +225,7 @@ export type ApiTokenRecord = {
  * `mail:read`. The two export scopes are for personal API tokens only, each as the token's only
  * scope (see [`ApiTokenScope::export_mode`]). `webhooks:manage` is for personal tokens only.
  */
-export type ApiTokenScope = 'tasks:read' | 'tasks:write' | 'tasks:import' | 'docs:read' | 'docs:write' | 'chat:read' | 'mail:read' | 'mail:write' | 'workspace:export' | 'workspace:export:personal' | 'webhooks:manage';
+export type ApiTokenScope = 'tasks:read' | 'tasks:write' | 'tasks:import' | 'docs:read' | 'docs:write' | 'chat:read' | 'chat:write' | 'mail:read' | 'mail:write' | 'workspace:export' | 'workspace:export:personal' | 'webhooks:manage';
 
 export type ApnsDeviceBody = {
     /**
@@ -1509,12 +1509,12 @@ export type CommentBody = {
 
 export type CommentRecord = {
     /**
-     * The member the comment was written as. For a comment from a service account's API token,
+     * The member the comment was written as. For a comment from an integration's API token,
      * the workspace member the write was checked as; show `author_service_account_name` then.
      */
     author_id: string;
     /**
-     * Set when a service account wrote the comment through an API token.
+     * Set when an integration wrote the comment through an API token.
      */
     author_service_account_id: string | null;
     author_service_account_name: string | null;
@@ -4935,7 +4935,7 @@ export type ListPublicTask = {
         completed_at: string | null;
         created_at: string;
         /**
-         * The member who created the task; `null` when a service account did.
+         * The member who created the task; `null` when an integration did.
          */
         creator_id: string | null;
         creator_service_account: null | PublicNamed;
@@ -5006,7 +5006,7 @@ export type ListPublicTaskActivity = {
     items: Array<{
         action: string;
         /**
-         * `null` for system events and service accounts (see `actor_service_account_name`).
+         * `null` for system events and integrations (see `actor_service_account_name`).
          */
         actor_id: string | null;
         actor_name: string | null;
@@ -7994,12 +7994,12 @@ export type PageAuditEvent = {
 export type PageCommentRecord = {
     items: Array<{
         /**
-         * The member the comment was written as. For a comment from a service account's API token,
+         * The member the comment was written as. For a comment from an integration's API token,
          * the workspace member the write was checked as; show `author_service_account_name` then.
          */
         author_id: string;
         /**
-         * Set when a service account wrote the comment through an API token.
+         * Set when an integration wrote the comment through an API token.
          */
         author_service_account_id: string | null;
         author_service_account_name: string | null;
@@ -8926,7 +8926,7 @@ export type PublicCommentBody = {
     /**
      * Members to notify of the comment (user IDs from `GET /members`, no duplicates). Members
      * who cannot see the task are skipped. Write `@Display Name` in `body` to show the mention.
-     * Refused for service accounts and `tasks:import` tokens, which notify nobody.
+     * Refused for integrations and `tasks:import` tokens, which notify nobody.
      */
     mentioned_user_ids?: Array<string>;
     /**
@@ -9788,7 +9788,7 @@ export type PublicLogTimeBody = {
     note?: string;
     /**
      * The member who did the work. Default: the token's user. Logging for someone else needs
-     * `time.manage`; a service-account token must name the member.
+     * `time.manage`; an integration token must name the member.
      */
     user_id?: string | null;
     /**
@@ -10445,7 +10445,7 @@ export type PublicTask = {
     completed_at: string | null;
     created_at: string;
     /**
-     * The member who created the task; `null` when a service account did.
+     * The member who created the task; `null` when an integration did.
      */
     creator_id: string | null;
     creator_service_account: null | PublicNamed;
@@ -10510,7 +10510,7 @@ export type PublicTask = {
 export type PublicTaskActivity = {
     action: string;
     /**
-     * `null` for system events and service accounts (see `actor_service_account_name`).
+     * `null` for system events and integrations (see `actor_service_account_name`).
      */
     actor_id: string | null;
     actor_name: string | null;
@@ -10616,7 +10616,7 @@ export type PublicTrashedTask = PublicTask & PublicTrashedTaskPreview & {
  */
 export type PublicTrashedTaskPreview = {
     /**
-     * The user who moved the task to the trash; `null` for a service account or when unknown.
+     * The user who moved the task to the trash; `null` for an integration or when unknown.
      */
     deleted_by?: string | null;
     labels?: Array<LabelRecord>;
@@ -13593,6 +13593,7 @@ export type WebhookCreateBody = {
      * A public https URL (development also takes http and local hosts).
      */
     url: string;
+    agent_id?: string;
 };
 
 /**
@@ -13607,6 +13608,7 @@ export type WebhookCreated = {
     project_ids: Array<string>;
     updated_at: string;
     url: string;
+    agent_id?: string;
 } & {
     /**
      * `whsec_…`: verifies the `webhook-signature` header. Shown once.
@@ -13648,7 +13650,7 @@ export type WebhookDelivery = {
     state: string;
 };
 
-export type WebhookEventType = 'task.created' | 'task.updated' | 'task.deleted';
+export type WebhookEventType = 'task.created' | 'task.updated' | 'task.deleted' | 'agent.assigned' | 'agent.unassigned' | 'agent.comment' | 'agent.mentioned' | 'agent.chat_mention' | 'agent.dm';
 
 export type WebhookRecord = {
     conversation_id: string;
@@ -13692,6 +13694,7 @@ export type WebhookSubscription = {
     project_ids: Array<string>;
     updated_at: string;
     url: string;
+    agent_id?: string;
 };
 
 /**
@@ -13874,6 +13877,86 @@ export type HomeLayoutSection = {
      */
     id: string;
     hidden: boolean;
+};
+
+export type AppChoice = {
+    id: string;
+    name: string;
+    group: string;
+};
+
+export type AppDirectory = {
+    accounts: Array<AppChoice>;
+    channels: Array<AppChoice>;
+    statuses: Array<AppChoice>;
+    incoming: Array<AppEndpoint>;
+    activity: Array<AppChoice>;
+    companions: Array<AppChoice>;
+};
+
+export type AppEndpoint = {
+    id: string;
+    account_id: string;
+    mode: string;
+    title_field: string;
+    id_field: string;
+    url_field: string;
+    event_filter: string;
+    channel_id: string;
+    status_id: string;
+    assignee_id: string;
+    enabled: boolean;
+    sample: string;
+    readonly last_received_at?: string;
+    auth?: string;
+    header?: string;
+    filter_field?: string;
+    description_template?: string;
+};
+
+export type AppCommand = {
+    action: string;
+    name: string;
+    endpoint: AppEndpoint;
+};
+
+export type AppResult = {
+    id: string;
+    secret: string;
+};
+
+export type AppDirectoryWritable = {
+    accounts: Array<AppChoice>;
+    channels: Array<AppChoice>;
+    statuses: Array<AppChoice>;
+    incoming: Array<AppEndpointWritable>;
+    activity: Array<AppChoice>;
+    companions: Array<AppChoice>;
+};
+
+export type AppEndpointWritable = {
+    id: string;
+    account_id: string;
+    mode: string;
+    title_field: string;
+    id_field: string;
+    url_field: string;
+    event_filter: string;
+    channel_id: string;
+    status_id: string;
+    assignee_id: string;
+    enabled: boolean;
+    sample: string;
+    auth?: string;
+    header?: string;
+    filter_field?: string;
+    description_template?: string;
+};
+
+export type AppCommandWritable = {
+    action: string;
+    name: string;
+    endpoint: AppEndpointWritable;
 };
 
 export type PublicCreateExportData = {
@@ -14340,6 +14423,79 @@ export type PublicListMessagesResponses = {
 };
 
 export type PublicListMessagesResponse = PublicListMessagesResponses[keyof PublicListMessagesResponses];
+
+export type PublicSendMessageData = {
+    body: {
+        body: string;
+        nonce: string;
+        thread_root_id?: string;
+    };
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/chat/conversations/{conversation_id}/messages';
+};
+
+export type PublicSendMessageErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope
+     */
+    403: Problem;
+    /**
+     * not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicSendMessageError = PublicSendMessageErrors[keyof PublicSendMessageErrors];
+
+export type PublicSendMessageResponses = {
+    /**
+     * Sent message or earlier delivery of the nonce
+     */
+    200: MessageRecord;
+};
+
+export type PublicSendMessageResponse = PublicSendMessageResponses[keyof PublicSendMessageResponses];
 
 export type PublicSearchMessagesData = {
     body?: never;
@@ -25010,7 +25166,7 @@ export type PublicDeleteTaskData = {
         /**
          * `true` deletes the task and its sub-issues forever instead of moving them to the trash,
          * also when the task is already in the trash. Needs a token of a workspace owner or admin,
-         * or a service account.
+         * or an integration.
          */
         permanent?: boolean;
     };
@@ -62900,3 +63056,61 @@ export type DownloadMailFileResponses = {
 };
 
 export type DownloadMailFileResponse = DownloadMailFileResponses[keyof DownloadMailFileResponses];
+
+export type ListWorkspaceAppsData = {
+    body?: never;
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/apps';
+};
+
+export type ListWorkspaceAppsResponses = {
+    /**
+     * Success
+     */
+    200: AppDirectory;
+};
+
+export type ListWorkspaceAppsResponse = ListWorkspaceAppsResponses[keyof ListWorkspaceAppsResponses];
+
+export type ConfigureWorkspaceAppData = {
+    body: AppCommandWritable;
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/apps';
+};
+
+export type ConfigureWorkspaceAppResponses = {
+    /**
+     * Success
+     */
+    200: AppResult;
+};
+
+export type ConfigureWorkspaceAppResponse = ConfigureWorkspaceAppResponses[keyof ConfigureWorkspaceAppResponses];
+
+export type ReceiveAppEventData = {
+    body: {
+        [key: string]: unknown;
+    };
+    path: {
+        hook_id: string;
+    };
+    query?: never;
+    url: '/api/v1/hooks/apps/{hook_id}';
+};
+
+export type ReceiveAppEventResponses = {
+    /**
+     * Success
+     */
+    200: {
+        ok?: boolean;
+    };
+};
+
+export type ReceiveAppEventResponse = ReceiveAppEventResponses[keyof ReceiveAppEventResponses];

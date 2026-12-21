@@ -27,7 +27,7 @@ function tasks(count: number) {
   return count === 1 ? '1 task' : `${count} tasks`
 }
 
-/** The web's Settings → Import: where to bring data into the workspace from other tools. */
+/** The web's Settings → Data management → Import: where to bring data into the workspace from other tools. */
 export default function ImportScreen() {
   const { colors } = useTheme()
   const { workspace } = useOrbit()

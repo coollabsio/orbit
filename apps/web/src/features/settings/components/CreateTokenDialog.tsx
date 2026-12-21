@@ -49,7 +49,7 @@ function tokenResources(serviceAccount: boolean, agent: boolean, projects: React
   return [
     { name: 'Tasks', hint: 'In the selected projects. Write includes delete.', read: 'tasks:read', write: 'tasks:write', details: projects },
     { name: 'Docs', hint: `Including ${whose} private docs`, read: 'docs:read', write: 'docs:write', disabled: serviceAccount },
-    { name: 'Chat', hint: `Including ${whose} private channels and DMs. Read only.`, read: 'chat:read', disabled: serviceAccount },
+    { name: 'Chat', hint: agent ? 'Send messages and replies in conversations the agent has joined.' : 'Including your private channels and DMs. Read only.', read: 'chat:read', write: agent ? 'chat:write' : undefined, disabled: serviceAccount },
     { name: 'Mail', hint: `${agent ? 'The agent’s' : 'Your'} mailboxes, drafts and mail settings. Write includes sending mail.`, read: 'mail:read', write: 'mail:write', disabled: serviceAccount },
   ]
 }
@@ -58,9 +58,9 @@ function tokenResources(serviceAccount: boolean, agent: boolean, projects: React
  * Creates an API token: a personal one, a service account's, or (with `agent`) one that acts as that agent. An agent's
  * token has access scopes only: no export kind, no service account and no webhook management.
  */
-export function CreateTokenDialog({ canManage, agent, onClose, onCreated }: {
+export function CreateTokenDialog({ canManage, integration, agent, onClose, onCreated }: {
   canManage: boolean
-  agent?: TokenAgent
+  integration?: string; agent?: TokenAgent
   onClose: () => void
   onCreated: (token: string) => void
 }) {
@@ -68,13 +68,13 @@ export function CreateTokenDialog({ canManage, agent, onClose, onCreated }: {
   const createToken = useCreateApiToken(workspace.id)
   const projectsQuery = useProjects(workspace.id, canManage)
   const projects = projectsQuery.data ?? []
-  const [name, setName] = useState('')
+  const [name, setName] = useState(integration ?? '')
   const [projectIds, setProjectIds] = useState<string[]>([])
   const [allProjects, setAllProjects] = useState(false)
   const [scopes, setScopes] = useState<ApiTokenScope[]>(['tasks:read'])
   const [chosenKind, setKind] = useState<TokenKind>('access')
   const kind: TokenKind = agent ? 'access' : canManage ? chosenKind : 'workspace:export:personal'
-  const [chosenServiceAccount, setServiceAccount] = useState(false)
+  const [chosenServiceAccount, setServiceAccount] = useState(Boolean(integration))
   const serviceAccount = !agent && chosenServiceAccount
   const [expiration, setExpiration] = useState<ExpirationValue>('never')
 
@@ -102,17 +102,17 @@ export function CreateTokenDialog({ canManage, agent, onClose, onCreated }: {
 
   const description = agent
     ? `The token acts as ${agent.name}: what it does shows as made by the agent. The secret is shown only once.`
-    : canManage ? 'Create a personal token, or select a non-login service account for an integration. The secret is shown only once.' : `${kindDescription} Paste it with this workspace's URL in the other instance. The secret is shown only once.`
+    : integration ? 'This token gives the integration access to tasks. Copy the secret when it appears.' : canManage ? 'Create a personal token or an integration token. The secret is shown only once.' : `${kindDescription} Paste it with this workspace's URL in the other instance. The secret is shown only once.`
 
   return <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
     <DialogContent className="sm:max-w-2xl">
       <DialogHeader>
-        <DialogTitle>{agent ? `Create token for ${agent.name}` : 'Create API token'}</DialogTitle>
+        <DialogTitle>{agent ? `Create token for ${agent.name}` : integration ? `Create token for ${integration}` : 'Create API token'}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       <form id="api-token-form" onSubmit={(event) => void submit(event).catch(() => undefined)}>
         <FieldGrid>
-        <Field><FieldLabel htmlFor="api-token-name">Name <RequiredMark /></FieldLabel><Input id="api-token-name" autoFocus value={name} maxLength={100} onChange={(event) => setName(event.target.value)} placeholder={access ? 'GitHub sync' : 'Orbit import'} /></Field>
+        <Field><FieldLabel htmlFor="api-token-name">Name <RequiredMark /></FieldLabel><Input readOnly={!!integration} id="api-token-name" autoFocus value={name} maxLength={100} onChange={(event) => setName(event.target.value)} placeholder={access ? 'GitHub sync' : 'Orbit import'} /></Field>
         <Field>
           <FieldLabel htmlFor="api-token-expiration">Expiration</FieldLabel>
           {/* `items` lets Select.Value render the option label instead of the raw value. */}
@@ -125,7 +125,7 @@ export function CreateTokenDialog({ canManage, agent, onClose, onCreated }: {
             </SelectContent>
           </Select>
         </Field>
-        {canManage && !agent ? <Field className="min-[900px]:col-span-2">
+        {canManage && !agent && !integration ? <Field className="min-[900px]:col-span-2">
           <FieldLabel htmlFor="api-token-kind" className="items-center gap-1.5">Token type {kindDescription ? <InfoTip text={kindDescription} /> : null}</FieldLabel>
           <Select items={TOKEN_KINDS} value={kind} onValueChange={(value) => setKind(value as TokenKind)}>
             <SelectTrigger id="api-token-kind" aria-label="Token type">
@@ -138,11 +138,11 @@ export function CreateTokenDialog({ canManage, agent, onClose, onCreated }: {
         </Field> : null}
         {access ? <>
         {/* a choice card: the whole card toggles the checkbox and tints while checked */}
-        {agent ? null : <FieldLabel className="min-[900px]:col-span-2">
+        {agent || integration ? null : <FieldLabel className="min-[900px]:col-span-2">
           <Field orientation="horizontal">
             <Checkbox checked={serviceAccount} onCheckedChange={selectServiceAccount} />
             <FieldContent>
-              <FieldTitle className="gap-1.5">Use a service account <InfoTip text="For integrations, for example a GitHub sync or a nightly report script. Tasks only, and it notifies nobody. For an AI companion, add an agent instead." /></FieldTitle>
+              <FieldTitle className="gap-1.5">Use an integration <InfoTip text="The token name identifies the integration. Use the same name to reuse an existing integration. Integration tokens can access tasks only and do not send notifications." /></FieldTitle>
             </FieldContent>
           </Field>
         </FieldLabel>}

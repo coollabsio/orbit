@@ -1075,7 +1075,7 @@ func (h *Routes) problem(c *httpx.Ctx, err error) error {
 		return httpx.NewError(http.StatusUnprocessableEntity, "invalid_role", "Invalid role", invalid.Detail)
 	case errors.Is(err, ErrAgentNameTaken):
 		return httpx.NewError(http.StatusConflict, "agent_name_taken", "Name taken",
-			"A service account of this workspace has this name, or the GitHub integration uses it. Choose another name.")
+			"An integration in this workspace already uses this name. Choose another name.")
 	case errors.Is(err, ErrRoleNameTaken):
 		return httpx.NewError(http.StatusConflict, "role_name_taken", "Role name taken",
 			"A role with that name exists in this workspace.")

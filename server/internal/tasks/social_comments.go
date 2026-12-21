@@ -11,6 +11,7 @@ import (
 	"github.com/coollabsio/orbit/server/internal/access"
 	"github.com/coollabsio/orbit/server/internal/audit"
 	"github.com/coollabsio/orbit/server/internal/collab/doc"
+	"github.com/coollabsio/orbit/server/internal/hooks"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
@@ -219,6 +220,12 @@ func (s *Store) insertCommentInTx(ctx context.Context, tx *sql.Tx, workspaceID, 
 	if s.notifies() {
 		if err := notifyUsers(ctx, tx, workspaceID, actorID, NotificationRequest{Kind: "comment_mentioned",
 			TaskID: taskID, CommentID: &commentID, Recipients: mentioned}, now); err != nil {
+			return CommentRecord{}, err
+		}
+	}
+	if !s.importing {
+		actor, _ := s.attribution(actorID, nil)
+		if err = hooks.CaptureAgentEvent(ctx, tx, hooks.AgentEvent{Kind: "agent.comment", WorkspaceID: workspaceID, ActorID: actor, ResourceID: commentID, TaskID: taskID, Mentioned: mentioned, Now: now}); err != nil {
 			return CommentRecord{}, err
 		}
 	}

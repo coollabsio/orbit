@@ -55,7 +55,7 @@ import { BlockedPeoplePage } from '@/features/settings/pages/BlockedPeoplePage'
 import { ReportsPage } from '@/features/settings/pages/ReportsPage'
 import { StoragePage } from '@/features/settings/pages/StoragePage'
 import { NotificationsPage } from '@/features/settings/pages/NotificationsPage'
-import { ApiMcpPage } from '@/features/settings/pages/ApiMcpPage'
+import { TokensPage } from '@/features/settings/pages/TokensPage'
 import { MailDomainsPage } from '@/features/settings/pages/mail/MailDomainsPage'
 import { MailProvidersPage } from '@/features/settings/pages/mail/MailProvidersPage'
 import { MailMailboxesPage } from '@/features/settings/pages/mail/MailMailboxesPage'
@@ -213,10 +213,10 @@ export default function App() {
                   <Route path="stickers" element={<StickersPage />} />
                   <Route path="reports" element={<ReportsPage />} />
                   <Route path="github" element={<GithubPage />} />
-                  <Route path="api" element={<ApiMcpPage />} />
-                  {/* merged into API & MCP; old links and bookmarks still work */}
+                  <Route path="api" element={<AgenticPage />} />
+                  <Route path="tokens" element={<TokensPage />} />
                   <Route path="agentic" element={<Navigate to="/settings/api" replace />} />
-                  <Route path="api-tokens" element={<Navigate to="/settings/api" replace />} />
+                  <Route path="api-tokens" element={<Navigate to="/settings/tokens" replace />} />
                   <Route path="billing" element={<BillingPage />} />
                   <Route path="import" element={<ImportPage />} />
                   <Route path="import/orbit/:importId?" element={<OrbitImportPage />} />

@@ -1,7 +1,8 @@
+import { Integrations } from './Integrations'
 import { useRef, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ApiProblem } from '@orbit/api/problem'
-import { Add as Plus } from 'reicon-react'
+import { Add as Plus, MoreH } from 'reicon-react'
 import { RobotIcon } from '@/components/common/icons/RobotIcon'
 import { confirmAction } from '@/components/common/confirmAction'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -51,9 +52,9 @@ function WorkspaceAgents() {
   const [tokenFor, setTokenFor] = useState<TokenAgent | null>(null)
   const [issued, setIssued] = useState<{ agent: string; token: string } | null>(null)
 
-  if (!canManage) return <SettingsCard title="Agents" description={DESCRIPTION}><p className="m-0 text-muted-foreground">Only workspace owners and administrators can manage agents.</p></SettingsCard>
-  if (membersQuery.isPending) return <SettingsCard title="Agents" description={DESCRIPTION}><p><LoadingText>Loading agents…</LoadingText></p></SettingsCard>
-  if (loadFailed(membersQuery)) return <SettingsCard title="Agents" description={DESCRIPTION}><p role="alert">The agents could not be loaded.</p></SettingsCard>
+  if (!canManage) return <SettingsCard title="AI agents" description={DESCRIPTION}><p className="m-0 text-muted-foreground">Only workspace owners and administrators can manage agents.</p></SettingsCard>
+  if (membersQuery.isPending) return <SettingsCard title="AI agents" description={DESCRIPTION}><p><LoadingText>Loading agents…</LoadingText></p></SettingsCard>
+  if (loadFailed(membersQuery)) return <SettingsCard title="AI agents" description={DESCRIPTION}><p role="alert">The agents could not be loaded.</p></SettingsCard>
 
   const agents = agentsOf(membersQuery.data ?? [])
   const newAgent = <Button type="button" onClick={() => setEditing({ kind: 'new' })}><Plus className="size-3.5" /> New agent</Button>
@@ -63,7 +64,9 @@ function WorkspaceAgents() {
     removeMember.mutate({ membershipId: agent.membershipId, version: agent.version })
   }
 
-  return <SettingsCard title="Agents" description={DESCRIPTION} actions={agents.length > 0 ? newAgent : null} flush>
+  return <>
+    {canManageTokens && <Integrations workspaceId={workspace.id} />}
+    <SettingsCard title="AI agents" description={DESCRIPTION} actions={agents.length > 0 ? newAgent : null} flush>
     {issued ? <div className="m-4 grid gap-2"><p className="m-0 text-xs text-muted-foreground">New token for {issued.agent}</p><IssuedToken key={issued.token} token={issued.token} className="m-0" /></div> : null}
     {agents.length === 0 ? <div className="p-4"><EmptyState size="sm" icon={RobotIcon} title="No agents yet" description="Add an agent for an AI agent or a bot, then create an API token for it." action={newAgent} /></div> : (
       <div className={issued ? 'flex flex-col divide-y border-t' : 'flex flex-col divide-y'}>
@@ -74,6 +77,7 @@ function WorkspaceAgents() {
     {editing ? <AgentDialog key={editing.kind === 'edit' ? editing.agent.id : 'new'} editing={editing} onClose={() => setEditing(null)} /> : null}
     {tokenFor ? <CreateTokenDialog canManage agent={tokenFor} onClose={() => setTokenFor(null)} onCreated={(token) => setIssued({ agent: tokenFor.name, token })} /> : null}
   </SettingsCard>
+  </>
 }
 
 function AgentRow({ agent, canManageTokens, removing, onEdit, onCreateToken, onRemove }: {
@@ -101,12 +105,12 @@ function AgentRow({ agent, canManageTokens, removing, onEdit, onCreateToken, onR
         </span>
       ) : title ? <span className="truncate text-xs text-muted-foreground">{title}</span> : null}
     </div>
-    {canManageTokens ? <Button type="button" variant="outline" size="sm" onClick={onCreateToken}>Create token</Button> : null}
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" size="sm" aria-label={`Manage ${agent.name}`} />}>Manage</DropdownMenuTrigger>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${agent.name}`} />}><MoreH /></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-40">
         {/* the form starts from the saved title and bio, so it waits for them: empty values would clear them on save */}
         <DropdownMenuItem disabled={!profile.data} onClick={() => { if (profile.data) onEdit(profile.data.title ?? '', profile.data.bio ?? '') }}>Edit</DropdownMenuItem>
+        {canManageTokens ? <DropdownMenuItem onClick={onCreateToken}>Create token</DropdownMenuItem> : null}
         {agent.can.remove ? <>
           <DropdownMenuSeparator />
           {/* data-danger (not variant="destructive"): the menu popup forces destructive items to the accent colour */}

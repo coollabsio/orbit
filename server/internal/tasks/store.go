@@ -21,8 +21,9 @@ type Store struct {
 	db *db.Database
 	// grant is the projects an API token was granted; nil without a token grant (an empty grant reaches no
 	// project).
-	grant *[]id.ID
-	token *TokenActor
+	grant       *[]id.ID
+	token       *TokenActor
+	integration *ServiceAccount
 	// revisions: expected_version of task updates and deletes is the task's Revision.
 	revisions bool
 	// importing: writes notify nobody and run no sub-issue automation (tasks:import token).
@@ -105,7 +106,7 @@ func (s *Store) notifies() bool { return !s.importing && s.serviceAccount() == n
 
 func (s *Store) serviceAccount() *ServiceAccount {
 	if s.token == nil {
-		return nil
+		return s.integration
 	}
 	return s.token.ServiceAccount
 }
@@ -113,6 +114,11 @@ func (s *Store) serviceAccount() *ServiceAccount {
 // attribution is the audit actor and metadata of a write: the person, or for a service account's token none, with
 // the token and service account named in the metadata. metadata is copied, never changed.
 func (s *Store) attribution(actorID id.ID, metadata map[string]any) (*id.ID, map[string]any) {
+	if s.integration != nil {
+		metadata["actor_service_account_id"] = s.integration.ID
+		metadata["actor_service_account_name"] = s.integration.Name
+		return nil, metadata
+	}
 	if s.token == nil {
 		return &actorID, metadata
 	}

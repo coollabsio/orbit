@@ -64,6 +64,7 @@ func Register(r *httpx.Router, h *Handlers) {
 
 // CreateBody is WebhookCreateBody.
 type CreateBody struct {
+	AgentID *id.ID `json:"agent_id"`
 	// 1 to 100 characters.
 	Name string `json:"name"`
 	// A public https URL (development also takes http and local hosts).
@@ -307,6 +308,10 @@ func (h *Handlers) Create(c *httpx.Ctx, token *apitokens.Principal) error {
 	if err != nil {
 		return err
 	}
+	if err = k.checkAgent(tx, body.AgentID, input); err != nil {
+		return err
+	}
+	input.agent = body.AgentID
 	input.enabled = body.Enabled
 	subscriptionID, err := insertSubscription(k.ctx(), tx, k.workspaceID, k.actorID, input, sealed, now)
 	if err != nil {
@@ -385,6 +390,9 @@ func (h *Handlers) Update(c *httpx.Ctx, token *apitokens.Principal) error {
 	}
 	input, err := k.checked(tx, name, url, types, projectIDs)
 	if err != nil {
+		return err
+	}
+	if err = k.checkAgent(tx, current.AgentID, input); err != nil {
 		return err
 	}
 	input.enabled = current.Enabled

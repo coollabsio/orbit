@@ -12,6 +12,7 @@ func init() {
 		development := m.Config.Environment == config.EnvironmentDevelopment
 		appKey := (*[32]byte)(m.Config.AppKey)
 		webhooks.Register(m.Router, webhooks.NewHandlers(m.DB, m.Auth, appKey, development))
+		hooks.CaptureAgentEvent = webhooks.CaptureAgentEvent
 		hooks.CaptureTaskEvent = webhooks.Capture(m.DB.Backend())
 		return m.Job(webhooks.JobKind(), webhooks.NewDeliverer(m.DB, appKey, development).Deliver)
 	})

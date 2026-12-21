@@ -81,11 +81,11 @@ export interface ScopeResource {
 export type AccessLevel = 'none' | 'read' | 'write'
 
 /** The token form's resources; a service account has task access only. */
-export function tokenResources(serviceAccount: boolean): ScopeResource[] {
+export function tokenResources(serviceAccount: boolean, agent = false): ScopeResource[] {
   return [
     { name: 'Tasks', hint: 'In the selected projects. Write includes delete.', read: 'tasks:read', write: 'tasks:write' },
     { name: 'Docs', hint: 'Including your private docs', read: 'docs:read', write: 'docs:write', disabled: serviceAccount },
-    { name: 'Chat', hint: 'Including your private channels and DMs. Read only.', read: 'chat:read', disabled: serviceAccount },
+    { name: 'Chat', hint: agent ? 'Send messages and replies in conversations the agent has joined.' : 'Including your private channels and DMs. Read only.', read: 'chat:read', write: agent ? 'chat:write' : undefined, disabled: serviceAccount },
     { name: 'Mail', hint: 'Your mailboxes, drafts and mail settings. Write includes sending mail.', read: 'mail:read', write: 'mail:write', disabled: serviceAccount },
   ]
 }
@@ -113,7 +113,7 @@ export function levelEnabled(resource: ScopeResource, level: AccessLevel): boole
 
 /** A token row's second line: owner, prefix, projects, expiry and age. */
 export function tokenSummary(token: ApiTokenRecord, projectNames: ReadonlyMap<string, string>, created: string, expiry: string): string {
-  const owner = token.agent_name ? `Agent: ${token.agent_name}` : token.service_account_name ? `Service account: ${token.service_account_name}` : 'Personal token'
+  const owner = token.agent_name ? `Agent: ${token.agent_name}` : token.service_account_name ? `Integration: ${token.service_account_name}` : 'Personal token'
   const projects = token.all_projects ? 'All projects · ' : token.project_ids.length ? `${token.project_ids.map((id) => projectNames.get(id) ?? 'Unavailable project').join(', ')} · ` : ''
   return `${owner} · ${token.token_prefix}… · ${projects}${expiry} · created ${created}`
 }

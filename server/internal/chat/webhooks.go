@@ -213,7 +213,7 @@ func decryptSigningSecret(key *[32]byte, stored []byte) (string, error) {
 
 func loadWebhook(ctx context.Context, q db.Querier, conversationID, webhookID id.ID) (WebhookRecord, error) {
 	webhook, err := scanWebhook(q.QueryRowContext(ctx, "SELECT "+webhookColumns+" FROM chat_webhooks "+
-		"WHERE id = $1 AND conversation_id = $2 AND revoked_at IS NULL", webhookID, conversationID))
+		"WHERE id = $1 AND conversation_id = $2 AND revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM app_incoming WHERE id=$1)", webhookID, conversationID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return webhook, ErrNotFound
 	}
@@ -245,7 +245,7 @@ func (s *Store) ListWebhooks(ctx context.Context, workspaceID, actorID, conversa
 		return nil, err
 	}
 	rows, err := pool.QueryContext(ctx, "SELECT "+webhookColumns+" FROM chat_webhooks "+
-		"WHERE conversation_id = $1 AND revoked_at IS NULL ORDER BY created_at, id", a.conversation.ID)
+		"WHERE conversation_id = $1 AND revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM app_incoming i WHERE i.id=chat_webhooks.id) ORDER BY created_at, id", a.conversation.ID)
 	if err != nil {
 		return nil, err
 	}

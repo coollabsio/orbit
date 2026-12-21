@@ -219,6 +219,12 @@ func (h *routes) clickAction(c *httpx.Ctx) error {
 	if err != nil {
 		return err
 	}
+	if body.BlockID == alertBlock {
+		handled, err := h.alertClick(c, k, messageID, body.ActionID)
+		if handled || err != nil {
+			return err
+		}
+	}
 	click, err := h.store.PrepareClick(c.Context(), k.workspaceID, k.actorID, messageID, body.BlockID, body.ActionID,
 		key, h.services.PublicOrigin)
 	if err != nil {

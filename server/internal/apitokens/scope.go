@@ -14,6 +14,7 @@ const (
 	TasksImport             Scope = "tasks:import"
 	DocsRead                Scope = "docs:read"
 	DocsWrite               Scope = "docs:write"
+	ChatWrite               Scope = "chat:write"
 	ChatRead                Scope = "chat:read"
 	MailRead                Scope = "mail:read"
 	MailWrite               Scope = "mail:write"
@@ -23,7 +24,7 @@ const (
 )
 
 // AllScopes is ApiTokenScope::ALL, the canonical order.
-var AllScopes = [...]Scope{TasksRead, TasksWrite, TasksImport, DocsRead, DocsWrite, ChatRead, MailRead, MailWrite,
+var AllScopes = [...]Scope{TasksRead, TasksWrite, TasksImport, DocsRead, DocsWrite, ChatRead, ChatWrite, MailRead, MailWrite,
 	WorkspaceExport, WorkspaceExportPersonal, WebhooksManage}
 
 func (s Scope) String() string { return string(s) }

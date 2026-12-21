@@ -1,8 +1,9 @@
+import { matchesSettingsPage, settingsSections } from '@orbit/api/settingsNavigation'
 import { type Href, router, useGlobalSearchParams, usePathname } from 'expo-router'
 import { createContext, Fragment, type ReactNode, use, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, PanResponder, type PanResponderGestureState, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import { Modal } from '../ui/Modal'
-import { NativeText as RNText } from '../ui/scaled'
+import { NativeText as RNText, TextInput } from '../ui/scaled'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
@@ -25,8 +26,8 @@ import { useAdminAlerts, useUpdateStatus } from '../hooks/admin'
 import { alertCountLabel } from '../data/admin-api'
 import * as WebBrowser from 'expo-web-browser'
 import { moveProject, orderProjects } from '@orbit/api/projectOrder'
-import { DRAWER_AREA_TITLES, type DrawerArea, drawerAreaOf, drawerSections, TASK_PRESETS, tasksHref } from './drawerAreas'
-import { ACCOUNT_NAV, ADMIN_NAV, allowedNav, WORKSPACE_NAV } from './settings/Shell'
+import { DRAWER_AREA_TITLES, type DrawerArea, drawerAreaOf, accountSections, TASK_PRESETS, tasksHref } from './drawerAreas'
+import { ACCOUNT_NAV, ADMIN_NAV, allowedNav, type SettingsNavItem, WORKSPACE_NAV } from './settings/Shell'
 import { guestSettings, isGuestRole } from '../data/guest'
 import { ProjectMark } from '../ui/ProjectMark'
 
@@ -191,7 +192,10 @@ function Drawer({
  * instead of the app links; Back shows the app links again without leaving the page.
  */
 function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: number; onClose: () => void }) {
-  const { colors } = useTheme()
+  const { colors, scheme } = useTheme()
+  const searchClass = `h-8 flex-row items-center gap-2.5 rounded-md pr-1.5 pl-2.5 ${
+    scheme === 'dark' ? 'border border-sidebar-tint/10 bg-sidebar-tint/6' : 'bg-neutral-100'
+  }`
   const { user, workspace } = useOrbit()
   const cloud = useAuthOptions().data?.billing_enabled ?? false
   const insets = useSafeAreaInsets()
@@ -207,7 +211,7 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
   const navs = areaNavs()
   const routeArea = drawerAreaOf(pathname, navs)
   // a guest has no Tasks or Mail; with Mail off, its folders do not show
-  const pageArea = (guest && (routeArea === 'tasks' || routeArea === 'mail')) || (routeArea === 'mail' && !mailEnabled) ? null : routeArea
+  const pageArea = (routeArea === 'admin' && !user.installation_admin) || (guest && (routeArea === 'tasks' || routeArea === 'mail')) || (routeArea === 'mail' && !mailEnabled) ? null : routeArea
   // the area whose Back was pressed: the app links show until the page moves to another area or the drawer closes
   const [mainMenuFor, setMainMenuFor] = useState<DrawerArea | null>(null)
   if (!mounted && mainMenuFor) setMainMenuFor(null)
@@ -216,6 +220,9 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
   if (!mounted && openedArea) setOpenedArea(null)
   const area = openedArea ?? (pageArea && pageArea !== mainMenuFor ? pageArea : null)
   // Back shows the app links again, also over the area of the page that is open
+  const [settingsQuery, setSettingsQuery] = useState('')
+  const searchable = area === 'workspace' || area === 'admin'
+  if ((!mounted || !searchable) && settingsQuery) setSettingsQuery('')
   const backToApp = () => {
     setOpenedArea(null)
     setMainMenuFor(pageArea)
@@ -246,12 +253,27 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
     <View className="flex-1 overflow-hidden rounded-l-2xl border-l border-sidebar-edge bg-sidebar px-3" style={{ paddingTop: 12 + insets.top, paddingBottom: 12 + insets.bottom, paddingRight: 12 + insets.right }}>
       <Wash color={colors.sidebarWash} width={width} />
       {/* the web's phone sheet: no workspace header or account button, the top bar has them */}
-      {guest ? null : <View className="px-1 pb-3">
+      {searchable ? (
+        <View className={`mx-1 mb-3 ${searchClass}`}>
+          <Icon name="search" size={16} color={alpha(colors.mutedForeground, 0.9)} />
+          <TextInput
+            accessibilityLabel="Search settings"
+            placeholder="Search settings"
+            placeholderTextColor={colors.mutedForeground}
+            autoCapitalize="none"
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+            value={settingsQuery}
+            onChangeText={setSettingsQuery}
+            className="flex-1 py-0 font-noto-medium text-[13px] text-foreground"
+          />
+        </View>
+      ) : guest ? null : <View className="px-1 pb-3">
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Search"
           onPress={() => go('/tasks?search=1')}
-          className="h-8 flex-row items-center gap-2.5 rounded-md bg-neutral-100 pr-1.5 pl-2.5 active:bg-neutral-200 dark:border dark:border-sidebar-tint/10 dark:bg-sidebar-tint/6 dark:active:bg-sidebar-tint/10"
+          className={`${searchClass} ${scheme === 'dark' ? 'active:bg-sidebar-tint/10' : 'active:bg-neutral-200'}`}
         >
           <Icon name="search" size={16} color={alpha(colors.mutedForeground, 0.9)} />
           <RNText className="font-noto-medium text-[13px] text-muted-foreground">Search</RNText>
@@ -259,15 +281,17 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
       </View>}
 
       <SlideIn key={content} from={reduceMotion ? null : enter}>
-        <ScrollView className="-mx-1 flex-1" contentContainerClassName="grow gap-0.5 px-1 pb-2">
+        <ScrollView keyboardShouldPersistTaps="handled" className="-mx-1 flex-1" contentContainerClassName="grow gap-0.5 px-1 pb-2">
           {area === 'tasks' ? (
             <TasksArea view={view} project={project} onTasks={pathname === '/tasks'} onBack={backToApp} go={go} />
           ) : area === 'mail' ? (
             <MailArea onList={pathname === '/mail'} onBack={backToApp} go={go} />
+          ) : searchable ? (
+            <SettingsMenu area={area} query={settingsQuery} links={allowedNav(navs[area], workspace.permissions, cloud, mailEnabled, guest)} go={go} onBack={backToApp} />
           ) : area ? (
             <>
               <BackRow label={DRAWER_AREA_TITLES[area]} onPress={backToApp} />
-              {drawerSections(area, allowedNav(navs[area], workspace.permissions, cloud, mailEnabled, guest)).map((section) => (
+              {accountSections(allowedNav(navs[area], workspace.permissions, cloud, mailEnabled, guest)).map((section) => (
                 <Fragment key={section.label}>
                   <Section label={section.label} />
                   {section.items.map((item) => (
@@ -622,5 +646,36 @@ function Wash({ color, width }: { color: string; width: number }) {
       </Defs>
       <Rect width="100%" height="100%" fill="url(#sidebar-wash)" />
     </Svg>
+  )
+}
+
+
+const categoryIcons: Record<string, IconName> = { Monitoring: 'cpu', Chat: 'chat', Mail: 'mail', Integrations: 'link2', 'Data management': 'driver' }
+
+function SettingsMenu({ area, links, query, go, onBack }: { area: 'workspace' | 'admin'; links: SettingsNavItem[]; query: string; go: (href: Href) => void; onBack: () => void }) {
+  const pathname = usePathname()
+  const sections = settingsSections(area, links, query)
+  return (
+    <>
+      <BackRow label={DRAWER_AREA_TITLES[area]} onPress={onBack} />
+      {sections.length === 0 && <RNText className="p-3 text-[13px] text-muted-foreground">No matching settings</RNText>}
+      {sections.map((section) => (
+        <Fragment key={section.label}>
+          <Section label={section.label} />
+          {section.items.map((item) => (
+            <NavRow
+              key={item.link.href}
+              link={{
+                label: item.label,
+                icon: categoryIcons[item.label] ?? item.link.icon,
+                href: item.link.href,
+                active: item.pages.some((page) => matchesSettingsPage(pathname, page.href)),
+              }}
+              onPress={() => go(item.link.href)}
+            />
+          ))}
+        </Fragment>
+      ))}
+    </>
   )
 }

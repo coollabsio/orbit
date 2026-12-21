@@ -1,10 +1,11 @@
+import { Integrations } from '../../../components/settings/Integrations'
 import * as Clipboard from 'expo-clipboard'
 import { useState } from 'react'
 import { View } from 'react-native'
 
 import { CreateTokenDialog } from '../../../components/settings/CreateTokenDialog'
 import { ActionSheet, ConfirmDialog, type ConfirmRequest, Dialog, type SheetAction } from '../../../components/settings/Dialog'
-import { Note, SettingsCard, SettingsRow, SettingsShell, SmallOutlineButton, WORKSPACE_NAV } from '../../../components/settings/Shell'
+import { Note, SettingsCard, SettingsRow, SettingsShell, WORKSPACE_NAV } from '../../../components/settings/Shell'
 import { agentBody } from '../../../data/agents-api'
 import type { MemberRecord } from '../../../data/orbit'
 import { pickImage, useMemberWrites } from '../../../hooks/account'
@@ -12,7 +13,7 @@ import { useAgentProfile, useAgentWrites } from '../../../hooks/agents'
 import { useOrbit } from '../../../orbit-context'
 import { useMembers, useProjects } from '../../../queries'
 import { errorMessage } from '../../../session-context'
-import { Avatar, Button, Input, LabelTip, Text } from '../../../ui'
+import { Avatar, Button, IconButton, Input, LabelTip, Text } from '../../../ui'
 
 /** The server refuses a bigger picture. */
 const MAX_PICTURE_BYTES = 512 * 1024
@@ -44,7 +45,7 @@ function WorkspaceAgents() {
   if (!canManage) {
     return (
       <SettingsShell title="Settings" nav={WORKSPACE_NAV}>
-        <SettingsCard title="Agents">
+        <SettingsCard title="AI agents">
           <Note>Only people who manage members can manage agents.</Note>
         </SettingsCard>
       </SettingsShell>
@@ -73,8 +74,9 @@ function WorkspaceAgents() {
 
   return (
     <SettingsShell title="Settings" nav={WORKSPACE_NAV} onRefresh={() => members.refetch()}>
+      {canCreateToken && <Integrations onCreated={setIssuedToken} />}
       <SettingsCard
-        title="Agents"
+        title="AI agents"
         description="AI companions that work as members, for example a triage bot or a coding assistant. You can assign, mention and message them. They use API tokens and take no seat."
         actions={<Button label="New agent" icon="plus" onPress={() => setCreating(true)} />}
         flush
@@ -86,7 +88,7 @@ function WorkspaceAgents() {
           <SettingsRow key={agent.id} first={index === 0}>
             <Avatar id={agent.user_id} name={agent.display_name} size={28} />
             <AgentText agent={agent} />
-            <SmallOutlineButton label="Manage" accessibilityLabel={`Manage ${agent.display_name}`} onPress={() => setManaging(agent)} />
+            <IconButton icon="more" label={`Actions for ${agent.display_name}`} onPress={() => setManaging(agent)} />
           </SettingsRow>
         ))}
         {issuedToken ? <IssuedToken key={issuedToken} token={issuedToken} onDismiss={() => setIssuedToken(null)} /> : null}

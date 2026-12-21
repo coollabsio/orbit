@@ -1,10 +1,11 @@
 package tokenapi
 
-// Chat: read-only conversations, messages, threads and search.
+// Chat reads and agent replies.
 
 import (
 	"context"
 	"errors"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/coollabsio/orbit/server/internal/access"
@@ -100,4 +101,19 @@ func (a *Authorized) SearchMessages(ctx context.Context, input chat.SearchInput)
 	p := a.principal
 	page, err := a.chatStore().SearchMessages(ctx, p.WorkspaceID, p.ActorID, input)
 	return page, hiddenChat(err)
+}
+
+func (a *Authorized) SendMessage(ctx context.Context, conversationID id.ID, body, nonce string, root *id.ID) (chat.MessageRecord, error) {
+	if err := a.content(apitokens.ChatWrite); err != nil {
+		return chat.MessageRecord{}, err
+	}
+	p := a.principal
+	if !p.Agent {
+		return chat.MessageRecord{}, ErrMissingScope
+	}
+	if nonce == "" || len(nonce) > 64 || strings.ContainsRune(nonce, 0) || strings.TrimSpace(body) == "" {
+		return chat.MessageRecord{}, invalid("Invalid message or nonce")
+	}
+	message, err := a.chatStore().SendAgentMessage(ctx, p.WorkspaceID, p.ActorID, chat.SendInput{ConversationID: conversationID, Body: body, Nonce: nonce, ThreadRootID: root})
+	return message, hiddenChat(err)
 }

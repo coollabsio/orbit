@@ -1,0 +1,1 @@
+-- Postgres: the same change as apps/server/migrations/20261221083557_app_endpoints.sql

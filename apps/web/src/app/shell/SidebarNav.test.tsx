@@ -278,3 +278,20 @@ test('the task trash sits in the Tasks area, which stays open while the trash is
   expect(view.getByRole('link', { name: 'Back to the main menu' }).textContent).toBe('Tasks')
   expect(view.getByRole('link', { name: 'Task trash' }).dataset.active).toBe('true')
 })
+
+test('Back skips a denied Admin URL after a member returns to Tasks', () => {
+  const view = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/']}>
+        <SidebarNav />
+        <Link to="/admin/jobs">Try Admin</Link>
+        <Link to="/tasks">Return to Tasks</Link>
+        <Location />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  fireEvent.click(view.getByText('Try Admin'))
+  fireEvent.click(view.getByText('Return to Tasks'))
+  fireEvent.click(view.getByRole('link', { name: 'Back to the main menu' }))
+  expect(view.getByTestId('location').textContent).toBe('/')
+})

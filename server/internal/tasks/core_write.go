@@ -39,6 +39,31 @@ func (s *Store) ImportTask(ctx context.Context, taskID, workspaceID, actorID id.
 // insertTask inserts a task; source nil is an interactive create.
 func (s *Store) insertTask(ctx context.Context, taskID, workspaceID, actorID id.ID, input *CreateTask,
 	source *ImportedTask, requestID string, now timestamp.Millis) (TaskUpdateOutcome, error) {
+	tx, err := s.db.WorkspaceTransaction(ctx, workspaceID.String())
+	if err != nil {
+		return TaskUpdateOutcome{}, err
+	}
+	defer tx.Rollback()
+	outcome, err := s.insertTaskInTx(ctx, tx, taskID, workspaceID, actorID, input, source, requestID, now)
+	if err != nil {
+		return TaskUpdateOutcome{}, err
+	}
+	if err = tx.Commit(); err != nil {
+		return TaskUpdateOutcome{}, err
+	}
+	return outcome, nil
+}
+
+// CreateAlertTask shares the transaction with the alert decision and chat message.
+// Automatic actions use the service identity. Human approvals use the caller.
+func (s *Store) CreateAlertTask(ctx context.Context, tx *sql.Tx, workspaceID, actorID id.ID, account *ServiceAccount, input CreateTask, requestID string, now timestamp.Millis) (TaskRecord, error) {
+	store := *s
+	store.integration = account
+	outcome, err := store.insertTaskInTx(ctx, tx, id.New(), workspaceID, actorID, &input, nil, requestID, now)
+	return outcome.Task, err
+}
+
+func (s *Store) insertTaskInTx(ctx context.Context, tx *sql.Tx, taskID, workspaceID, actorID id.ID, input *CreateTask, source *ImportedTask, requestID string, now timestamp.Millis) (TaskUpdateOutcome, error) {
 	interactive := source == nil
 	if input.DueStartAt != nil && (input.DueAt == nil || *input.DueStartAt > *input.DueAt) {
 		return TaskUpdateOutcome{}, Invalid("due_start_at")
@@ -46,11 +71,6 @@ func (s *Store) insertTask(ctx context.Context, taskID, workspaceID, actorID id.
 	if err := validateEstimate(input.Estimate); err != nil {
 		return TaskUpdateOutcome{}, err
 	}
-	tx, err := s.db.WorkspaceTransaction(ctx, workspaceID.String())
-	if err != nil {
-		return TaskUpdateOutcome{}, err
-	}
-	defer tx.Rollback()
 	actor, err := access.Require(ctx, tx, workspaceID, actorID)
 	if err != nil {
 		return TaskUpdateOutcome{}, err
@@ -157,9 +177,6 @@ func (s *Store) insertTask(ctx context.Context, taskID, workspaceID, actorID id.
 	}
 	task, err := taskInTx(ctx, tx, s.db.Backend(), scope, workspaceID, taskID, false)
 	if err != nil {
-		return TaskUpdateOutcome{}, err
-	}
-	if err := tx.Commit(); err != nil {
 		return TaskUpdateOutcome{}, err
 	}
 	return TaskUpdateOutcome{Task: task, AutoClosed: autoClosed}, nil

@@ -135,7 +135,7 @@ func (api *TokenApi) Authorize(ctx context.Context, principal *apitokens.Princip
 	if !principal.Allows(scope) {
 		return nil, ErrMissingScope
 	}
-	if scope == apitokens.TasksWrite || scope == apitokens.DocsWrite {
+	if scope == apitokens.TasksWrite || scope == apitokens.DocsWrite || scope == apitokens.ChatWrite {
 		access, err := hooks.WriteAccess(ctx, principal.WorkspaceID)
 		if err != nil {
 			return nil, ErrBillingUnavailable

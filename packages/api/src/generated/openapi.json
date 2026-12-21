@@ -978,6 +978,174 @@
             "bearerAuth": []
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "public-api"
+        ],
+        "summary": "Send a message or thread reply as an agent with chat:write",
+        "operationId": "public_send_message",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "The token's workspace, from `GET /me`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sent message or earlier delivery of the nonce",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_proxy_headers, invalid_request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limit_exceeded",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "body",
+                  "nonce"
+                ],
+                "properties": {
+                  "body": {
+                    "type": "string"
+                  },
+                  "nonce": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "thread_root_id": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/public/v1/workspaces/{workspace_id}/chat/search": {
@@ -6952,7 +7120,7 @@
           "public-api"
         ],
         "summary": "Upload a file to a doc",
-        "description": "`multipart/form-data` with one `file` field. Put the answer's `url` in the doc's Markdown (`![name](url)` for an image) with `PATCH /docs/{page_id}`, or use it as the cover. The upload limit and the storage quota apply (`413`). Not for service-account tokens (`404`). A locked doc answers `423`.",
+        "description": "`multipart/form-data` with one `file` field. Put the answer's `url` in the doc's Markdown (`![name](url)` for an image) with `PATCH /docs/{page_id}`, or use it as the cover. The upload limit and the storage quota apply (`413`). Not for integration tokens (`404`). A locked doc answers `423`.",
         "operationId": "public_upload_doc_file",
         "parameters": [
           {
@@ -15797,7 +15965,7 @@
           "public-api"
         ],
         "summary": "The token user's notifications, newest first",
-        "description": "Only notifications that the token may read: a task notification needs the task's project in the grant, a doc mention `docs:read`, a chat mention or report `chat:read`, a GitHub notice a repository connected to an approved project. A page can hold fewer than `limit` items before the last one: follow `next_cursor`. Not for service-account tokens (`403`).",
+        "description": "Only notifications that the token may read: a task notification needs the task's project in the grant, a doc mention `docs:read`, a chat mention or report `chat:read`, a GitHub notice a repository connected to an approved project. A page can hold fewer than `limit` items before the last one: follow `next_cursor`. Not for integration tokens (`403`).",
         "operationId": "public_list_notifications",
         "parameters": [
           {
@@ -15963,7 +16131,7 @@
           "public-api"
         ],
         "summary": "Mark every notification that the token can list as read",
-        "description": "Notifications that the token cannot list stay unread. At most 5,000 per call. Not for service-account tokens (`403`).",
+        "description": "Notifications that the token cannot list stay unread. At most 5,000 per call. Not for integration tokens (`403`).",
         "operationId": "public_read_all_notifications",
         "parameters": [
           {
@@ -16120,7 +16288,7 @@
           "public-api"
         ],
         "summary": "Mark a notification as read",
-        "description": "A notification that is already read keeps its `read_at`. Not for service-account tokens (`403`).",
+        "description": "A notification that is already read keeps its `read_at`. Not for integration tokens (`403`).",
         "operationId": "public_read_notification",
         "parameters": [
           {
@@ -20430,7 +20598,7 @@
           "public-api"
         ],
         "summary": "Delete a trashed project forever with all its tasks",
-        "description": "Only a project in the trash (`409` otherwise). Needs a token for all projects whose creator is a workspace owner or admin, or a service account.",
+        "description": "Only a project in the trash (`409` otherwise). Needs a token for all projects whose creator is a workspace owner or admin, or an integration.",
         "operationId": "public_purge_project",
         "parameters": [
           {
@@ -21651,7 +21819,7 @@
           "public-api"
         ],
         "summary": "Search tasks, docs, chat, mail and people, best match first",
-        "description": "Each section the token has the read scope for: tasks and people with `tasks:read` (tasks of the approved projects only; projects and pull requests also need a token for all projects), docs with `docs:read`, chat with `chat:read`, mail with `mail:read` (no docs, chat or mail for a service account). Needs one of these scopes. Results come in tiers: every word, then any word, then typo-corrected words (`corrected`).",
+        "description": "Each section the token has the read scope for: tasks and people with `tasks:read` (tasks of the approved projects only; projects and pull requests also need a token for all projects), docs with `docs:read`, chat with `chat:read`, mail with `mail:read` (no docs, chat or mail for an integration). Needs one of these scopes. Results come in tiers: every word, then any word, then typo-corrected words (`corrected`).",
         "operationId": "public_search",
         "parameters": [
           {
@@ -23397,7 +23565,7 @@
           "public-api"
         ],
         "summary": "Delete every task and project in the trash forever",
-        "description": "Covers the whole workspace's trash, so it needs a token for all projects whose creator is a workspace owner or admin (or a service account); otherwise `403`.",
+        "description": "Covers the whole workspace's trash, so it needs a token for all projects whose creator is a workspace owner or admin (or an integration); otherwise `403`.",
         "operationId": "public_empty_task_trash",
         "parameters": [
           {
@@ -23878,7 +24046,7 @@
           {
             "name": "permanent",
             "in": "query",
-            "description": "`true` deletes the task and its sub-issues forever instead of moving them to the trash,\nalso when the task is already in the trash. Needs a token of a workspace owner or admin,\nor a service account.",
+            "description": "`true` deletes the task and its sub-issues forever instead of moving them to the trash,\nalso when the task is already in the trash. Needs a token of a workspace owner or admin,\nor an integration.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -24535,7 +24703,7 @@
           "public-api"
         ],
         "summary": "Attach a file to a task",
-        "description": "`multipart/form-data` with one `file` field. The server's upload limit and the workspace's storage quota apply (`413`). Not for service-account tokens (`403`).",
+        "description": "`multipart/form-data` with one `file` field. The server's upload limit and the workspace's storage quota apply (`413`). Not for integration tokens (`403`).",
         "operationId": "public_upload_task_attachment",
         "parameters": [
           {
@@ -24711,7 +24879,7 @@
           "public-api"
         ],
         "summary": "Delete a file of a task",
-        "description": "Not for service-account tokens (`403`).",
+        "description": "Not for integration tokens (`403`).",
         "operationId": "public_delete_task_attachment",
         "parameters": [
           {
@@ -25402,7 +25570,7 @@
           "public-api"
         ],
         "summary": "Delete a task comment",
-        "description": "Your own comment, or any comment if you may moderate comments in the project (`400` otherwise). This cannot be undone. Not for service-account tokens (`404`).",
+        "description": "Your own comment, or any comment if you may moderate comments in the project (`400` otherwise). This cannot be undone. Not for integration tokens (`404`).",
         "operationId": "public_delete_comment",
         "parameters": [
           {
@@ -25578,7 +25746,7 @@
           "public-api"
         ],
         "summary": "Replace the body of a task comment",
-        "description": "Only the comment's author can edit it (`400` otherwise). Not for service-account tokens (`404`).",
+        "description": "Only the comment's author can edit it (`400` otherwise). Not for integration tokens (`404`).",
         "operationId": "public_update_comment",
         "parameters": [
           {
@@ -26117,7 +26285,7 @@
           "public-api"
         ],
         "summary": "Delete a file of a task comment",
-        "description": "Follows the comment's edit rule (`403` otherwise). Not for service-account tokens.",
+        "description": "Follows the comment's edit rule (`403` otherwise). Not for integration tokens.",
         "operationId": "public_delete_comment_attachment",
         "parameters": [
           {
@@ -29231,7 +29399,7 @@
           "public-api"
         ],
         "summary": "The saved views that the token user sees, by name",
-        "description": "The user's personal views and every workspace view, without those whose filter names a project outside the grant. Not for service-account tokens (`403`).",
+        "description": "The user's personal views and every workspace view, without those whose filter names a project outside the grant. Not for integration tokens (`403`).",
         "operationId": "public_list_views",
         "parameters": [
           {
@@ -29366,7 +29534,7 @@
           "public-api"
         ],
         "summary": "Save a view",
-        "description": "Not for service-account tokens (`403`).",
+        "description": "Not for integration tokens (`403`).",
         "operationId": "public_create_view",
         "parameters": [
           {
@@ -109094,6 +109262,121 @@
           }
         ]
       }
+    },
+    "/api/v1/workspaces/{workspace_id}/apps": {
+      "get": {
+        "operationId": "listWorkspaceApps",
+        "tags": [
+          "Agents & integrations"
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppDirectory"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "configureWorkspaceApp",
+        "tags": [
+          "Agents & integrations"
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppCommand"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/hooks/apps/{hook_id}": {
+      "post": {
+        "operationId": "receiveAppEvent",
+        "tags": [
+          "Agents & integrations"
+        ],
+        "parameters": [
+          {
+            "name": "hook_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "description": "Sign the raw JSON body with HMAC-SHA256. Send X-Orbit-Signature or X-Owlee-Signature with sha256= and the hexadecimal signature."
+      }
     }
   },
   "components": {
@@ -109555,7 +109838,7 @@
               "string",
               "null"
             ],
-            "description": "The agent the token acts as; null for a personal or service-account token."
+            "description": "The agent the token acts as; null for a personal or integration token."
           },
           "agent_name": {
             "type": [
@@ -109575,6 +109858,7 @@
           "docs:read",
           "docs:write",
           "chat:read",
+          "chat:write",
           "mail:read",
           "mail:write",
           "workspace:export",
@@ -112768,14 +113052,14 @@
         "properties": {
           "author_id": {
             "type": "string",
-            "description": "The member the comment was written as. For a comment from a service account's API token,\nthe workspace member the write was checked as; show `author_service_account_name` then."
+            "description": "The member the comment was written as. For a comment from an integration's API token,\nthe workspace member the write was checked as; show `author_service_account_name` then."
           },
           "author_service_account_id": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Set when a service account wrote the comment through an API token."
+            "description": "Set when an integration wrote the comment through an API token."
           },
           "author_service_account_name": {
             "type": [
@@ -119601,7 +119885,7 @@
                     },
                     {
                       "$ref": "#/components/schemas/PublicNamed",
-                      "description": "Set when a service account wrote the comment; show it as the author then."
+                      "description": "Set when an integration wrote the comment; show it as the author then."
                     }
                   ]
                 },
@@ -120830,7 +121114,7 @@
                         "string",
                         "null"
                       ],
-                      "description": "The member who created the task; `null` when a service account did."
+                      "description": "The member who created the task; `null` when an integration did."
                     },
                     "creator_service_account": {
                       "oneOf": [
@@ -120839,7 +121123,7 @@
                         },
                         {
                           "$ref": "#/components/schemas/PublicNamed",
-                          "description": "Set when a service account created the task; show it as the creator then."
+                          "description": "Set when an integration created the task; show it as the creator then."
                         }
                       ]
                     },
@@ -121006,7 +121290,7 @@
                     "string",
                     "null"
                   ],
-                  "description": "`null` for system events and service accounts (see `actor_service_account_name`)."
+                  "description": "`null` for system events and integrations (see `actor_service_account_name`)."
                 },
                 "actor_name": {
                   "type": [
@@ -128240,14 +128524,14 @@
               "properties": {
                 "author_id": {
                   "type": "string",
-                  "description": "The member the comment was written as. For a comment from a service account's API token,\nthe workspace member the write was checked as; show `author_service_account_name` then."
+                  "description": "The member the comment was written as. For a comment from an integration's API token,\nthe workspace member the write was checked as; show `author_service_account_name` then."
                 },
                 "author_service_account_id": {
                   "type": [
                     "string",
                     "null"
                   ],
-                  "description": "Set when a service account wrote the comment through an API token."
+                  "description": "Set when an integration wrote the comment through an API token."
                 },
                 "author_service_account_name": {
                   "type": [
@@ -130485,7 +130769,7 @@
               },
               {
                 "$ref": "#/components/schemas/PublicNamed",
-                "description": "Set when a service account wrote the comment; show it as the author then."
+                "description": "Set when an integration wrote the comment; show it as the author then."
               }
             ]
           },
@@ -130571,7 +130855,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Members to notify of the comment (user IDs from `GET /members`, no duplicates). Members\nwho cannot see the task are skipped. Write `@Display Name` in `body` to show the mention.\nRefused for service accounts and `tasks:import` tokens, which notify nobody."
+            "description": "Members to notify of the comment (user IDs from `GET /members`, no duplicates). Members\nwho cannot see the task are skipped. Write `@Display Name` in `body` to show the mention.\nRefused for integrations and `tasks:import` tokens, which notify nobody."
           },
           "parent_id": {
             "type": [
@@ -132195,7 +132479,7 @@
               "string",
               "null"
             ],
-            "description": "The member who did the work. Default: the token's user. Logging for someone else needs\n`time.manage`; a service-account token must name the member."
+            "description": "The member who did the work. Default: the token's user. Logging for someone else needs\n`time.manage`; an integration token must name the member."
           },
           "worked_on": {
             "type": [
@@ -132793,7 +133077,7 @@
               },
               {
                 "$ref": "#/components/schemas/PublicNamed",
-                "description": "Set for a service-account token."
+                "description": "Set for an integration token."
               }
             ]
           },
@@ -132807,7 +133091,7 @@
               },
               {
                 "$ref": "#/components/schemas/PublicUser",
-                "description": "The token's creator; `null` for a service-account token."
+                "description": "The token's creator; `null` for an integration token."
               }
             ]
           },
@@ -133646,7 +133930,7 @@
                   "string",
                   "null"
                 ],
-                "description": "The member who created the task; `null` when a service account did."
+                "description": "The member who created the task; `null` when an integration did."
               },
               "creator_service_account": {
                 "oneOf": [
@@ -133655,7 +133939,7 @@
                   },
                   {
                     "$ref": "#/components/schemas/PublicNamed",
-                    "description": "Set when a service account created the task; show it as the creator then."
+                    "description": "Set when an integration created the task; show it as the creator then."
                   }
                 ]
               },
@@ -133803,7 +134087,7 @@
               "string",
               "null"
             ],
-            "description": "`null` for system events and service accounts (see `actor_service_account_name`)."
+            "description": "`null` for system events and integrations (see `actor_service_account_name`)."
           },
           "actor_name": {
             "type": [
@@ -134048,7 +134332,7 @@
               "string",
               "null"
             ],
-            "description": "The user who moved the task to the trash; `null` for a service account or when unknown."
+            "description": "The user who moved the task to the trash; `null` for an integration or when unknown."
           },
           "labels": {
             "type": "array",
@@ -141267,6 +141551,10 @@
           "url": {
             "type": "string",
             "description": "A public https URL (development also takes http and local hosts)."
+          },
+          "agent_id": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "additionalProperties": false
@@ -141317,6 +141605,10 @@
               },
               "url": {
                 "type": "string"
+              },
+              "agent_id": {
+                "type": "string",
+                "format": "uuid"
               }
             }
           },
@@ -141410,7 +141702,13 @@
         "enum": [
           "task.created",
           "task.updated",
-          "task.deleted"
+          "task.deleted",
+          "agent.assigned",
+          "agent.unassigned",
+          "agent.comment",
+          "agent.mentioned",
+          "agent.chat_mention",
+          "agent.dm"
         ]
       },
       "WebhookRecord": {
@@ -141535,6 +141833,10 @@
           },
           "url": {
             "type": "string"
+          },
+          "agent_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -141984,6 +142286,180 @@
           }
         },
         "additionalProperties": false
+      },
+      "AppChoice": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "group"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          }
+        }
+      },
+      "AppDirectory": {
+        "type": "object",
+        "required": [
+          "accounts",
+          "channels",
+          "statuses",
+          "incoming",
+          "activity",
+          "companions"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppChoice"
+            }
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppChoice"
+            }
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppChoice"
+            }
+          },
+          "incoming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppEndpoint"
+            }
+          },
+          "activity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppChoice"
+            }
+          },
+          "companions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppChoice"
+            }
+          }
+        }
+      },
+      "AppEndpoint": {
+        "type": "object",
+        "required": [
+          "id",
+          "account_id",
+          "mode",
+          "title_field",
+          "id_field",
+          "url_field",
+          "event_filter",
+          "channel_id",
+          "status_id",
+          "assignee_id",
+          "enabled",
+          "sample"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "account_id": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "title_field": {
+            "type": "string"
+          },
+          "id_field": {
+            "type": "string"
+          },
+          "url_field": {
+            "type": "string"
+          },
+          "event_filter": {
+            "type": "string"
+          },
+          "channel_id": {
+            "type": "string"
+          },
+          "status_id": {
+            "type": "string"
+          },
+          "assignee_id": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "sample": {
+            "type": "string"
+          },
+          "last_received_at": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          },
+          "auth": {
+            "type": "string"
+          },
+          "header": {
+            "type": "string"
+          },
+          "filter_field": {
+            "type": "string"
+          },
+          "description_template": {
+            "type": "string"
+          }
+        }
+      },
+      "AppCommand": {
+        "type": "object",
+        "required": [
+          "action",
+          "name",
+          "endpoint"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "endpoint": {
+            "$ref": "#/components/schemas/AppEndpoint"
+          }
+        }
+      },
+      "AppResult": {
+        "type": "object",
+        "required": [
+          "id",
+          "secret"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        }
       }
     },
     "securitySchemes": {

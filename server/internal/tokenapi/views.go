@@ -23,7 +23,7 @@ import (
 const maxOrderIDs = 500
 
 const (
-	serviceAccountViews     = "A service-account token has no saved views or favorites: they belong to a person. Use a personal API token."
+	serviceAccountViews     = "Use a personal API token for saved views and favorites. Integrations have neither."
 	viewProjectOutsideGrant = "The view's filter names a project that this token is not approved for"
 )
 

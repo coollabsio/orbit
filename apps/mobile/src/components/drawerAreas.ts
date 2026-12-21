@@ -32,35 +32,13 @@ export function drawerAreaOf(pathname: string, areas: Record<SettingsArea, reado
   return found
 }
 
-/** The web's section labels (`settingsNav.ts`); a link not listed here sits in its area's first section. */
-const SECTIONS: Record<SettingsArea, { label: string; hrefs?: readonly string[] }[]> = {
-  workspace: [
-    { label: 'Workspace' },
-    { label: 'Tasks', hrefs: ['/settings/task-fields'] },
-    { label: 'Chat', hrefs: ['/settings/emoji', '/settings/stickers', '/settings/reports'] },
-    {
-      label: 'Mail',
-      hrefs: ['/settings/mail/domains', '/settings/mail/providers', '/settings/mail/mailboxes', '/settings/mail/labels', '/settings/mail/sending', '/settings/mail/suppressions', '/settings/mail/failed', '/settings/mail/me'],
-    },
-    { label: 'Integrations', hrefs: ['/settings/file-storage', '/settings/github', '/settings/api', '/settings/webhooks'] },
-    { label: 'Advanced', hrefs: ['/settings/import', '/settings/export', '/settings/danger-zone'] },
-  ],
-  account: [
+/** Account settings keep their own sections and have no tabs. */
+export function accountSections<T extends AreaLink>(links: readonly T[]): { label: string; items: T[] }[] {
+  const sections = [
     { label: 'Account' },
     { label: 'Preferences', hrefs: ['/settings/appearance', '/settings/notifications'] },
     { label: 'Advanced', hrefs: ['/settings/agentic'] },
-  ],
-  admin: [
-    { label: 'Instance' },
-    { label: 'Mail', hrefs: ['/settings/admin/mail', '/settings/admin/mail/providers', '/settings/admin/email'] },
-    { label: 'Data', hrefs: ['/settings/admin/storage', '/settings/admin/backups'] },
-    { label: 'Monitoring', hrefs: ['/settings/admin/audit', '/settings/admin/jobs'] },
-  ],
-}
-
-/** An area's links grouped under the web's section labels, in the web's section order; empty sections are left out. */
-export function drawerSections<T extends AreaLink>(area: SettingsArea, links: readonly T[]): { label: string; items: T[] }[] {
-  const sections = SECTIONS[area]
+  ]
   const groups = sections.map((section) => ({ label: section.label, items: [] as T[] }))
   for (const link of links) {
     const index = sections.findIndex((section) => section.hrefs?.includes(link.href))

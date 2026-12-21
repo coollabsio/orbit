@@ -1,5 +1,10 @@
 # Outgoing webhooks
 
+To notify a worker about assignments, comments, mentions or direct messages, select
+the agent in **Send events for**. [Agent events](apps.md#receive-work-as-an-agent)
+carry IDs. The worker uses its own token to fetch the content. Task subscriptions
+use the event types and payloads below. Both use the same [signed requests](#request).
+
 Orbit can post a signed JSON event to your HTTPS endpoint when a task is
 created, changed or moved to the trash. Use webhooks to keep another system in
 sync with Orbit without polling the [public REST API](public-api.md).
@@ -9,7 +14,7 @@ types it takes, and the projects whose tasks send events.
 
 ## Add a webhook
 
-1. As a workspace owner or administrator, open **Settings → Webhooks**.
+1. As a workspace owner or administrator, open **Settings → Integrations → Webhooks**.
 2. Click **Add webhook**. Enter a name and the URL of your endpoint.
 3. Select the events and at least one project. Only tasks in the selected
    projects send events.
@@ -63,7 +68,7 @@ Orbit sends each event as an HTTP `POST` with these headers:
 | --- | --- |
 | `Content-Type` | `application/json` |
 | `User-Agent` | `Orbit-Webhooks/1.0` |
-| `webhook-id` | The event id. It is the same on every retry of the event, and for every webhook that receives it. |
+| `webhook-id` | The event ID stays the same on retries. Each agent subscription gets its own ID for the event. |
 | `webhook-timestamp` | When this attempt was sent, in Unix seconds. |
 | `webhook-signature` | `v1,` and the base64 HMAC-SHA256 signature (see [Verify the signature](#verify-the-signature)). |
 | `orbit-event-type` | The event type, such as `task.updated`. |
@@ -138,7 +143,7 @@ change is saved, and sends the same bytes on every retry.
 | `occurred_at` | When the change was saved. |
 | `workspace_id` | The task's workspace. |
 | `resource` | `{"type": "task", "id": …}`. |
-| `actor` | Who made the change. `user_id` is `null` for a service-account token and for automatic changes. `api_token_id` is set for a change made with an API token or MCP; `service_account_id` and `service_account_name` for a service-account token. |
+| `actor` | Who made the change. `user_id` is `null` for an integration token and for automatic changes. `api_token_id` is set for a change made with an API token or MCP; `service_account_id` and `service_account_name` for an integration token. |
 | `origin.action` | What happened in Orbit, such as `task.created`, `task.updated`, `task.restored`, `task.auto_closed`, `task.parent_changed`, `task.marked_duplicate`, `task.unmarked_duplicate` or `task.deleted`. |
 | `data` | Depends on the type (see below). |
 
@@ -300,7 +305,7 @@ public REST API, to find its current state.
 Orbit tries each delivery up to 8 times. After a failed attempt it waits 10
 seconds, 30 seconds, 2 minutes, 10 minutes, 1 hour, 6 hours and 24 hours before
 the next one, so the last attempt is about 31 hours after the change. After the
-last attempt, the delivery is `failed`. **Settings → Webhooks → Deliveries**
+last attempt, the delivery is `failed`. **Settings → Integrations → Webhooks → Deliveries**
 shows the last 50 deliveries with their state, attempts and last answer.
 Orbit keeps finished deliveries for 30 days.
 
@@ -311,6 +316,6 @@ the trash, or when the workspace went to the trash.
 ## Avoid loops
 
 When your endpoint writes back to Orbit, it receives an event for its own
-write. To ignore those events, write with an API token of a service account,
+write. To ignore those events, write with an API token of an integration,
 and skip events whose `actor.service_account_id` is that account. With a
 personal token, compare `actor.api_token_id` with the token's id.

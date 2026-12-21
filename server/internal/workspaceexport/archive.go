@@ -67,7 +67,7 @@ tasks/<KEY>-<number>.json
     activity (the task's audit events) and "field_values": [{"field_id", "value"}], where
     value is a string (text, url, YYYY-MM-DD for a date, the option id for select), a number,
     true (checkbox) or a list of option ids (multi_select). A
-    comment written with a service account's API token has "author_service_account"
+    comment written with an integration's API token has "author_service_account"
     {"id", "name"} (else null); its "author" is the member the write was checked as.
     Each of "time_entries" has id, user (who worked), minutes, worked_on (a YYYY-MM-DD
     day), note (Markdown), billable, created_by (who logged it), comment_id (the comment it

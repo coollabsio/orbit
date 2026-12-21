@@ -21,9 +21,9 @@ const LEVELS: { value: AccessLevel; label: string }[] = [
  * The web's Create API token dialog. With `agent`, the token acts as that agent: access scopes only, no service account
  * and no webhook management.
  */
-export function CreateTokenDialog({ canManage, agent, projects, projectsLoading, onClose, onCreated }: { canManage: boolean; agent?: { id: string; name: string }; projects: { id: string; name: string }[]; projectsLoading: boolean; onClose: () => void; onCreated: (token: string) => void }) {
+export function CreateTokenDialog({ canManage, integration, agent, projects, projectsLoading, onClose, onCreated }: { canManage: boolean; integration?: string; agent?: { id: string; name: string }; projects: { id: string; name: string }[]; projectsLoading: boolean; onClose: () => void; onCreated: (token: string) => void }) {
   const { create } = useApiTokenWrites()
-  const [name, setName] = useState('')
+  const [name, setName] = useState(integration ?? '')
   const [projectIds, setProjectIds] = useState<string[]>([])
   const [allProjects, setAllProjects] = useState(false)
   const [scopes, setScopes] = useState<ApiTokenScope[]>(['tasks:read'])
@@ -33,7 +33,7 @@ export function CreateTokenDialog({ canManage, agent, projects, projectsLoading,
   const kind: TokenKind = agent ? 'access' : canManage ? chosenKind : 'workspace:export:personal'
   const access = kind === 'access'
   const kindDescription = TOKEN_KINDS.find((option) => option.value === kind)?.description
-  const [serviceAccount, setServiceAccount] = useState(false)
+  const [serviceAccount, setServiceAccount] = useState(Boolean(integration))
   const [expiration, setExpiration] = useState<ExpirationValue>('never')
 
   // projects only limit task access, so a token without a task scope needs none
@@ -89,8 +89,8 @@ export function CreateTokenDialog({ canManage, agent, projects, projectsLoading,
   return (
     <Dialog
       visible
-      title={agent ? `Create token for ${agent.name}` : 'Create API token'}
-      description={agent ? `The token acts as ${agent.name}: changes show as made by the agent. The secret is shown only once.` : canManage ? 'Create a personal token, or select a non-login service account for an integration. The secret is shown only once.' : `${kindDescription} Paste it with this workspace's URL in the other instance. The secret is shown only once.`}
+      title={agent ? `Create token for ${agent.name}` : integration ? `Create token for ${integration}` : 'Create API token'}
+      description={agent ? `The token acts as ${agent.name}: changes show as made by the agent. The secret is shown only once.` : integration ? 'This token gives the integration access to tasks. Copy the secret when it appears.' : canManage ? 'Create a personal token or an integration token. The secret is shown only once.' : `${kindDescription} Paste it with this workspace's URL in the other instance. The secret is shown only once.`}
       onClose={close}
       footer={
         <>
@@ -100,12 +100,12 @@ export function CreateTokenDialog({ canManage, agent, projects, projectsLoading,
       }
     >
       <View className="gap-4">
-        <Input label="Name" required value={name} maxLength={100} onChangeText={setName} placeholder={access ? 'GitHub sync' : 'Orbit import'} autoCorrect={false} returnKeyType="done" onSubmitEditing={submit} />
+        <Input editable={!integration} label="Name" required value={name} maxLength={100} onChangeText={setName} placeholder={access ? 'GitHub sync' : 'Orbit import'} autoCorrect={false} returnKeyType="done" onSubmitEditing={submit} />
         <View className="gap-2">
           <FieldLabel>Expiration</FieldLabel>
           <Select label="Expiration" value={expiration} options={EXPIRATION_OPTIONS} onChange={setExpiration} />
         </View>
-        {canManage && !agent ? (
+        {canManage && !agent && !integration ? (
           <View className="gap-2">
             {kindDescription ? <LabelTip label="Token type" text={kindDescription} /> : <FieldLabel>Token type</FieldLabel>}
             <Select label="Token type" value={kind} options={TOKEN_KINDS} onChange={setKind} />
@@ -114,10 +114,10 @@ export function CreateTokenDialog({ canManage, agent, projects, projectsLoading,
         {access ? (
           <>
             {/* a choice card: the whole card toggles the checkbox and tints while checked */}
-            {agent ? null : (
+            {agent || integration ? null : (
               <Pressable
                 accessibilityRole="checkbox"
-                accessibilityLabel="Use a service account"
+                accessibilityLabel="Use an integration"
                 accessibilityState={{ checked: serviceAccount }}
                 onPress={() => selectServiceAccount(!serviceAccount)}
                 className={`flex-row gap-2 rounded-lg border p-2.5 ${serviceAccount ? 'border-primary/20 bg-primary/10' : 'border-border active:bg-muted/50'}`}
@@ -126,11 +126,11 @@ export function CreateTokenDialog({ canManage, agent, projects, projectsLoading,
                   <Checkbox checked={serviceAccount} />
                 </View>
                 <View className="flex-1">
-                  <LabelTip label="Use a service account" text="For integrations, for example a GitHub sync or a nightly report script. Tasks only, and it notifies nobody. For an AI companion, add an agent instead." />
+                  <LabelTip label="Use an integration" text="The token name identifies the integration. Use the same name to reuse an existing integration. Integration tokens can access tasks only and do not send notifications." />
                 </View>
               </Pressable>
             )}
-            <AccessPicker resources={tokenResources(serviceAccount)} scopes={scopes} onChange={(next) => setScopes(next.includes('tasks:write') ? next : next.filter((scope) => scope !== 'tasks:import'))} details={{ Tasks: projectPicker || importMode ? <View className="gap-3">{projectPicker}{importMode}</View> : null }} />
+            <AccessPicker resources={tokenResources(serviceAccount, Boolean(agent))} scopes={scopes} onChange={(next) => setScopes(next.includes('tasks:write') ? next : next.filter((scope) => scope !== 'tasks:import'))} details={{ Tasks: projectPicker || importMode ? <View className="gap-3">{projectPicker}{importMode}</View> : null }} />
             {serviceAccount || agent ? null : (
               <Pressable
                 accessibilityRole="checkbox"

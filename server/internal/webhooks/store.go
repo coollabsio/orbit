@@ -24,6 +24,7 @@ const (
 
 // Subscription is WebhookSubscription.
 type Subscription struct {
+	AgentID    *id.ID           `json:"agent_id,omitempty"`
 	ID         id.ID            `json:"id"`
 	Name       string           `json:"name"`
 	URL        string           `json:"url"`
@@ -57,6 +58,7 @@ type Delivery struct {
 }
 
 type newSubscription struct {
+	agent      *id.ID
 	name       string
 	url        string
 	eventTypes []EventType
@@ -105,7 +107,7 @@ func projectsExist(ctx context.Context, q db.Querier, workspaceID id.ID, project
 	return true, nil
 }
 
-const subscriptionColumns = "id, name, url, event_types, enabled, created_at, updated_at"
+const subscriptionColumns = "agent_id,id, name, url, event_types, enabled, created_at, updated_at"
 
 func listSubscriptions(ctx context.Context, q db.Querier, workspaceID id.ID) ([]Subscription, error) {
 	rows, err := q.QueryContext(ctx, "SELECT "+subscriptionColumns+" FROM webhook_subscriptions "+
@@ -156,7 +158,7 @@ func scanSubscription(row interface{ Scan(...any) error }) (Subscription, error)
 	var s Subscription
 	var storedTypes string
 	var enabled int64
-	if err := row.Scan(&s.ID, &s.Name, &s.URL, &storedTypes, &enabled, &s.CreatedAt, &s.UpdatedAt); err != nil {
+	if err := row.Scan(&s.AgentID, &s.ID, &s.Name, &s.URL, &storedTypes, &enabled, &s.CreatedAt, &s.UpdatedAt); err != nil {
 		return s, err
 	}
 	s.EventTypes = eventTypes(storedTypes)
@@ -186,10 +188,10 @@ func insertSubscription(ctx context.Context, tx *sql.Tx, workspaceID, createdBy 
 	sealedSecret []byte, now timestamp.Millis) (id.ID, error) {
 	subscriptionID := id.New()
 	if _, err := tx.ExecContext(ctx, "INSERT INTO webhook_subscriptions (id, workspace_id, name, url, "+
-		"signing_secret, event_types, enabled, created_by, created_at, updated_at) "+
-		"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+		"signing_secret, event_types, enabled, created_by, created_at, updated_at,agent_id) "+
+		"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,$11)",
 		subscriptionID, workspaceID, input.name, input.url, sealedSecret, storedEventTypes(input.eventTypes),
-		flag(input.enabled), createdBy, now, now); err != nil {
+		flag(input.enabled), createdBy, now, now, input.agent); err != nil {
 		return id.ID{}, err
 	}
 	return subscriptionID, setProjects(ctx, tx, subscriptionID, input.projectIDs)

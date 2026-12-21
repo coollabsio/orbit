@@ -51,8 +51,7 @@ Create the app key once with `openssl rand -base64 32` and keep a copy outside t
 
 ## Custom pages
 
-Workspace owners and admins can add web pages (dashboards, internal tools) to the sidebar in **Settings → Custom
-pages**. A page opens at `/pages/<address>` in a sandboxed iframe, without `allow-top-navigation` and without a
+Workspace owners and admins can add web pages (dashboards, internal tools) to the sidebar in **Settings → General → Custom pages**. A page opens at `/pages/<address>` in a sandboxed iframe, without `allow-top-navigation` and without a
 referrer. A path or query after `/pages/<address>/` is added to the page URL, so a link to one report works in chat;
 the origin never changes.
 
@@ -90,14 +89,14 @@ The variables of one group are set together. For example, `ORBIT_SMTP_HOST` need
 
 | Variable | Default | Notes |
 |---|---|---|
-| `ORBIT_SMTP_HOST` | none | The mail server. Sets all of **Admin → System email**. Requires `ORBIT_SMTP_FROM`. |
+| `ORBIT_SMTP_HOST` | none | The mail server. Sets all of **Admin → Mail → System email**. Requires `ORBIT_SMTP_FROM`. |
 | `ORBIT_SMTP_SECURITY` | `starttls` | `tls`, `starttls` or `none`. Use `none` only for a relay on the same host or private network. |
 | `ORBIT_SMTP_PORT` | `465` for `tls`, `587` for `starttls`, `25` for `none` | |
 | `ORBIT_SMTP_USERNAME` | none | |
 | `ORBIT_SMTP_PASSWORD`, `ORBIT_SMTP_PASSWORD_FILE` | none | |
 | `ORBIT_SMTP_FROM` | none | The sender address, for example `orbit@example.com`. |
 | `ORBIT_SMTP_FROM_NAME` | none | The sender name, at most 120 characters. |
-| `ORBIT_S3_ENDPOINT` | none | The bucket of **Admin → Storage**, for example `https://s3.eu-central-1.amazonaws.com`. Requires `ORBIT_S3_BUCKET`, `ORBIT_S3_ACCESS_KEY_ID` and `ORBIT_S3_SECRET_ACCESS_KEY`. |
+| `ORBIT_S3_ENDPOINT` | none | The bucket of **Admin → Storage & backups → Storage**, for example `https://s3.eu-central-1.amazonaws.com`. Requires `ORBIT_S3_BUCKET`, `ORBIT_S3_ACCESS_KEY_ID` and `ORBIT_S3_SECRET_ACCESS_KEY`. |
 | `ORBIT_S3_BUCKET` | none | 3 to 63 characters. |
 | `ORBIT_S3_REGION` | `us-east-1` | |
 | `ORBIT_S3_PREFIX` | none (bucket root) | The key prefix, for example `orbit`. |
@@ -119,13 +118,13 @@ The variables of one group are set together. For example, `ORBIT_SMTP_HOST` need
 | `ORBIT_OIDC_PROVISION` | saved value (`false`) | `true` or `false`. `true`: a first OpenID Connect sign-in creates an account, also when open registration is off. It has no effect without an OpenID Connect provider. See [Create accounts at the first sign-in](#create-accounts-at-the-first-sign-in). |
 | `ORBIT_KLIPY_API_KEY`, `ORBIT_KLIPY_API_KEY_FILE` | saved value (none) | The [KLIPY](https://klipy.com) API key that lets chat members send GIFs and stickers. Orbit searches KLIPY for the browser, which never sees the key. Without the variable, the root user can save a key in Admin. |
 
-Orbit does not test the `ORBIT_S3_*` bucket at startup, as Admin does when it saves one. An unreachable bucket shows up as a move error on **Admin → Storage** and as failed backups. Orbit refuses to start when a workspace's own bucket overlaps the `ORBIT_S3_*` bucket.
+Orbit does not test the `ORBIT_S3_*` bucket at startup, as Admin does when it saves one. An unreachable bucket shows up as a move error on **Admin → Storage & backups → Storage** and as failed backups. Orbit refuses to start when a workspace's own bucket overlaps the `ORBIT_S3_*` bucket.
 
 ### Changing the bucket that holds the attachment files
 
 Orbit records the location (endpoint, bucket and prefix, not the keys) of the bucket that holds the attachment files: when attachments go to S3, from Admin or from `ORBIT_S3_*`. The mover clears the record when attachments are off and no file is left in that bucket. Upgrading to migration `20261111122359_files_bucket` records the bucket saved in Admin, if there is one. An empty one is cleared within 10 minutes.
 
-At startup, Orbit compares the record with the bucket it is about to use (`ORBIT_S3_*`, else Admin → Storage). When they are different, Orbit starts only if it can prove that the recorded bucket has no attachment files:
+At startup, Orbit compares the record with the bucket it is about to use (`ORBIT_S3_*`, else Admin → Storage & backups → Storage). When they are different, Orbit starts only if it can prove that the recorded bucket has no attachment files:
 
 - When the recorded bucket is the one saved in Admin, Orbit lists `blobs/` in it with the saved keys. An empty bucket is forgotten, and Orbit starts.
 - Otherwise (the recorded bucket came from earlier `ORBIT_S3_*` values, whose keys Orbit never saves), or when the bucket cannot be reached, Orbit refuses to start. The error names the recorded bucket.
@@ -133,7 +132,7 @@ At startup, Orbit compares the record with the bucket it is about to use (`ORBIT
 To change or remove the `ORBIT_S3_*` bucket while it holds the attachment files, do these steps:
 
 1. Set `ORBIT_S3_ATTACHMENTS=false` and restart Orbit.
-2. Wait until **Admin → Storage** shows no files left to move.
+2. Wait until **Admin → Storage & backups → Storage** shows no files left to move.
 3. Change or remove the `ORBIT_S3_*` variables, and restart Orbit.
 
 When the files in the recorded bucket are no longer needed (for example, the bucket was deleted), stop Orbit and run `orbit attachments forget-bucket --yes`. Orbit then forgets the bucket and does not read its files again. The audit log records `instance.files_bucket_forgotten`.
@@ -146,7 +145,7 @@ Migration 0066 puts the scopes of each API token in one `scopes` column and remo
 
 - Before it applies migration 0066, Orbit creates a pre-migration backup and verifies it. If the backup or its check fails, Orbit does not migrate. Pre-migration backups stay local, in `ORBIT_BACKUPS_PATH`.
 - Keep that backup. An older version cannot use the migrated database. To go back to an older version, stop Orbit, restore that backup (`orbit backup restore <id>`), then start the older version. Data written after the upgrade is lost.
-- If several servers share one Postgres database, stop all of them before the upgrade. Then start the new servers. An old server that still runs after migration 0066 fails each request with an API token (public API, MCP with an API token, the Discord integration) and the **Settings → API & MCP** page.
+- If several servers share one Postgres database, stop all of them before the upgrade. Then start the new servers. An old server that still runs after migration 0066 fails each request with an API token (public API, MCP with an API token, the Discord integration) and the **Settings → Integrations → Tokens** page.
 
 ## Startup fails before HTTP binds
 
@@ -167,7 +166,7 @@ Do not attempt automatic repair. Verify a known-good backup, restore it with the
 
 ## A background service fails
 
-Retention, reconciliation, scheduler, or integrity supervision failure cancels normal serving. Weekly integrity checks and retention use durable schedules, so an overdue run is materialized immediately after restart. Scheduled backups (job kind `backup.scheduled`) also use a durable schedule. They are off by default. Turn them on in **Admin → Storage** (hourly or daily) or with `ORBIT_AUTOMATIC_BACKUPS`. You can still make a manual backup at any time, with **Create backup now** on the Admin Backups page or with `orbit backup create`. Each backup is verified before it is published, and goes to S3 when backups in S3 are on. A failed scheduled backup does not stop the server. It opens an admin alert, and the next good backup closes it. When a supervision failure stops the server, the process stops accepting HTTP and tells workers to stop claiming jobs immediately, then bounds the combined drain to 30 seconds. Fix the reported database or storage condition, verify backups, and restart. Durable job leases recover after expiry; do not edit the jobs table.
+Retention, reconciliation, scheduler, or integrity supervision failure cancels normal serving. Weekly integrity checks and retention use durable schedules, so an overdue run is materialized immediately after restart. Scheduled backups (job kind `backup.scheduled`) also use a durable schedule. They are off by default. Turn them on in **Admin → Storage & backups → Storage** (hourly or daily) or with `ORBIT_AUTOMATIC_BACKUPS`. You can still make a manual backup at any time, with **Create backup now** in **Admin → Storage & backups → Backups** or with `orbit backup create`. Each backup is verified before it is published, and goes to S3 when backups in S3 are on. A failed scheduled backup does not stop the server. It opens an admin alert, and the next good backup closes it. When a supervision failure stops the server, the process stops accepting HTTP and tells workers to stop claiming jobs immediately, then bounds the combined drain to 30 seconds. Fix the reported database or storage condition, verify backups, and restart. Durable job leases recover after expiry; do not edit the jobs table.
 
 ## Restore rollback or ownership error
 
@@ -185,7 +184,7 @@ Run `orbit setup-token rotate` (on SQLite, stop Orbit first; on Postgres it work
 
 The account created at setup is the root user. **Admin** in the sidebar (`/admin`) has accounts (suspend, reinstate, password recovery links, email changes), the global audit log with CSV export, backups, and instance settings (email, registration).
 
-The root user can make other accounts **instance admins** (Admin → Users → Manage → Make admin). Admins see the same Admin area, but they cannot suspend or reset the root account or another admin, and they cannot choose admins. Nobody can suspend, reset or demote the root account. Removing an admin takes their Admin access away at once.
+The root user can make other accounts **instance admins** (Admin → Users & access → Users → Manage → Make admin). Admins see the same Admin area, but they cannot suspend or reset the root account or another admin, and they cannot choose admins. Nobody can suspend, reset or demote the root account. Removing an admin takes their Admin access away at once.
 
 ## Choosing the root user from the server
 
@@ -204,7 +203,7 @@ docker compose --env-file deploy/.env -f deploy/compose.yaml run --rm orbit root
 docker compose --env-file deploy/.env -f deploy/compose.yaml start orbit
 ```
 
-`root set` makes the account root, gives it Admin access and reinstates it if it was suspended. The previous root user stays an instance admin; remove that in Admin → Users if needed. The change is in the audit log as `instance.root_changed`. On upgrade, Orbit makes the oldest account with Admin access the root user, which is the account created at setup.
+`root set` makes the account root, gives it Admin access and reinstates it if it was suspended. The previous root user stays an instance admin; remove that in Admin → Users & access → Users if needed. The change is in the audit log as `instance.root_changed`. On upgrade, Orbit makes the oldest account with Admin access the root user, which is the account created at setup.
 
 ## Opening a SQL shell
 
@@ -212,15 +211,15 @@ docker compose --env-file deploy/.env -f deploy/compose.yaml start orbit
 
 ## Email, registration and the app key
 
-Orbit sends email only for invitations, open-registration sign-up links, password reset links and email changes. The root user saves the SMTP server in **Admin → Settings → Email** and checks it with **Send test email**. Without a mail server, invitations are shared as links and password recovery works as described below. Orbit Cloud is different: it always needs a mail server (see [Billing](#billing-orbit-cloud)).
+Orbit sends email only for invitations, open-registration sign-up links, password reset links and email changes. The root user saves the SMTP server in **Admin → Mail → System email** and checks it with **Send test email**. Without a mail server, invitations are shared as links and password recovery works as described below. Orbit Cloud is different: it always needs a mail server (see [Billing](#billing-orbit-cloud)).
 
-Registration is closed after setup: people join only by invitation. The root user can turn on **Open registration** in **Admin → Settings** once a mail server or a [sign-in provider](#sign-in-with-google-and-github) is saved. On Orbit Cloud, only a mail server counts. A new person then enters their email, opens the emailed link (60 minutes, one use) and chooses a name and password. Removing the mail server closes registration.
+Registration is closed after setup: people join only by invitation. The root user can turn on **Open registration** in **Admin → General** once a mail server or a [sign-in provider](#sign-in-with-google-and-github) is saved. On Orbit Cloud, only a mail server counts. A new person then enters their email, opens the emailed link (60 minutes, one use) and chooses a name and password. Removing the mail server closes registration.
 
 A person changes their email in **Account → Profile** (needs a mail server). Orbit asks for the current password (or a sign-in in the last 10 minutes for an account without one) and emails a one-use link, valid for 60 minutes, to the new address. The email changes only when the link is opened: the address is verified, every other session of the account is signed out, open password reset links stop working, and the old address gets a notice ("Your Orbit email was changed") that names the new address. Like registration, the request never tells whether another account has the new address: Orbit then sends nothing. If someone takes the address before the link is opened, the link answers `409 email_taken`. On Orbit Cloud, the Stripe customer of each workspace the person owns gets the new address (job `billing.stripe_customer_email`), so receipts follow the owner.
 
-Without a mail server, Profile tells the person to ask an administrator. An admin opens **Admin → Users → Manage → Change email**, which works with or without a mail server. The new address is set at once and marked verified, and no confirmation email is sent, so confirm who is asking first. The person is signed out everywhere, and pending email change and password reset links stop working. If a mail server is saved, the old address gets the same notice. On Orbit Cloud this action needs a mail server (`409 smtp_required`), and both addresses get an email: the old one the notice, the new one "An Orbit administrator set this address as the email of your account". An admin can change their own email there too and stays signed in on the current device. The same rules as the other account actions apply: nobody can change the root account's email except the root user, and only the root user can change another admin's. A taken address answers `409 email_taken`, a deleted account `409 account_deleted`. The audit log records `account.email_changed` with the admin as the actor.
+Without a mail server, Profile tells the person to ask an administrator. An admin opens **Admin → Users & access → Users → Manage → Change email**, which works with or without a mail server. The new address is set at once and marked verified, and no confirmation email is sent, so confirm who is asking first. The person is signed out everywhere, and pending email change and password reset links stop working. If a mail server is saved, the old address gets the same notice. On Orbit Cloud this action needs a mail server (`409 smtp_required`), and both addresses get an email: the old one the notice, the new one "An Orbit administrator set this address as the email of your account". An admin can change their own email there too and stays signed in on the current device. The same rules as the other account actions apply: nobody can change the root account's email except the root user, and only the root user can change another admin's. A taken address answers `409 email_taken`, a deleted account `409 account_deleted`. The audit log records `account.email_changed` with the admin as the actor.
 
-A person can also delete their account in **Account → Profile**, after typing their email and their password (or a fresh sign-in). Orbit refuses while they own a workspace outside the trash (`409 owns_workspaces`, delete those first) and for the root user (`409 root_account`). The account row stays so tasks, comments and messages keep their author, but it is anonymized: the name becomes "Deleted user", the email becomes `deleted-<id>@deleted.invalid` (so the address can register again), and the password, second factors, passkeys, connected accounts, sessions, OAuth grants, personal API tokens, push subscriptions and registered phones, avatar, profile fields and memberships are removed. **Admin → Users** shows it as **Deleted**; it can never be reinstated (`409 account_deleted`). The audit log has `account.deleted`.
+A person can also delete their account in **Account → Profile**, after typing their email and their password (or a fresh sign-in). Orbit refuses while they own a workspace outside the trash (`409 owns_workspaces`, delete those first) and for the root user (`409 root_account`). The account row stays so tasks, comments and messages keep their author, but it is anonymized: the name becomes "Deleted user", the email becomes `deleted-<id>@deleted.invalid` (so the address can register again), and the password, second factors, passkeys, connected accounts, sessions, OAuth grants, personal API tokens, push subscriptions and registered phones, avatar, profile fields and memberships are removed. **Admin → Users & access → Users** shows it as **Deleted**; it can never be reinstated (`409 account_deleted`). The audit log has `account.deleted`.
 
 Saved secrets (the SMTP password, GitHub App keys, Notion and Asana import tokens, Linear import API keys, Trello import API keys and tokens) are encrypted with the app key. `ORBIT_APP_KEY` (base64 of 32 random bytes, from `openssl rand -base64 32`) is required. Orbit does not create a key. Keep a copy outside the server and its backups: a database restored without the same key cannot read its saved secrets, and the root user must enter them again. Users with two-factor authentication must set it up again.
 
@@ -295,7 +294,7 @@ To create the GitHub client:
 3. Register the app. Generate a client secret.
 4. Copy the client ID and the client secret.
 
-Then open **Admin → Sign-in providers**. Enter the client ID and the client secret, and save. Orbit encrypts the secret with the app key. To change only the client ID, leave the secret empty: Orbit keeps the saved secret. **Remove** stops the provider. Accounts keep their connections, so if you save the provider again, these accounts can sign in with it again.
+Then open **Admin → Users & access → Sign-in providers**. Enter the client ID and the client secret, and save. Orbit encrypts the secret with the app key. To change only the client ID, leave the secret empty: Orbit keeps the saved secret. **Remove** stops the provider. Accounts keep their connections, so if you save the provider again, these accounts can sign in with it again.
 
 Orbit uses these rules:
 
@@ -307,12 +306,12 @@ Orbit uses these rules:
 
 ## Sign in with OpenID Connect
 
-People can sign in with your own identity provider, for example Authentik, Keycloak, Authelia, Zitadel or Pocket ID. Orbit supports one OpenID Connect provider. Save it in **Admin → Sign-in providers → OpenID Connect**, or set it with the `ORBIT_OIDC_*` variables. When the variables are set, they replace the saved provider, and Admin shows it read-only.
+People can sign in with your own identity provider, for example Authentik, Keycloak, Authelia, Zitadel or Pocket ID. Orbit supports one OpenID Connect provider. Save it in **Admin → Users & access → Sign-in providers → OpenID Connect**, or set it with the `ORBIT_OIDC_*` variables. When the variables are set, they replace the saved provider, and Admin shows it read-only.
 
 1. At the identity provider, create a confidential client (an OAuth2/OpenID Connect application with a client secret) that uses the authorization code flow.
 2. Add this redirect URI: `{ORBIT_PUBLIC_ORIGIN}/api/v1/auth/providers/oidc/callback`.
 3. Allow the scopes `openid`, `email` and `profile`.
-4. In **Admin → Sign-in providers → OpenID Connect**, enter the issuer, the client ID and the client secret, and optionally a display name. Then click **Save OpenID Connect**. Or set `ORBIT_OIDC_ISSUER`, `ORBIT_OIDC_CLIENT_ID` and `ORBIT_OIDC_CLIENT_SECRET` (or `ORBIT_OIDC_CLIENT_SECRET_FILE`), optionally `ORBIT_OIDC_DISPLAY_NAME`, and restart Orbit.
+4. In **Admin → Users & access → Sign-in providers → OpenID Connect**, enter the issuer, the client ID and the client secret, and optionally a display name. Then click **Save OpenID Connect**. Or set `ORBIT_OIDC_ISSUER`, `ORBIT_OIDC_CLIENT_ID` and `ORBIT_OIDC_CLIENT_SECRET` (or `ORBIT_OIDC_CLIENT_SECRET_FILE`), optionally `ORBIT_OIDC_DISPLAY_NAME`, and restart Orbit.
 
 The issuer must be the `issuer` value of the provider's `{issuer}/.well-known/openid-configuration` document; Orbit refuses a document that names another issuer. Orbit reads this document at each sign-in, so it gets the endpoints of the provider, and a provider that is not available at startup does not stop Orbit. The provider must have a userinfo endpoint. Orbit sends the client secret with HTTP Basic authentication (`client_secret_basic`). It uses `client_secret_post` only when the provider does not support Basic.
 
@@ -324,7 +323,7 @@ The rules of [Sign in with Google and GitHub](#sign-in-with-google-and-github) a
 
 ### Create accounts at the first sign-in
 
-By default, a first sign-in creates an account only when open registration is on, and open registration also lets people sign up with an emailed link. To let only your identity provider create accounts, turn on **Create accounts at first sign-in** in **Admin → Sign-in providers → OpenID Connect**, or set `ORBIT_OIDC_PROVISION=true`. When the variable is set, Admin shows the setting read-only.
+By default, a first sign-in creates an account only when open registration is on, and open registration also lets people sign up with an emailed link. To let only your identity provider create accounts, turn on **Create accounts at first sign-in** in **Admin → Users & access → Sign-in providers → OpenID Connect**, or set `ORBIT_OIDC_PROVISION=true`. When the variable is set, Admin shows the setting read-only.
 
 - A first OpenID Connect sign-in with a verified email then creates an account, also when open registration is off.
 - Email sign-up, Google and GitHub do not change: they still need open registration.
@@ -340,7 +339,7 @@ The mobile app also signs in with a passkey through this redirect. A passkey bel
 
 With `ORBIT_DATABASE_URL`, the database is on another host. `ORBIT_APP_KEY` encrypts saved secrets, the S3 secret among them, so every server and every new server needs the same key. Keep it with the database credentials.
 
-Files and backups still go to `ORBIT_ATTACHMENTS_PATH` and `ORBIT_BACKUPS_PATH` on this server until the root user saves a bucket in **Admin → Storage** and turns on attachments and backups in S3. Do that to make the server replaceable; pre-migration backups always stay local.
+Files and backups still go to `ORBIT_ATTACHMENTS_PATH` and `ORBIT_BACKUPS_PATH` on this server until the root user saves a bucket in **Admin → Storage & backups → Storage** and turns on attachments and backups in S3. Do that to make the server replaceable; pre-migration backups always stay local.
 
 Several servers can share one Postgres database; see [Orbit Cloud](#orbit-cloud-one-postgres-several-orbit-servers).
 
@@ -372,7 +371,7 @@ A request, a live socket or a co-editing socket can go to any server; sticky ses
 
 - **Postgres:** one database with failover (a managed service, or Patroni). Connect directly or through a pooler in session mode: Orbit uses advisory locks and `LISTEN`/`NOTIFY`, which a pooler in transaction mode (PgBouncer `pool_mode = transaction`) breaks. Give each server its share of the Postgres `max_connections`. Set the pool size with `ORBIT_DATABASE_MAX_CONNECTIONS` (default 20). Each server uses up to two times this value, plus one connection for the ownership lock. The cluster listener uses a connection from a pool. A write waits at most 30 seconds for another write to finish. Then it fails, and a background task tries again on its next round.
 - **Configuration on every server:** the same `ORBIT_DATABASE_URL`, `ORBIT_APP_KEY` and `ORBIT_PUBLIC_ORIGIN`. `ORBIT_TRUSTED_PROXIES` holds the load balancer addresses.
-- **Storage:** save a bucket in **Admin → Storage** and turn on attachments and backups in S3 before the second server starts. The local disk of a server then holds only temporary files (upload staging, backup downloads), so it can be an ephemeral volume. While other servers run, Orbit refuses to move attachments back to local disks (409 `storage_shared`), and a server that hears other servers while attachments are local logs a warning.
+- **Storage:** save a bucket in **Admin → Storage & backups → Storage** and turn on attachments and backups in S3 before the second server starts. The local disk of a server then holds only temporary files (upload staging, backup downloads), so it can be an ephemeral volume. While other servers run, Orbit refuses to move attachments back to local disks (409 `storage_shared`), and a server that hears other servers while attachments are local logs a warning.
 - **Load balancer:** check `/health/ready` and remove a server on 503. Keep WebSockets open for a long time (idle timeout of 1 hour or more) for `/api/v1/workspaces/{id}/events`, the live socket (`/api/v1/workspaces/{id}/live`) and the co-editing socket of a page.
 - **Stopping a server:** set `ORBIT_SHUTDOWN_DELAY_SECONDS` (0 to 300, default 0) to a little more than the load balancer's health check interval. After SIGTERM, `/health/ready` reports 503 (`accepting`) at once and the server still serves for that long, then drains for up to 30 s. Give the orchestrator a stop timeout of at least the delay plus 30 s.
 - **Upgrades:** run `orbit migrate run` once (or let the first new server do it; a lock makes the others wait), then replace the servers one at a time. A migration must keep the previous release working until all servers run the new one: old servers stay ready on a newer schema, but an old server cannot start on it. Exception: stop every server before the upgrade to migration 0066 (see [Upgrade to migration 0066 (API token scopes)](#upgrade-to-migration-0066-api-token-scopes)).
@@ -392,7 +391,7 @@ A request, a live socket or a co-editing socket can go to any server; sticky ses
 | Request limits | The authentication, recovery/registration and invitation classes count in `rate_limit_windows` (one atomic upsert per request and subject, without the write lock), so their limits hold for the cluster. The other classes count in each server's memory (see [Limits](#limits)). |
 | Email caps | Registration, password reset and invitation emails are logged in `email_sends` for 24 hours; the per-address, per-workspace and per-inviter caps hold for the cluster. |
 | Jobs | Durable jobs are claimed in the database; a job kind's limits hold for all servers (see [Background job limits](#background-job-limits)). Schedules are unique per job kind. Push notifications are claimed once. |
-| Storage settings | A save in **Admin → Storage** tells the other servers; each also compares the saved settings every 5 s. |
+| Storage settings | A save in **Admin → Storage & backups → Storage** tells the other servers; each also compares the saved settings every 5 s. |
 | One server at a time | Image compression takes a cluster-wide lock. A Notion import cancel checks the jobs table for a running import. |
 
 ### Background job limits
@@ -400,7 +399,7 @@ A request, a live socket or a co-editing socket can go to any server; sticky ses
 Two settings control how many background jobs run at the same time:
 
 - **Per server:** `ORBIT_JOBS_CONCURRENCY` (default 4) is the number of jobs one server runs at the same time. It sets the size of the server, so a change needs a restart.
-- **Per job kind:** in **Admin → Background jobs**, the root user sets two limits for each job kind that customers start (Notion scans, Notion imports, Asana scans, Asana imports, Linear scans, Linear imports, Trello scans, Trello imports, Obsidian scans, Obsidian imports, Orbit fetches, Orbit imports and workspace exports; job kinds `notion.scan`, `notion.import`, `asana.scan`, `asana.import`, `linear.scan`, `linear.import`, `trello.scan`, `trello.import`, `obsidian.scan`, `obsidian.import`, `orbit.fetch`, `orbit.import`, `workspace.export`):
+- **Per job kind:** in **Admin → Monitoring → Background jobs**, the root user sets two limits for each job kind that customers start (Notion scans, Notion imports, Asana scans, Asana imports, Linear scans, Linear imports, Trello scans, Trello imports, Obsidian scans, Obsidian imports, Orbit fetches, Orbit imports and workspace exports; job kinds `notion.scan`, `notion.import`, `asana.scan`, `asana.import`, `linear.scan`, `linear.import`, `trello.scan`, `trello.import`, `obsidian.scan`, `obsidian.import`, `orbit.fetch`, `orbit.import`, `workspace.export`):
   - **All servers:** the number of jobs of the kind that run at the same time on all servers together. Default: 2.
   - **Per workspace:** the number of jobs of the kind that one workspace runs at the same time while a different workspace has a job of the kind waiting. Default: 1. When no other workspace waits, one workspace can use all the slots of the kind. Thus, one customer cannot stop the imports of the other customers.
 
@@ -458,10 +457,10 @@ With `ORBIT_CLOUD=true`, every workspace needs a Stripe subscription to stay wri
 - **Subscribing.** The workspace owner chooses a plan in **Settings → Billing**. Orbit creates a Stripe customer for the workspace and sends the owner to Stripe Checkout. Afterwards the owner opens the Stripe Billing Portal from the same page to change the card, the plan, or cancel. Other members see the status only.
 - **Duplicate checkouts.** Before it opens a new Checkout for a workspace that already has a Stripe customer, Orbit asks Stripe for the customer's subscriptions. If one is `active`, `trialing` or `past_due`, the checkout fails with 409 `subscription_active` and Orbit queues a `billing.stripe_sync` job for that subscription, so a missed or late webhook cannot lead to a second subscription. Otherwise Orbit expires the customer's open Checkout Sessions first, so an older Checkout tab cannot subscribe the workspace again.
 - **Deleting a workspace.** When the owner moves a workspace with a subscription to the trash, Orbit cancels the subscription at Stripe at once, with no proration credit and no final invoice. The delete queues a `billing.stripe_cancel` job in the same transaction, with the subscription id in its payload, so the cancel still runs after a Stripe outage (it retries with backoff for about two days) and after the workspace is purged. A subscription that Stripe has already cancelled, or no longer knows, counts as done. After the cancel, the job queues `billing.stripe_sync`, which stores the `canceled` status. The workspace stays in the trash for 30 days. Restoring it does not resume billing: after its trial, the restored workspace is read-only until the owner subscribes again.
-- **Orbit Cloud needs a mail server.** Save one in **Admin → Settings → Email** right after setup. The mail settings live in the database, so the server starts without them, but until one is saved email change, invitations by email, password reset and sign-up do not work. Meanwhile the server logs a warning at startup, and installation admins see a red banner in the web and mobile apps that links to Admin → System email. Customers see nothing. Removing the mail server fails with 409 `smtp_required` (save a different one instead), and **Open registration** needs it even when a sign-in provider is configured (409 `email_not_configured`).
-- **Admin actions on customer accounts are never silent.** In **Admin → Users**, Change email, the password reset and Reset two-factor need the mail server (`409 smtp_required`, and the apps turn the actions off with the reason) and email the person: both addresses for an email change, the reset link to the account's address, and a notice for a two-factor reset. The admin never sees a password reset link: the action is **Send password reset email** and answers `202` with `sent_to` instead of `url`. A failed send does not undo the action; the server logs a warning.
+- **Orbit Cloud needs a mail server.** Save one in **Admin → Mail → System email** right after setup. The mail settings live in the database, so the server starts without them, but until one is saved email change, invitations by email, password reset and sign-up do not work. Meanwhile the server logs a warning at startup, and installation admins see a red banner in the web and mobile apps that links to Admin → Mail → System email. Customers see nothing. Removing the mail server fails with 409 `smtp_required` (save a different one instead), and **Open registration** needs it even when a sign-in provider is configured (409 `email_not_configured`).
+- **Admin actions on customer accounts are never silent.** In **Admin → Users & access → Users**, Change email, the password reset and Reset two-factor need the mail server (`409 smtp_required`, and the apps turn the actions off with the reason) and email the person: both addresses for an email change, the reset link to the account's address, and a notice for a two-factor reset. The admin never sees a password reset link: the action is **Send password reset email** and answers `202` with `sent_to` instead of `url`. A failed send does not undo the action; the server logs a warning.
 - **Ownership transfer.** Orbit Cloud does not support ownership transfer yet: the request fails with 409 `transfer_unavailable`, and the clients hide the action. A self-hosted server keeps it.
-- **Webhook.** In the Stripe Dashboard (Workbench → Webhooks), add a destination with the **Snapshot** payload for `https://<public origin>/api/v1/billing/stripe/webhook` and these events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`. Put its signing secret in `ORBIT_STRIPE_WEBHOOK_SECRET`. Orbit checks the signature (at most 5 minutes old), records each event once, and queues a `billing.stripe_sync` job that reads the subscription again from Stripe. Events that arrive late, twice or out of order therefore all end in Stripe's current state. A failed job retries with backoff for several hours; see **Admin → Background jobs**.
+- **Webhook.** In the Stripe Dashboard (Workbench → Webhooks), add a destination with the **Snapshot** payload for `https://<public origin>/api/v1/billing/stripe/webhook` and these events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`. Put its signing secret in `ORBIT_STRIPE_WEBHOOK_SECRET`. Orbit checks the signature (at most 5 minutes old), records each event once, and queues a `billing.stripe_sync` job that reads the subscription again from Stripe. Events that arrive late, twice or out of order therefore all end in Stripe's current state. A failed job retries with backoff for several hours; see **Admin → Monitoring → Background jobs**.
 - **Billing Portal.** Turn on the customer portal in the Stripe Dashboard (Settings → Billing → Customer portal) in each mode you use. Without a saved portal configuration, Stripe refuses to open the portal and Orbit answers 502 `stripe_unavailable`.
 - **Your own workspace.** The root user's first workspace needs no subscription: it always has full access, with no trial and no limits. Orbit marks it when the root user creates it (at setup, or later if the root user had none). On an installation that existed before this rule, the upgrade marks the oldest workspace the root user owns, including one in the trash. Other workspaces of the root user pay like any other workspace. Changing the root user (`orbit root set`) does not move the mark.
 - **Products and prices.** `STRIPE_SECRET_KEY=sk_… scripts/stripe-setup.sh` creates the Orbit product with a monthly and an annual price per workspace, and the default Billing Portal configuration (customers can switch between monthly and annual, update their card, and cancel), and prints `ORBIT_STRIPE_PRICES`. Run it once in each mode: the price ids differ, and a second run creates nothing new. With `ORBIT_WEBHOOK_URL` set, it also creates the webhook and prints its signing secret.
@@ -470,11 +469,11 @@ With `ORBIT_CLOUD=true`, every workspace needs a Stripe subscription to stay wri
 
 ## Workspace export
 
-A workspace owner or admin exports the whole workspace in **Settings → Export** (`POST /api/v1/workspaces/{id}/exports`). The export is for data portability and for customers who leave, so it also works on a read-only workspace. A `workspace.export` background job writes one ZIP file. Only one export of a workspace is queued or running at a time; a second start fails with 409 `export_in_progress`. The job kind has the usual limits in **Admin → Background jobs** (default: 2 on all servers, 1 per workspace while another waits).
+A workspace owner or admin exports the whole workspace in **Settings → Data management → Export** (`POST /api/v1/workspaces/{id}/exports`). The export is for data portability and for customers who leave, so it also works on a read-only workspace. A `workspace.export` background job writes one ZIP file. Only one export of a workspace is queued or running at a time; a second start fails with 409 `export_in_progress`. The job kind has the usual limits in **Admin → Monitoring → Background jobs** (default: 2 on all servers, 1 per workspace while another waits).
 
 - **Who sees what.** The export uses the view of the member who starts it. It contains every task (also tasks in the trash), every live teamspace page, every public chat channel, the member's own private pages, and the private channels and direct messages that the member is in. Other members' private pages, private channels and direct messages are not in it. The job checks the permission again when it runs.
 - **Download.** `GET /api/v1/workspaces/{id}/exports` lists the exports that have not expired. `GET …/exports/{export_id}/download` streams the ZIP to an owner or admin of the workspace; there are no public links. Orbit writes `workspace.export_created` and `workspace.export_downloaded` to the audit log.
-- **Storage.** The job writes the ZIP to a temporary file under the backups directory (`ORBIT_BACKUPS_PATH`), then stores it as `exports/{workspace_id}/{export_id}.zip` where new attachments of the workspace go: the workspace's own bucket, else the bucket of **Admin → Storage** when attachments are in S3, else `<backups>/exports/` on the server's disk. On Orbit Cloud (attachments in S3) every server can serve the download. Backups do not include exports. The server needs free disk space for one ZIP while an export runs. A ZIP in S3 is one PUT, so it can be at most 5 GiB.
+- **Storage.** The job writes the ZIP to a temporary file under the backups directory (`ORBIT_BACKUPS_PATH`), then stores it as `exports/{workspace_id}/{export_id}.zip` where new attachments of the workspace go: the workspace's own bucket, else the bucket of **Admin → Storage & backups → Storage** when attachments are in S3, else `<backups>/exports/` on the server's disk. On Orbit Cloud (attachments in S3) every server can serve the download. Backups do not include exports. The server needs free disk space for one ZIP while an export runs. A ZIP in S3 is one PUT, so it can be at most 5 GiB.
 - **Expiry.** An export is deleted with its ZIP 7 days after it is ready, by the daily retention job. An export that is still queued or running after 24 hours is marked failed. A failed export is removed after 7 days.
 - **Archive layout.** Each ZIP has a `README.txt` that describes it. JSON field names are snake_case and stable; times are RFC 3339 in UTC.
 
@@ -491,7 +490,7 @@ Not in the export: pages in the trash, page version history, notifications, save
 
 ## Object storage (S3), backups and a lost server
 
-The root user saves an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO, …) in **Admin → Storage**. Orbit writes, reads and deletes a test object before it saves the bucket. The secret key is encrypted with the app key. Then three settings apply:
+The root user saves an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO, …) in **Admin → Storage & backups → Storage**. Orbit writes, reads and deletes a test object before it saves the bucket. The secret key is encrypted with the app key. Then three settings apply:
 
 - **Files in S3**: all uploaded files (task and comment attachments, doc and chat files, custom emoji, stickers, mail attachments, profile pictures). New files go to the bucket, and existing files move there in the background (the page shows how many are left). Turning it off moves them back to this server. Uploads are still staged on the local disk first. The bucket can be removed only when no attachment file is left in it.
 - **Backups in S3**: each new backup is uploaded to `backups/snapshots/{id}/` in the bucket (manifest last) and removed from this server. The Backups page lists local and S3 backups; download and restore fetch an S3 backup into `<backups>/downloads/` and verify its checksums first. Pre-migration backups stay local.
@@ -499,7 +498,7 @@ The root user saves an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO, …) 
 
 With attachments in S3, a backup holds the database (and the files still on this server), not the bucket's files. So Orbit does not delete an unused file from the bucket at once: it keeps it 40 days, longer than any kept backup, so a restored older database still finds its files.
 
-The `orbit backup` commands use the `ORBIT_S3_*` bucket, or else the bucket saved in Admin → Storage, and decrypt its secret with `ORBIT_APP_KEY`. With Postgres, or with SQLite on a server that still has its database, stop the servers and restore:
+The `orbit backup` commands use the `ORBIT_S3_*` bucket, or else the bucket saved in Admin → Storage & backups → Storage, and decrypt its secret with `ORBIT_APP_KEY`. With Postgres, or with SQLite on a server that still has its database, stop the servers and restore:
 
 ```sh
 orbit backup list            # the last column says local or s3
@@ -532,9 +531,9 @@ To get back one page or one task, you do not need to stop the server or restore 
 
 ### A workspace's own bucket
 
-Workspace owners and admins can connect their own bucket in **Settings → File storage** (permission `storage.manage`). The workspace's attachment files (`blobs/{workspace_id}/…` under the bucket's prefix) then go to that bucket, whatever Admin → Storage says. Backups stay with the installation.
+Workspace owners and admins can connect their own bucket in **Settings → Data management → File storage** (permission `storage.manage`). The workspace's attachment files (`blobs/{workspace_id}/…` under the bucket's prefix) then go to that bucket, whatever Admin → Storage & backups → Storage says. Backups stay with the installation.
 
-- The endpoint must be `https` on a public internet address. Orbit refuses local and private addresses, also when a host name resolves to one, so a workspace cannot make the server reach its own network. A team with a MinIO on a private network cannot use it here; the root user can use it in Admin → Storage instead.
+- The endpoint must be `https` on a public internet address. Orbit refuses local and private addresses, also when a host name resolves to one, so a workspace cannot make the server reach its own network. A team with a MinIO on a private network cannot use it here; the root user can use it in Admin → Storage & backups → Storage instead.
 - Orbit tests the bucket like the installation's bucket. The installation's bucket and a workspace's bucket must not overlap: on the same endpoint and bucket, neither prefix can be equal to the other or inside it (`orbit` and `orbit/files` overlap, and the empty prefix overlaps every prefix). Orbit refuses such a save in both places (422 `invalid_storage_settings`), also against a removed bucket whose files still move back. Orbit compares the endpoint host and port, so it cannot see two names for one server (for example, `localhost` and `127.0.0.1`). Do not use two names for one bucket.
 - After the save, existing files move from this server's disk and the installation's bucket to the workspace's bucket in the background, as when the root user turns on attachments in S3. The page says "Checking which files to move…" until the first pass counted them, then shows how many are left. Files stay readable during the move.
 - **Remove** sends new files to the installation's storage again. The files in the workspace's bucket move back and are deleted from it. When none are left, the bucket disappears from the settings. To change the endpoint, bucket or prefix, remove the bucket first and wait for that.
@@ -807,7 +806,7 @@ Backups contain the mail and are encrypted with the app key. See [Email, registr
 
 The web client makes a JPEG, PNG or WebP of 512 KiB or more smaller before upload: at most 2560 px on the long edge, re-encoded as WebP. GIF, SVG and animated images stay as they are.
 
-To do the same to images that were uploaded before, the root user clicks **Compress images** in **Admin → Storage**. It runs in the background while Orbit serves, for files on this server and in S3, and the page shows its progress. Each file keeps its task, page and chat references; the file names change to `.webp`. The originals are replaced: make a backup first if you want to keep them. The old file is released like any unused file, so in S3 it stays 40 days for older backups. Running it again does not change the result.
+To do the same to images that were uploaded before, the root user clicks **Compress images** in **Admin → Storage & backups → Storage**. It runs in the background while Orbit serves, for files on this server and in S3, and the page shows its progress. Each file keeps its task, page and chat references; the file names change to `.webp`. The originals are replaced: make a backup first if you want to keep them. The old file is released like any unused file, so in S3 it stays 40 days for older backups. Running it again does not change the result.
 
 While Orbit is stopped, the same works from the command line for files on this server (files in S3 are skipped):
 
@@ -818,7 +817,7 @@ orbit attachments compress
 
 ## Password recovery without SMTP
 
-The root user opens **Admin → Users**, selects **Manage → Create password recovery link** for the account and shares the 30-minute link through an authenticated channel. The root user changes their own password in Profile instead.
+The root user opens **Admin → Users & access → Users**, selects **Manage → Create password recovery link** for the account and shares the 30-minute link through an authenticated channel. The root user changes their own password in Profile instead.
 
 If the person also lost access to their email address, first change it in **Manage → Change email** (see [Email, registration and the app key](#email-registration-and-the-app-key)), then create the recovery link. Changing the email deletes recovery links created before it.
 

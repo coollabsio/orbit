@@ -64,6 +64,9 @@ func Register(r *httpx.Router, auth *session.Authenticator, store *Store, servic
 	h := &routes{auth: auth, store: store, hub: live.Of(store.db), services: services,
 		clicks: newClickSender(services.Development)}
 	const ws = "/api/v1/workspaces/{workspace_id}"
+	r.Handle("POST /api/v1/hooks/apps/{hook_id}", h.receiveApp)
+	r.Handle("GET "+ws+"/apps", h.listApps)
+	r.Handle("POST "+ws+"/apps", h.configureApp)
 	r.Handle("GET "+ws+"/chat/conversations", h.listConversations)
 	r.Handle("POST "+ws+"/chat/conversations", h.createChannel)
 	r.Handle("PATCH "+ws+"/chat/conversations/{conversation_id}", h.updateChannel)

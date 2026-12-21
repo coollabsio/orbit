@@ -37,7 +37,7 @@ func ValidCombination(scopes []Scope, serviceAccount bool) bool {
 		switch scope {
 		case WorkspaceExport, WorkspaceExportPersonal:
 			export = true
-		case DocsRead, DocsWrite, ChatRead, MailRead, MailWrite, WebhooksManage:
+		case DocsRead, DocsWrite, ChatRead, ChatWrite, MailRead, MailWrite, WebhooksManage:
 			content = true
 		}
 	}
@@ -203,7 +203,7 @@ func (s *Store) create(ctx context.Context, workspaceID, actorID id.ID, agentID 
 	default:
 		projectIDs = append(projectIDs, projects.Only...)
 	}
-	if !ValidCombination(scopes, serviceAccount) || (agentID != nil && !ValidAgentScopes(scopes)) {
+	if (agentID == nil && slices.Contains(scopes, ChatWrite)) || !ValidCombination(scopes, serviceAccount) || (agentID != nil && !ValidAgentScopes(scopes)) {
 		return Issued{}, ErrNotFound
 	}
 	tx, err := s.db.ImmediateTransaction(ctx)

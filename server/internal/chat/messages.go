@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/coollabsio/orbit/server/internal/hooks"
 	"github.com/coollabsio/orbit/server/internal/klipy"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
@@ -434,6 +435,15 @@ func (s *Store) SendMessage(ctx context.Context, workspaceID, actorID id.ID, inp
 	mentioned, err := s.membersAmong(ctx, tx, conversationID, message.Mentions.UserIDs, actorID)
 	if err != nil {
 		return nil, err
+	}
+	if a.conversation.Kind == KindDm || len(mentioned) > 0 {
+		kind := "agent.chat_mention"
+		if a.conversation.Kind == KindDm {
+			kind = "agent.dm"
+		}
+		if err = hooks.CaptureAgentEvent(ctx, tx, hooks.AgentEvent{Kind: kind, WorkspaceID: workspaceID, ActorID: &actorID, ResourceID: message.ID, ConversationID: conversationID, Mentioned: mentioned, Now: now}); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.insertMentionRows(ctx, tx, message, mentioned); err != nil {
 		return nil, err
