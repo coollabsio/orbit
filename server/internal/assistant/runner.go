@@ -58,13 +58,15 @@ const (
 
 // The messages of failed runs, as members see them (spec §5.5).
 const (
-	msgKeyRefused  = "The AI key was refused."
-	msgBusy        = "The AI provider is busy. Try again in a moment."
-	msgUnavailable = "The AI provider is unavailable. Try again in a moment."
-	msgNoAccess    = "You can no longer use the assistant in this workspace."
-	msgFailed      = "Something went wrong. Try again."
-	msgRestarted   = "The server restarted during the run."
-	msgExpired     = "Approval expired"
+	msgKeyRefused   = "The AI key was refused."
+	msgBusy         = "The AI provider is busy. Try again in a moment."
+	msgUnavailable  = "The AI provider is unavailable. Try again in a moment."
+	msgNoAccess     = "You can no longer use the assistant in this workspace."
+	msgFailed       = "Something went wrong. Try again."
+	msgModelMissing = "The AI provider has no such model, or this key may not use it. Check the model in the " +
+		"assistant settings."
+	msgRestarted = "The server restarted during the run."
+	msgExpired   = "Approval expired"
 )
 
 var (
@@ -900,6 +902,9 @@ func (r *Runner) fail(ctx context.Context, st *runState, err error) {
 		r.end(ctx, st, RunFailed, msgBusy)
 	case errors.Is(err, model.ErrUnavailable):
 		r.end(ctx, st, RunFailed, msgUnavailable)
+	case errors.Is(err, model.ErrModelMissing):
+		slog.Warn("assistant model missing", "run", st.row.ID, "error", err)
+		r.end(ctx, st, RunFailed, msgModelMissing)
 	case errors.Is(err, ErrUnavailable), errors.Is(err, ErrDisabled):
 		r.end(ctx, st, RunFailed, msgNoAccess)
 	default:

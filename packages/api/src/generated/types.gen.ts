@@ -63161,7 +63161,7 @@ export type SaveAssistantInstanceSettingsErrors = {
      */
     409: WorkspaceProblem;
     /**
-     * assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused
+     * assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused, assistant_model_missing
      */
     422: WorkspaceProblem;
     /**
@@ -63217,7 +63217,7 @@ export type TestAssistantInstanceModelErrors = {
      */
     409: WorkspaceProblem;
     /**
-     * assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused
+     * assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused, assistant_model_missing
      */
     422: WorkspaceProblem;
     /**
@@ -63439,7 +63439,7 @@ export type SaveAssistantWorkspaceSettingsErrors = {
      */
     409: WorkspaceProblem;
     /**
-     * assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused
+     * assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused, assistant_model_missing
      */
     422: WorkspaceProblem;
     /**
@@ -63501,7 +63501,7 @@ export type TestAssistantWorkspaceModelErrors = {
      */
     409: WorkspaceProblem;
     /**
-     * assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused
+     * assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused, assistant_model_missing
      */
     422: WorkspaceProblem;
     /**

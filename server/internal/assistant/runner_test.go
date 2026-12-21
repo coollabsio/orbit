@@ -1301,3 +1301,15 @@ func TestBadInputSaysWhatIsWrong(t *testing.T) {
 		}
 	}
 }
+
+// A provider that has no such model (a typo, or one the key's account may not use) says so: the member, or the admin,
+// checks the model in the settings instead of retrying.
+func TestMissingModelSaysSo(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0, model.FakeStep{Err: model.ErrModelMissing})
+		runID := h.start("Hello", nil)
+		if mark, _ := markOf(h.answer(), runID); mark.Status != RunFailed || mark.Error != msgModelMissing {
+			t.Errorf("data-run = %+v", mark)
+		}
+	})
+}

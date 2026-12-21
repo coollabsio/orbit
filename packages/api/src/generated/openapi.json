@@ -108882,7 +108882,7 @@
             }
           },
           "422": {
-            "description": "assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused",
+            "description": "assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused, assistant_model_missing",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -109004,7 +109004,7 @@
             }
           },
           "422": {
-            "description": "assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused",
+            "description": "assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused, assistant_model_missing",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -109474,7 +109474,7 @@
             }
           },
           "422": {
-            "description": "assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused",
+            "description": "assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused, assistant_model_missing",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -109614,7 +109614,7 @@
             }
           },
           "422": {
-            "description": "assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused",
+            "description": "assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused, assistant_model_missing",
             "content": {
               "application/problem+json": {
                 "schema": {

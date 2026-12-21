@@ -178,8 +178,8 @@ func usage(u provider.Usage) Usage {
 	return Usage{Input: value(u.InputTokens.Total), Output: value(u.OutputTokens.Total), Cached: value(u.InputTokens.CacheRead)}
 }
 
-// classify maps a provider failure to ErrKeyRefused, ErrRateLimited or ErrUnavailable, keeping the original
-// error in the chain.
+// classify maps a provider failure to ErrKeyRefused, ErrRateLimited, ErrModelMissing or ErrUnavailable, keeping
+// the original error in the chain.
 func classify(err error) error {
 	var call *provider.APICallError
 	if !errors.As(err, &call) {
@@ -193,6 +193,8 @@ func classify(err error) error {
 		return fmt.Errorf("%w: %w", ErrKeyRefused, err)
 	case call.StatusCode == http.StatusTooManyRequests:
 		return fmt.Errorf("%w: %w", ErrRateLimited, err)
+	case call.StatusCode == http.StatusNotFound:
+		return fmt.Errorf("%w: %w", ErrModelMissing, err)
 	case call.StatusCode >= 500 || call.StatusCode == 0:
 		return fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}

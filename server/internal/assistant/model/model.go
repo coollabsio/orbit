@@ -89,6 +89,8 @@ var (
 	ErrKeyRefused  = errors.New("the AI key was refused")
 	ErrRateLimited = errors.New("the AI provider is rate limiting requests")
 	ErrUnavailable = errors.New("the AI provider is unavailable")
+	// ErrModelMissing: the provider has no such model, or the key's account may not use it.
+	ErrModelMissing = errors.New("the AI provider has no such model")
 )
 
 // Retryable says whether a model error may succeed when the turn is tried again.

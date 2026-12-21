@@ -191,6 +191,7 @@ func TestClassifiesProviderErrors(t *testing.T) {
 		http.StatusForbidden:          ErrKeyRefused,
 		http.StatusTooManyRequests:    ErrRateLimited,
 		http.StatusServiceUnavailable: ErrUnavailable,
+		http.StatusNotFound:           ErrModelMissing,
 	} {
 		server := sseServer(t, status, "")
 		m, err := Open(Config{Provider: OpenAICompatible, BaseURL: server.URL, APIKey: "k", Model: "m"})

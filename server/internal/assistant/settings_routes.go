@@ -92,6 +92,9 @@ func settingsError(err error) error {
 	case errors.Is(err, model.ErrKeyRefused):
 		return httpx.NewError(http.StatusUnprocessableEntity, "assistant_key_refused", "The AI key was refused",
 			"The provider refused the key. Check it and try again.")
+	case errors.Is(err, model.ErrModelMissing):
+		return httpx.NewError(http.StatusUnprocessableEntity, "assistant_model_missing", "The AI provider has no such model",
+			"Check the model name, and that the key may use it.")
 	case errors.Is(err, model.ErrRateLimited), errors.Is(err, model.ErrUnavailable):
 		return httpx.NewError(http.StatusBadGateway, "assistant_provider_unavailable", "The AI provider did not answer",
 			"The provider is busy or cannot be reached. Check the base URL and try again.")

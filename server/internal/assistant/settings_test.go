@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -316,4 +317,13 @@ func TestSavedKeyStaysWithItsServer(t *testing.T) {
 			t.Errorf("same server: keys %v, %v", keys, err)
 		}
 	})
+}
+
+// A model the provider does not have (a typo in its name) is a mistake to fix in the form, not a server error.
+func TestSaveRefusesAMissingModel(t *testing.T) {
+	var problem *httpx.Error
+	if err := settingsError(fmt.Errorf("probe: %w", model.ErrModelMissing)); !errors.As(err, &problem) ||
+		problem.Status != http.StatusUnprocessableEntity || problem.Code != "assistant_model_missing" {
+		t.Fatalf("err = %#v", err)
+	}
 }
