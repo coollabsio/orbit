@@ -38,6 +38,7 @@ import {
   moveChatItem,
   placeChatChannel,
   openChatDm,
+  openChatOrbitDm,
   pinChatMessage,
   readAllChat,
   readChatConversation,
@@ -87,6 +88,8 @@ export interface HttpChatClientOptions {
   onNotify?: (notice: Notice) => void
   /** An event of the `mail` topic (a thread of a mailbox the user reads changed); the mail feature applies it. */
   onMailEvent?: (event: unknown) => void
+  /** The user's prompts of the assistant in chat changed (an approval waits, an answer is held or settled). */
+  onAssistantPrompts?: () => void
   /** Opens the live socket; tests put their own in. */
   openSocket?: (options: LiveSocketOptions) => LiveSocket
   /** How long a send that could not reach the server waits for the connection to come back. Default 60000. */
@@ -198,6 +201,8 @@ export function createHttpChatClient(options: HttpChatClientOptions): ChatClient
           options.onNotify?.(event as Notice)
         } else if (topic === 'mail') {
           options.onMailEvent?.(event)
+        } else if (topic === 'assistant') {
+          options.onAssistantPrompts?.()
         } else if (topic === 'chat') {
           const wire = event as WireEvent | WireTyping
           if (wire.type === 'typing') {
@@ -445,6 +450,9 @@ export function createHttpChatClient(options: HttpChatClientOptions): ChatClient
     },
     async openDm(userIds) {
       return toConversation((await write(openChatDm({ ...at({}), body: { user_ids: userIds } }))).result, me)
+    },
+    async openOrbitDm() {
+      return toConversation((await write(openChatOrbitDm(at({})))).result, me)
     },
 
     async createCategory(name) {

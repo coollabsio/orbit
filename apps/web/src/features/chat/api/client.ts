@@ -142,6 +142,8 @@ export interface ChatClient {
   removeMember(conversationId: string, userId: string): Promise<Conversation>
   /** Returns the existing DM for this exact set of members (plus the current user), or makes one. */
   openDm(userIds: string[]): Promise<Conversation>
+  /** The caller's DM with Orbit, the assistant: every message there asks it. */
+  openOrbitDm(): Promise<Conversation>
 
   /** Incoming webhooks of a channel. Only its creator and workspace owners and admins. */
   listWebhooks(conversationId: string): Promise<ChannelWebhook[]>

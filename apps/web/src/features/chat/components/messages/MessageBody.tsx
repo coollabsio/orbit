@@ -7,6 +7,8 @@ import { renderMarkdownBlocks } from '@/lib/markdown'
 import { MarkdownTextContext } from '@/lib/markdownTextContext'
 import type { Message } from '../../api/types'
 import { useChatHost } from '../../chatHost'
+import { useChatContext } from '../../api/chatContext'
+import { blocksForReader } from '../../lib/blocks'
 import { decodeMentions } from '../../lib/mentionTokens'
 import { LinkEmbed } from './LinkEmbed'
 import { MessageMediaImage } from './MessageMediaImage'
@@ -42,6 +44,7 @@ function LinkCards({ body }: { body: string }) {
  */
 export function MessageBody({ message }: { message: Message }) {
   const people = useChatPeople()
+  const { currentUserId } = useChatContext()
   const { renderLink, taskKeys } = useChatHost()
   const customEmoji = useContext(CustomEmojiContext)
   const [expanded, setExpanded] = useState(false)
@@ -57,9 +60,15 @@ export function MessageBody({ message }: { message: Message }) {
 
   // An integration's layout blocks replace its text; the text is their plain form for previews and search.
   if (message.blocks && message.blocks.length > 0) {
+    const orbit = message.bot?.kind === 'assistant'
     return (
       <div data-slot="message-body" className="min-w-0">
-        <MessageBlocks blocks={message.blocks} messageId={message.id} interactive={message.bot?.interactive === true} />
+        <MessageBlocks
+          blocks={orbit ? blocksForReader(message.blocks, message.authorId === currentUserId) : message.blocks}
+          messageId={message.id}
+          interactive={message.bot?.interactive === true}
+          orbit={orbit}
+        />
       </div>
     )
   }

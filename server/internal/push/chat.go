@@ -51,7 +51,12 @@ func (s *Service) ChatMessageNow(ctx context.Context, message *chat.MessageRecor
 	bot := message.Bot
 	author, sender := authorName, message.AuthorID
 	if bot != nil {
-		author, sender = bot.Name, bot.WebhookID
+		author = bot.Name
+		// The assistant's answer is news for its asker too.
+		sender = chat.AssistantSenderID
+		if bot.WebhookID != nil {
+			sender = *bot.WebhookID
+		}
 	}
 	threadOnly := message.ThreadRootID != nil && !message.AlsoInChannel
 	type member struct {

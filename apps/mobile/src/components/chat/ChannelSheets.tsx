@@ -17,6 +17,8 @@ import { useTheme } from '../../theme'
 import { Avatar, Icon, Input, PickerSheet, Text, LabelTip } from '../../ui'
 import { Toggle } from '../settings/Shell'
 import { ChoiceGroup, FormSheet } from './Sheet'
+import { OrbitMark } from './Orbit'
+import { useAssistantReady } from '../../hooks/assistant'
 
 const isConflict = (error: unknown) => error instanceof ApiProblem && error.status === 409
 
@@ -216,6 +218,16 @@ export function NewMessageSheet({ onClose }: { onClose: () => void }) {
   const run = useChatWrite()
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  const assistantReady = useAssistantReady()
+  const messageOrbit = async () => {
+    setBusy(true)
+    const dm = await run('The conversation with Orbit was not opened', (client, workspaceId) => chat.openOrbitDm(client, workspaceId))
+    setBusy(false)
+    if (dm) {
+      onClose()
+      router.push(`/chat/${dm.id}`)
+    }
+  }
   const submit = async () => {
     setBusy(true)
     // the server adds the caller to every DM: only yourself is the DM with yourself
@@ -228,6 +240,23 @@ export function NewMessageSheet({ onClose }: { onClose: () => void }) {
   }
   return (
     <FormSheet visible title="New message" description="Choose one person, several for a group conversation, or yourself for notes." submitLabel="Open" canSubmit={selectedIds.length > 0} busy={busy} onSubmit={() => void submit()} onClose={onClose}>
+      {assistantReady ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Message Orbit, the assistant"
+          disabled={busy}
+          onPress={() => void messageOrbit()}
+          className="flex-row items-center gap-3 rounded-lg border border-border px-3 py-2 active:bg-muted"
+        >
+          <OrbitMark size={28} />
+          <View className="flex-1 min-w-0">
+            <Text className="font-noto-medium text-[14px] leading-[20px]">Orbit</Text>
+            <Text numberOfLines={1} className="text-[12px] leading-[16px] text-muted-foreground">
+              Ask the assistant in a private conversation
+            </Text>
+          </View>
+        </Pressable>
+      ) : null}
       <MemberPicker autoFocus people={messageablePeople(members, conversations, user.id)} selectedIds={selectedIds} onChange={setSelectedIds} />
     </FormSheet>
   )

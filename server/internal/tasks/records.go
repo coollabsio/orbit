@@ -200,29 +200,36 @@ type NotificationRecord struct {
 	RecipientUserID id.ID `json:"recipient_user_id"`
 	ActorUserID     id.ID `json:"actor_user_id"`
 	// task_assigned, comment_mentioned, description_mentioned, page_comment_mentioned, page_mentioned,
-	// chat_mentioned, import_finished, chat_reported, github_review_requested, github_review, github_merged.
-	Kind               string            `json:"kind"`
-	TaskID             *id.ID            `json:"task_id"`
-	CommentID          *id.ID            `json:"comment_id"`
-	PageID             *id.ID            `json:"page_id"`
-	PageThreadID       *id.ID            `json:"page_thread_id"`
-	PageCommentID      *id.ID            `json:"page_comment_id"`
-	PageBlockID        *string           `json:"page_block_id"`
-	ChatConversationID *id.ID            `json:"chat_conversation_id"`
-	ChatMessageID      *id.ID            `json:"chat_message_id"`
-	ImportSource       *string           `json:"import_source"`
-	ImportID           *id.ID            `json:"import_id"`
-	ImportStatus       *string           `json:"import_status"`
-	GithubRepository   *string           `json:"github_repository"`
-	GithubPullNumber   *int64            `json:"github_pull_number"`
-	GithubActorLogin   *string           `json:"github_actor_login"`
-	GithubReviewState  *string           `json:"github_review_state"`
-	ChatReportID       *id.ID            `json:"chat_report_id"`
-	TaskStatusName     *string           `json:"task_status_name"`
-	TaskStatusColor    *string           `json:"task_status_color"`
-	TaskStatusCategory *string           `json:"task_status_category"`
-	ReadAt             *timestamp.Millis `json:"read_at"`
-	CreatedAt          timestamp.Millis  `json:"created_at"`
+	// chat_mentioned, import_finished, chat_reported, github_review_requested, github_review, github_merged,
+	// assistant.
+	Kind               string  `json:"kind"`
+	TaskID             *id.ID  `json:"task_id"`
+	CommentID          *id.ID  `json:"comment_id"`
+	PageID             *id.ID  `json:"page_id"`
+	PageThreadID       *id.ID  `json:"page_thread_id"`
+	PageCommentID      *id.ID  `json:"page_comment_id"`
+	PageBlockID        *string `json:"page_block_id"`
+	ChatConversationID *id.ID  `json:"chat_conversation_id"`
+	ChatMessageID      *id.ID  `json:"chat_message_id"`
+	ImportSource       *string `json:"import_source"`
+	ImportID           *id.ID  `json:"import_id"`
+	ImportStatus       *string `json:"import_status"`
+	GithubRepository   *string `json:"github_repository"`
+	GithubPullNumber   *int64  `json:"github_pull_number"`
+	GithubActorLogin   *string `json:"github_actor_login"`
+	GithubReviewState  *string `json:"github_review_state"`
+	ChatReportID       *id.ID  `json:"chat_report_id"`
+	// An automation's notice (kind assistant): the run's conversation, what happened (answered, approval,
+	// question, turned_off), the automation's name and a short text.
+	AssistantConversationID *id.ID            `json:"assistant_conversation_id"`
+	AssistantNotice         *string           `json:"assistant_notice"`
+	AssistantTitle          *string           `json:"assistant_title"`
+	AssistantDetail         *string           `json:"assistant_detail"`
+	TaskStatusName          *string           `json:"task_status_name"`
+	TaskStatusColor         *string           `json:"task_status_color"`
+	TaskStatusCategory      *string           `json:"task_status_category"`
+	ReadAt                  *timestamp.Millis `json:"read_at"`
+	CreatedAt               timestamp.Millis  `json:"created_at"`
 }
 
 // GithubLink is a GitHub issue or pull request linked to a task.

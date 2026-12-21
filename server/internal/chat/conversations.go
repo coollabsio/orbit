@@ -575,8 +575,14 @@ func (s *Store) OpenDm(ctx context.Context, workspaceID, actorID id.ID, userIDs 
 	if err := requireNotBlockedBy(ctx, s, tx, actorID, others); err != nil {
 		return nil, err
 	}
+	return s.openDmKey(ctx, tx, workspaceID, actorID, members, dmKey, now)
+}
+
+// openDmKey opens the DM of members with dmKey in tx: the existing one (with its members put back) or a new one.
+func (s *Store) openDmKey(ctx context.Context, tx *sql.Tx, workspaceID, actorID id.ID, members []id.ID, dmKey string,
+	now timestamp.Millis) (*Written[ConversationRecord], error) {
 	var existing id.ID
-	err = tx.QueryRowContext(ctx, "SELECT id FROM chat_conversations WHERE workspace_id = $1 AND dm_key = $2",
+	err := tx.QueryRowContext(ctx, "SELECT id FROM chat_conversations WHERE workspace_id = $1 AND dm_key = $2",
 		workspaceID, dmKey).Scan(&existing)
 	switch {
 	case err == nil:
@@ -639,6 +645,24 @@ func (s *Store) OpenDm(ctx context.Context, workspaceID, actorID id.ID, userIDs 
 		return nil, err
 	}
 	return finish(ctx, tx, e, record)
+}
+
+// orbitDmPrefix starts the dm_key of a member's DM with the Orbit assistant: "orbit:<member id>".
+const orbitDmPrefix = "orbit:"
+
+// OpenOrbitDm opens the member's DM with the Orbit assistant: a DM with the member alone, apart from their notes.
+// Each message there asks the assistant (AssistantAsked).
+func (s *Store) OpenOrbitDm(ctx context.Context, workspaceID, actorID id.ID) (*Written[ConversationRecord], error) {
+	now := timestamp.Now()
+	tx, err := s.db.ImmediateTransaction(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := loadActor(ctx, tx, workspaceID, actorID); err != nil {
+		return nil, err
+	}
+	return s.openDmKey(ctx, tx, workspaceID, actorID, []id.ID{actorID}, orbitDmPrefix+actorID.String(), now)
 }
 
 func (s *Store) CreateCategory(ctx context.Context, workspaceID, actorID id.ID, name string) (*Written[CategoryRecord], error) {

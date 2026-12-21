@@ -5,11 +5,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, Pressable, Share, View } from 'react-native'
 
 import { Composer, useComposer } from '../../../components/chat/Composer'
+import { ChatPrompts, EphemeralNotices } from '../../../components/chat/Orbit'
+import { TypingLine } from '../../../components/chat/TypingLine'
 import { MessageItem } from '../../../components/chat/Message'
 import { type ListRow, MessageList, useMessageSheet } from '../../../components/chat/MessageList'
 import { ActionSheet } from '../../../components/chat/Sheet'
 import { buildMessageRows, conversationTitle, firstLine } from '../../../data/chat'
 import * as chat from '../../../data/chat-api'
+import { openAssistant, useAssistantReady } from '../../../hooks/assistant'
 import { useChatWrite, useFollowedThreads, useThread, useThreadFollowsRoot } from '../../../hooks/chat'
 import { useOrbit } from '../../../orbit-context'
 import { useConversations, usePeople } from '../../../queries'
@@ -25,6 +28,7 @@ export default function ThreadScreen() {
   const { id: rootId, message: target } = useLocalSearchParams<{ id: string; message?: string }>()
   const { client, workspaceId, user, session } = useOrbit()
   const [actions, setActions] = useState(false)
+  const assistant = useAssistantReady()
   const queryClient = useQueryClient()
   const { colors } = useTheme()
   const people = usePeople()
@@ -110,6 +114,9 @@ export default function ThreadScreen() {
             {rootLine ? <Text className="font-noto text-[13px] text-muted-foreground"> · “{rootLine}”</Text> : null}
           </Text>
         </View>
+        {assistant ? (
+          <IconButton icon="magicStar" label="Assistant" size={32} iconSize={20} color={colors.mutedForeground} onPress={() => openAssistant(`/chat/thread/${rootId}`)} />
+        ) : null}
         <IconButton
           icon={following ? 'bell' : 'bellOff'}
           label={following ? 'Unfollow thread' : 'Follow thread'}
@@ -153,7 +160,14 @@ export default function ThreadScreen() {
             }
           />
         )}
-        {root && member && !conversation?.archived ? <Composer state={composer} placeholder="Reply…" nameOf={handlers.nameOf} alsoSendTo={conversation?.kind === 'dm' ? 'this conversation' : where} /> : null}
+        {root && member && !conversation?.archived ? (
+          <>
+            <ChatPrompts conversationId={root.conversation_id} threadRootId={root.id} />
+            <EphemeralNotices conversationId={root.conversation_id} threadRootId={root.id} />
+            <TypingLine conversationId={root.conversation_id} threadRootId={root.id} />
+            <Composer state={composer} placeholder="Reply…" nameOf={handlers.nameOf} alsoSendTo={conversation?.kind === 'dm' ? 'this conversation' : where} />
+          </>
+        ) : null}
       </KeyboardSpace>
       {sheet}
       <ActionSheet

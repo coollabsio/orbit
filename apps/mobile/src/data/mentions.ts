@@ -34,6 +34,9 @@ export interface MentionSuggestion {
   project?: string
 }
 
+/** `@Orbit`, the assistant, offered while it is ready for the member (not in the DM with Orbit, where every message asks it). */
+export const ORBIT_MENTION: MentionTarget = { id: '!orbit', name: 'Orbit', handle: 'the assistant' }
+
 /** `@channel` and `@here`, offered in a conversation (not in a thread). */
 export const GLOBAL_MENTIONS: readonly MentionTarget[] = [
   { id: '!channel', name: 'channel', handle: 'everyone here' },
@@ -98,18 +101,22 @@ export interface MentionMatch {
   /** `[start, end)` in the text: the `@` or `#` and the name. */
   start: number
   end: number
-  target: { kind: 'user'; id: string; name: string } | { kind: 'channel'; id: string; name: string } | { kind: 'global'; name: 'channel' | 'here' }
+  target: { kind: 'user'; id: string; name: string } | { kind: 'channel'; id: string; name: string } | { kind: 'global'; name: 'channel' | 'here' | 'orbit' }
 }
 
 /**
- * Every `@Name`, `#name`, `@channel` and `@here` in typed text, in order. A name matches without regard to case, must
- * start and end at a word boundary, and the longest name wins ("@Ada Lovelace" before "@Ada"). Code is left alone.
+ * Every `@Name`, `#name`, `@channel` and `@here` in typed text, in order, and in chat (`chat`) `@Orbit`, the assistant.
+ * A name matches without regard to case, must start and end at a word boundary, and the longest name wins
+ * ("@Ada Lovelace" before "@Ada"). Code is left alone.
  */
-export function findMentions(text: string, people: readonly MentionTarget[], channels: readonly MentionTarget[]): MentionMatch[] {
+export function findMentions(text: string, people: readonly MentionTarget[], channels: readonly MentionTarget[], chat = false): MentionMatch[] {
   const byLength = (a: Candidate, b: Candidate) => b.label.length - a.label.length
   const globals: Candidate[] = [
     { label: 'channel', length: 7, target: { kind: 'global', name: 'channel' } },
     { label: 'here', length: 4, target: { kind: 'global', name: 'here' } },
+    // the assistant, in chat only: a message with it asks Orbit, which answers in its thread. Elsewhere (a task
+    // comment, a doc) `@Orbit` is the member of that name.
+    ...(chat ? [{ label: 'orbit', length: 5, target: { kind: 'global', name: 'orbit' } } satisfies Candidate] : []),
   ]
   const users = [
     ...globals,
@@ -147,13 +154,32 @@ export function findMentions(text: string, people: readonly MentionTarget[], cha
   return matches
 }
 
+/** A run of typed text as the field shows it: plain, a mention, or a mention of Orbit. The runs join back to the text. */
+export interface MentionSegment {
+  text: string
+  mention?: 'orbit' | 'other'
+}
+
+/** Typed text cut at its mentions (`findMentions`), so the field can mark them as the web's box does. */
+export function mentionSegments(text: string, people: readonly MentionTarget[], channels: readonly MentionTarget[]): MentionSegment[] {
+  const out: MentionSegment[] = []
+  let cursor = 0
+  for (const match of findMentions(text, people, channels, true)) {
+    if (match.start > cursor) out.push({ text: text.slice(cursor, match.start) })
+    out.push({ text: text.slice(match.start, match.end), mention: match.target.kind === 'global' && match.target.name === 'orbit' ? 'orbit' : 'other' })
+    cursor = match.end
+  }
+  if (cursor < text.length) out.push({ text: text.slice(cursor) })
+  return out
+}
+
 const token = (target: MentionMatch['target']) => (target.kind === 'global' ? `<!${target.name}>` : target.kind === 'user' ? `<@${target.id}>` : `<#${target.id}>`)
 
 /** Composer text to a stored chat body: `@Ada Lovelace` becomes `<@u1>`, `#general` `<#c1>`, `@here` `<!here>`. */
 export function encodeMentions(text: string, people: readonly MentionTarget[], channels: readonly MentionTarget[]): string {
   let out = ''
   let cursor = 0
-  for (const match of findMentions(text, people, channels)) {
+  for (const match of findMentions(text, people, channels, true)) {
     out += text.slice(cursor, match.start) + token(match.target)
     cursor = match.end
   }

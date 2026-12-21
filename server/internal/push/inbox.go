@@ -19,7 +19,10 @@ type inboxRow struct {
 	githubRepository               *string
 	githubPullNumber               *int64
 	githubActorLogin, githubReview *string
-	visible                        int64
+	// An automation's notice (kind assistant): what happened, the automation's name, its text and the run's
+	// conversation.
+	assistantNotice, assistantTitle, assistantDetail, assistantConversation *string
+	visible                                                                 int64
 }
 
 // PushInbox notifies the recipients of the inbox notifications that were not pushed yet; it returns how many
@@ -31,7 +34,8 @@ func (s *Service) PushInbox(ctx context.Context) (int, error) {
 		"notifications.actor_user_id, user_avatars.updated_at AS avatar_updated_at, "+
 		"users.display_name AS actor, tasks.title AS task_title, pages.title AS page_title, "+
 		"notifications.github_repository, notifications.github_pull_number, notifications.github_actor_login, "+
-		"notifications.github_review_state, "+
+		"notifications.github_review_state, notifications.assistant_notice, notifications.assistant_title, "+
+		"notifications.assistant_detail, notifications.assistant_conversation_id, "+
 		"CASE WHEN notifications.task_id IS NULL OR "+
 		access.UserSeesProjectSQL("tasks.project_id", "notifications.recipient_user_id")+" THEN 1 ELSE 0 END AS visible "+
 		"FROM notifications JOIN users ON users.id = notifications.actor_user_id "+
@@ -47,7 +51,7 @@ func (s *Service) PushInbox(ctx context.Context) (int, error) {
 		var r inboxRow
 		if err := rows.Scan(&r.id, &r.recipient, &r.kind, &r.actorID, &r.avatarUpdatedAt, &r.actor, &r.taskTitle,
 			&r.pageTitle, &r.githubRepository, &r.githubPullNumber, &r.githubActorLogin, &r.githubReview,
-			&r.visible); err != nil {
+			&r.assistantNotice, &r.assistantTitle, &r.assistantDetail, &r.assistantConversation, &r.visible); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -133,12 +137,32 @@ func inboxNotice(r inboxRow) (Kind, Notice, bool) {
 			number = *r.githubPullNumber
 		}
 		kind, body = Github, fmt.Sprintf("%s#%d", text(r.githubRepository), number)
+	case "assistant":
+		// The member's own automation: it follows the switch of what is addressed to them.
+		kind, title, body = Mentions, text(r.assistantTitle), text(r.assistantDetail)
+		switch text(r.assistantNotice) {
+		case "approval":
+			title += " needs your approval"
+		case "question":
+			title += " has a question"
+			if body == "" {
+				body = "Open it to answer."
+			}
+		case "turned_off":
+			title += " was turned off"
+		}
 	default:
 		return "", Notice{}, false
 	}
 	url := "/activity"
-	if r.githubRepository != nil && r.githubPullNumber != nil {
+	switch {
+	case r.githubRepository != nil && r.githubPullNumber != nil:
 		url = fmt.Sprintf("/tasks/pulls/%s/%d", *r.githubRepository, *r.githubPullNumber)
+	case r.kind == "assistant" && r.assistantConversation != nil:
+		// The Activity page opens the assistant on the run's conversation.
+		url = "/activity?assistant=" + *r.assistantConversation
+	case r.kind == "assistant":
+		url = "/profile/assistant"
 	}
 	notice := Notice{Title: title, Body: body, URL: url, Tag: "inbox:" + r.id, Sound: kind.sound()}
 	// A GitHub notice whose actor has no Orbit account stores the recipient as the actor: no picture then.

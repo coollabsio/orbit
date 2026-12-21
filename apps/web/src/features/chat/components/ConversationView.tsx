@@ -18,6 +18,7 @@ import { MessageList, type MessageListHandle } from './messages/MessageList'
 import { conversationTitle, useChatPeople } from './messages/people'
 import { onMarkedUnread } from './messages/unreadSignal'
 import { EphemeralMessages } from './messages/EphemeralMessages'
+import { ChatPrompts } from '@/features/assistant/ChatPrompts'
 
 function hasFiles(event: DragEvent): boolean {
   return Array.from(event.dataTransfer.types).includes('Files')
@@ -184,6 +185,7 @@ function ConversationColumn({ conversation, state, focusMessageId }: ColumnProps
       )}
       {canWrite ? (
         <>
+          <ChatPrompts conversationId={conversationId} />
           <EphemeralMessages conversationId={conversationId} />
           <TypingLine conversationId={conversationId} />
           <ConnectionLine />

@@ -15,6 +15,7 @@ import { reportConnection } from '@/lib/connection'
 import { CustomEmojiContext, NO_CUSTOM_EMOJI } from '@/lib/customEmojiContext'
 import { claimLocalCache, trimMedia, withinTime } from '@/lib/localCache'
 import { forgetConversation, persistChatCache, restoreChatCache } from './persist'
+import { ORBIT_SENDER_ID } from '../lib/bot'
 import { clearTyping, noteTyping, resetLiveStore, setConnectionStatus } from './liveStore'
 
 /** One client for each workspace and user, kept for the page lifetime so chat state survives navigation. */
@@ -46,6 +47,7 @@ function clientFor(workspaceId: string, currentUserId: string, queryClient: Quer
       onNotify: (notice) => void handleNotice(notice).catch(() => {}),
       // Mail shares the live socket: its topic keeps the mail lists, threads and counts current.
       onMailEvent: (event) => liveHandlers.onMailEvent?.(queryClient, workspaceId, event),
+      onAssistantPrompts: () => void queryClient.invalidateQueries({ queryKey: queryKeys.assistant.chatPrompts(workspaceId) }),
     })
     clients.set(key, client)
   }
@@ -120,6 +122,8 @@ export function ChatProvider({
           break
         case 'message.created':
           clearTyping(event.message.conversationId, event.message.threadRootId, event.message.authorId)
+          // Orbit's answer is written under the asker's id, but Orbit typed it
+          if (event.message.bot?.kind === 'assistant') clearTyping(event.message.conversationId, event.message.threadRootId, ORBIT_SENDER_ID)
           applyChatEvent(queryClient, workspaceId, event)
           break
         default:

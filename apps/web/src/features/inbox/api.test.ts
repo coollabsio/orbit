@@ -62,3 +62,21 @@ test('a chat report opens the reports page and names the reporter', () => {
   expect(notificationCopy(report, undefined, 'Ada')).toEqual({ title: 'Ada reported a chat message', body: 'Open the reports to see the message.' })
   expect(isMention(report)).toBe(false)
 })
+
+test('an automation notice opens its run in the assistant and names the automation', () => {
+  const answered = {
+    kind: 'assistant',
+    assistant_conversation_id: 'conv-1',
+    assistant_notice: 'answered',
+    assistant_title: 'Weekly summary',
+    assistant_detail: 'You finished 4 tasks.',
+  } as NotificationRecord
+  expect(notificationTarget(answered)).toBe('/activity?assistant=conv-1')
+  expect(notificationCopy(answered, undefined, 'Ada')).toEqual({ title: 'Weekly summary', body: 'You finished 4 tasks.' })
+  // the member is the actor of their own automation's notice
+  expect(notificationLine(answered, 'You finished 4 tasks.', 'Ada')).toBe('You finished 4 tasks.')
+  const off = { ...answered, assistant_conversation_id: null, assistant_notice: 'turned_off', assistant_detail: 'The AI key was refused.' } as NotificationRecord
+  expect(notificationTarget(off)).toBe('/profile/assistant')
+  expect(notificationCopy(off).title).toBe('Weekly summary was turned off')
+  expect(isMention(answered)).toBe(false)
+})

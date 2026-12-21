@@ -33,6 +33,7 @@ import {
   listUnreadChatThreads,
   markChatMessageUnread,
   openChatDm,
+  openChatOrbitDm,
   pinChatMessage,
   readAllChat,
   readChatConversation,
@@ -150,6 +151,11 @@ export async function removeMember(client: OrbitClient, workspaceId: string, con
 /** The direct message with exactly these people (the server adds the caller): the existing one or a new one. `[]` is the DM with yourself. */
 export async function openDm(client: OrbitClient, workspaceId: string, userIds: string[]): Promise<ChatWrite<ConversationRecord>> {
   return write((await openChatDm({ ...at(client, workspaceId), body: { user_ids: userIds } })).data)
+}
+
+/** The member's DM with Orbit, the assistant, made on first use: every message there asks it. */
+export async function openOrbitDm(client: OrbitClient, workspaceId: string): Promise<ChatWrite<ConversationRecord>> {
+  return write((await openChatOrbitDm(at(client, workspaceId))).data)
 }
 
 export async function setConversationState(client: OrbitClient, workspaceId: string, conversationId: string, body: ChatStateBody): Promise<ChatWrite<ConversationStateRecord>> {

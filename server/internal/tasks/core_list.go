@@ -324,6 +324,16 @@ func (s *Store) Tasks(ctx context.Context, workspaceID, actorID id.ID, filter *T
 	taskfilter.PushFilter(query, filter.Tree, &taskfilter.FilterContext{Scope: scope, ActorID: actorID, Now: now,
 		Backend: backend, CustomFields: customFields})
 	taskfilter.PushShowCompleted(query, filter.ShowCompleted, now)
+	if filter.Completed != nil {
+		if *filter.Completed {
+			query.Push(" AND tasks.completed_at IS NOT NULL")
+		} else {
+			query.Push(" AND tasks.completed_at IS NULL")
+		}
+	}
+	if filter.CompletedAfter != nil {
+		query.Push(" AND tasks.completed_at >= ").PushBind(filter.CompletedAfter.Int64())
+	}
 	if filter.ParentTaskID != nil {
 		query.Push(" AND tasks.parent_task_id = ").PushBind(filter.ParentTaskID.String())
 	}
@@ -615,8 +625,16 @@ func taskFingerprint(workspaceID id.ID, filter *TaskFilter) string {
 	if filter.ParentTaskID != nil {
 		parent = `Some("` + filter.ParentTaskID.String() + `")`
 	}
-	return fmt.Sprintf("tasks:w=%s:f=%x:c=%s:sort=%s:order=%s:p=%s:s=%s", workspaceID, sha256.Sum256(tree),
+	fingerprint := fmt.Sprintf("tasks:w=%s:f=%x:c=%s:sort=%s:order=%s:p=%s:s=%s", workspaceID, sha256.Sum256(tree),
 		showCompletedDebug[filter.ShowCompleted], sort, order, parent, subIssuesDebug[filter.SubIssues])
+	// a cursor of one completion filter does not continue another
+	if filter.Completed != nil {
+		fingerprint += fmt.Sprintf(":done=%t", *filter.Completed)
+	}
+	if filter.CompletedAfter != nil {
+		fingerprint += fmt.Sprintf(":since=%d", filter.CompletedAfter.Int64())
+	}
+	return fingerprint
 }
 
 // nullsLastSentinel is the COALESCE value that keeps tasks without a due date or estimate last in either

@@ -143,6 +143,7 @@ test('a DM is titled by its other members', () => {
   expect(dmTitle(conversation('d2', { kind: 'dm', memberIds: ['u1', 'u2', 'u3'] }), people, 'u1')).toBe('Ada, Grace')
   expect(dmTitle(conversation('d3', { kind: 'dm', memberIds: ['u1'], selfDm: true }), people, 'u1')).toBe('Me (you)')
   expect(dmTitle(conversation('d4', { kind: 'dm', memberIds: ['u1'] }), people, 'u1')).toBe('Former member')
+  expect(dmTitle(conversation('d5', { kind: 'dm', memberIds: ['u1'], assistant: true }), people, 'u1')).toBe('Orbit')
 })
 
 test('a dropped channel goes before the row, or before the one after it', () => {

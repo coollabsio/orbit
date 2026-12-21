@@ -34,6 +34,8 @@ export interface ActivityRow {
   actorId: string
   /** A service account's name; people are named from `actorId`. */
   actorName?: string
+  /** The in-app credential the member acted through ("Orbit assistant"): the row says "Name via Orbit assistant". */
+  actorVia?: string
   text: string
   /** A status change or an automatic close: the row shows this status's glyph instead of the actor's avatar. */
   statusId?: string
@@ -167,7 +169,7 @@ const ACTIVITY_TEXT: Record<string, string> = {
 export function activityRows(events: readonly TaskActivityEvent[], context: ActivityContext): ActivityRow[] {
   return events.flatMap((event) => {
     const metadata = (event.metadata ?? {}) as Record<string, unknown>
-    const base = { id: event.id, actorId: event.actor_id ?? '', actorName: string(metadata.actor_service_account_name), createdAt: event.occurred_at }
+    const base = { id: event.id, actorId: event.actor_id ?? '', actorName: string(metadata.actor_service_account_name), actorVia: string(metadata.actor_via) || undefined, createdAt: event.occurred_at }
     const changes = event.action === 'task.updated' ? changeRows(metadata, context) : null
     if (changes) return changes.map((change) => ({ ...base, id: `${event.id}:${change.field}`, text: change.text, statusId: change.statusId }))
     const related = relationText(event.action, metadata, context)

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { messageKey } from '../../lib/grouping'
+import { ORBIT_SENDER_ID } from '../../lib/bot'
 import { testMessage } from '../../lib/testMessage'
 import {
   displayLineCount,
@@ -12,6 +13,7 @@ import {
   quickReactions,
   standaloneLinkUrls,
   typingLabel,
+  typingNames,
 } from './messageText'
 
 test('a message collapses only when it is longer than 20 lines', () => {
@@ -139,4 +141,11 @@ test('a GIF keeps its aspect ratio and only gets smaller to fit 300px; a sticker
   expect(mediaSize({ kind: 'gif', width: 0, height: 0 })).toEqual({ width: 300, height: 300 })
   expect(mediaSize({ kind: 'gif', width: 1, height: 601 })).toEqual({ width: 1, height: 300 })
   expect(mediaSize({ kind: 'sticker', width: 512, height: 256 })).toEqual({ width: 160, height: 160 })
+})
+
+test('typingNames names Orbit, leaves out the reader and calls a stranger Someone', () => {
+  const people = new Map([['u1', 'Ada'], ['u2', 'Grace']])
+  const nameOf = (id: string) => people.get(id)
+  expect(typingNames([ORBIT_SENDER_ID, 'u1', 'me', 'u9'], 'me', nameOf)).toEqual(['Orbit', 'Ada', 'Someone'])
+  expect(typingLabel(typingNames([ORBIT_SENDER_ID], 'me', nameOf))).toBe('Orbit is typing')
 })

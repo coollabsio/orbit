@@ -6,6 +6,7 @@ import type { ChatEvent } from '@orbit/api/generated/types.gen'
 
 import { chatKeys, keys, type QueryKey, workspaceDataKeys } from './keys'
 import type { ConversationStateRecord, MessageRecord } from './orbit'
+import { assistantKeys } from './assistant-api'
 import { pullKeys } from './pulls-api'
 
 /** `https://orbit.example.com` → `wss://orbit.example.com/api/v1/…`. React Native's `URL` has no `protocol` setter. */
@@ -68,7 +69,7 @@ export type LiveFrame =
   | { type: 'resync' }
   | { type: 'event'; seq: number | null; topic: string; event: unknown }
 
-/** `null` for frames the app has no use for (`ping`, typing, presence without a topic) and for garbage. */
+/** `null` for frames the app has no use for (`ping`, presence without a topic) and for garbage. Typing is a `chat` event. */
 export function parseLiveFrame(raw: unknown): LiveFrame | null {
   if (typeof raw !== 'string') return null
   let frame: { type?: unknown; epoch?: unknown; seq?: unknown; topic?: unknown; event?: unknown }
@@ -90,6 +91,8 @@ export type ChatAction =
   | { kind: 'remove-message'; conversationId: string; messageId: string }
   | { kind: 'state'; state: ConversationStateRecord }
   | { kind: 'invalidate'; keys: QueryKey[] }
+  /** A reply that only the user sees (Orbit's notices, an integration's answer): shown above the composer, never stored. */
+  | { kind: 'ephemeral'; message: MessageRecord }
 
 /**
  * Messages and read states are patched in place: they arrive whole. A new message also moves its conversation in the
@@ -114,13 +117,16 @@ export function chatActions(event: ChatEvent, workspaceId: string): ChatAction[]
       return [{ kind: 'invalidate', keys: [keys.conversations(workspaceId)] }]
     case 'categories.changed':
       return [{ kind: 'invalidate', keys: [keys.chatCategories(workspaceId)] }]
+    case 'message.ephemeral':
+      return [{ kind: 'ephemeral', message: event.message }]
     default:
       return []
   }
 }
 
-/** Events were missed and cannot be replayed: refetch everything chat shows. */
-export const chatResyncKeys = (workspaceId: string) => chatKeys(workspaceId)
+/** Events were missed and cannot be replayed: refetch everything chat shows, and what the assistant waits for in chat
+ *  (approvals, held answers), whose `assistant` signals may be among the missed. */
+export const chatResyncKeys = (workspaceId: string): QueryKey[] => [...chatKeys(workspaceId), assistantKeys.chatPrompts(workspaceId)]
 
 /**
  * Where the live socket resumes. It sends the epoch and the number of the last event it got, so the server replays what

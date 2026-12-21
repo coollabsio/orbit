@@ -17,7 +17,7 @@ import (
 const notificationColumns = "id, workspace_id, recipient_user_id, actor_user_id, kind, task_id, comment_id, " +
 	"page_id, page_thread_id, page_comment_id, page_block_id, chat_conversation_id, chat_message_id, import_source, " +
 	"import_id, import_status, github_repository, github_pull_number, github_actor_login, github_review_state, " +
-	"chat_report_id, read_at, created_at, " +
+	"chat_report_id, read_at, created_at, assistant_conversation_id, assistant_notice, assistant_title, assistant_detail, " +
 	"(SELECT s.name FROM tasks t JOIN task_statuses s ON s.id = t.status_id WHERE t.id = notifications.task_id) AS task_status_name, " +
 	"(SELECT s.color FROM tasks t JOIN task_statuses s ON s.id = t.status_id WHERE t.id = notifications.task_id) AS task_status_color, " +
 	"(SELECT s.category FROM tasks t JOIN task_statuses s ON s.id = t.status_id WHERE t.id = notifications.task_id) AS task_status_category"
@@ -139,14 +139,14 @@ func scanNotification(scan func(dest ...any) error) (NotificationRecord, error) 
 		n                                                   NotificationRecord
 		idText, workspaceText, recipientText, actorText     string
 		task, comment, page, thread, pageComment, chat, msg *string
-		importID, report                                    *string
+		importID, report, assistantConv                     *string
 		readAt                                              *int64
 		createdAt                                           int64
 	)
 	if err := scan(&idText, &workspaceText, &recipientText, &actorText, &n.Kind, &task, &comment, &page, &thread,
 		&pageComment, &n.PageBlockID, &chat, &msg, &n.ImportSource, &importID, &n.ImportStatus, &n.GithubRepository,
 		&n.GithubPullNumber, &n.GithubActorLogin, &n.GithubReviewState, &report, &readAt, &createdAt,
-		&n.TaskStatusName, &n.TaskStatusColor, &n.TaskStatusCategory); err != nil {
+		&assistantConv, &n.AssistantNotice, &n.AssistantTitle, &n.AssistantDetail, &n.TaskStatusName, &n.TaskStatusColor, &n.TaskStatusCategory); err != nil {
 		return NotificationRecord{}, err
 	}
 	var err error
@@ -163,7 +163,7 @@ func scanNotification(scan func(dest ...any) error) (NotificationRecord, error) 
 		dst  **id.ID
 	}{{task, &n.TaskID}, {comment, &n.CommentID}, {page, &n.PageID}, {thread, &n.PageThreadID},
 		{pageComment, &n.PageCommentID}, {chat, &n.ChatConversationID}, {msg, &n.ChatMessageID},
-		{importID, &n.ImportID}, {report, &n.ChatReportID}} {
+		{importID, &n.ImportID}, {report, &n.ChatReportID}, {assistantConv, &n.AssistantConversationID}} {
 		if *field.dst, err = socialOptionalID(field.text); err != nil {
 			return NotificationRecord{}, err
 		}

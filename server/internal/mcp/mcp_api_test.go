@@ -528,3 +528,193 @@ func TestReadDocFileReturnsImages(t *testing.T) {
 		}
 	})
 }
+
+// aggregate_tasks counts and sums the tasks list_tasks would list, grouped by one field, with names for each group.
+func TestAggregateTasks(t *testing.T) {
+	eachBackend(t, func(t *testing.T, f *fixture) {
+		writer := f.mustToken(apitokens.Projects{All: true}, apitokens.TasksRead, apitokens.TasksWrite).Token
+		projectID, todo := f.project(writer, "AGG")
+		statuses := f.ok(writer, "list_task_statuses", map[string]any{"project_id": projectID})["items"].([]any)
+		var done string
+		for _, s := range statuses {
+			if status := s.(map[string]any); status["category"] == "completed" {
+				done = status["id"].(string)
+			}
+		}
+		create := func(status, priority string, estimate int, assignees ...string) map[string]any {
+			if assignees == nil {
+				assignees = []string{}
+			}
+			return f.ok(writer, "create_task", map[string]any{"project_id": projectID, "status_id": status, "title": "t",
+				"priority": priority, "estimate": estimate, "assignee_ids": assignees})
+		}
+		owner := f.ownerID.String()
+		first := create(todo, "high", 3, owner)
+		create(todo, "high", 5)
+		create(done, "low", 2, owner)
+
+		byStatus := f.ok(writer, "aggregate_tasks", map[string]any{"group_by": "status"})
+		groups := byStatus["groups"].([]any)
+		if byStatus["total"] != float64(3) || byStatus["tasks"] != float64(3) || byStatus["truncated"] != false || len(groups) != 2 {
+			t.Fatalf("by status: %v", byStatus)
+		}
+		top := groups[0].(map[string]any)
+		if top["key"] != todo || top["value"] != float64(2) || top["label"] == "" {
+			t.Fatalf("largest group first, named: %v", top)
+		}
+
+		// statuses belong to a project: the same name in two projects is one group, keyed by both ids
+		otherProject, otherTodo := f.project(writer, "AGH")
+		extra := f.ok(writer, "create_task", map[string]any{"project_id": otherProject, "status_id": otherTodo, "title": "t"})
+		merged := f.ok(writer, "aggregate_tasks", map[string]any{"group_by": "status"})
+		if got := merged["groups"].([]any); len(got) != 2 || got[0].(map[string]any)["value"] != float64(3) ||
+			!strings.Contains(got[0].(map[string]any)["key"].(string), todo) ||
+			!strings.Contains(got[0].(map[string]any)["key"].(string), otherTodo) {
+			t.Fatalf("same-named statuses of two projects: %v", merged)
+		}
+		// cycles belong to a project too, but one is not another's: a name that repeats says its project
+		cycles := map[string]string{projectID: id.New().String(), otherProject: id.New().String()}
+		for project, cycle := range cycles {
+			if _, err := f.database.Pool().ExecContext(context.Background(), "INSERT INTO task_cycles (id, workspace_id, "+
+				"project_id, number, starts_at, ends_at, created_at, updated_at) VALUES ($1, $2, $3, 1, 1, 2, 1, 1)", cycle,
+				f.workspaceID, project); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for task, project := range map[string]string{first["id"].(string): projectID, extra["id"].(string): otherProject} {
+			if _, err := f.database.Pool().ExecContext(context.Background(), "UPDATE tasks SET cycle_id = $1 WHERE id = $2",
+				cycles[project], task); err != nil {
+				t.Fatal(err)
+			}
+		}
+		byCycle := f.ok(writer, "aggregate_tasks", map[string]any{"group_by": "cycle"})
+		cycleLabels := []string{}
+		for _, g := range byCycle["groups"].([]any) {
+			cycleLabels = append(cycleLabels, g.(map[string]any)["label"].(string))
+		}
+		slices.Sort(cycleLabels)
+		if !slices.Equal(cycleLabels, []string{"Cycle 1 (AGG)", "Cycle 1 (AGH)", "No cycle"}) {
+			t.Fatalf("cycles of two projects: %v", byCycle)
+		}
+		extra = f.ok(writer, "get_task", map[string]any{"task_id": extra["id"]})
+		f.ok(writer, "delete_task", map[string]any{"task_id": extra["id"], "expected_version": extra["version"]})
+
+		byPriority := f.ok(writer, "aggregate_tasks", map[string]any{"group_by": "priority", "measure": "estimate"})
+		if got := byPriority["groups"].([]any); len(got) != 2 || got[0].(map[string]any)["label"] != "High" ||
+			got[0].(map[string]any)["value"] != float64(8) || byPriority["total"] != float64(10) {
+			t.Fatalf("estimate by priority: %v", byPriority)
+		}
+
+		open := f.ok(writer, "aggregate_tasks", map[string]any{"group_by": "assignee", "completed": false})
+		labels := map[string]float64{}
+		for _, g := range open["groups"].([]any) {
+			labels[g.(map[string]any)["label"].(string)] = g.(map[string]any)["value"].(float64)
+		}
+		if len(labels) != 2 || labels["Unassigned"] != 1 || open["tasks"] != float64(2) {
+			t.Fatalf("open tasks by assignee: %v", open)
+		}
+
+		if _, err := f.database.Pool().ExecContext(context.Background(), "INSERT INTO task_time_entries (id, workspace_id, "+
+			"task_id, user_id, minutes, worked_on, created_by, created_at, updated_at) VALUES ($1, $2, $3, $4, 90, "+
+			"'2026-12-01', $4, 1, 1)", id.New(), f.workspaceID, first["id"], f.ownerID); err != nil {
+			t.Fatal(err)
+		}
+		logged := f.ok(writer, "aggregate_tasks", map[string]any{"group_by": "project", "measure": "logged_minutes"})
+		if got := logged["groups"].([]any); len(got) != 1 || got[0].(map[string]any)["value"] != float64(90) ||
+			got[0].(map[string]any)["label"] != "Project AGG" {
+			t.Fatalf("logged minutes by project: %v", logged)
+		}
+
+		weeks := f.ok(writer, "aggregate_tasks", map[string]any{"group_by": "week"})
+		if got := weeks["groups"].([]any); len(got) != 1 || got[0].(map[string]any)["value"] != float64(3) {
+			t.Fatalf("by week created: %v", weeks)
+		}
+
+		if got := f.call(writer, "aggregate_tasks", map[string]any{"group_by": "color"}); got.result != nil {
+			t.Fatalf("unknown group_by: %+v", got)
+		}
+		reader := f.mustToken(apitokens.Projects{All: true}, apitokens.DocsRead).Token
+		if got := f.call(reader, "aggregate_tasks", map[string]any{"group_by": "status"}); got.result != nil {
+			t.Fatalf("without tasks:read: %+v", got)
+		}
+	})
+}
+
+// list_tasks takes the filters of the REST API, and completed and completed_after, so "what did I finish this
+// week" is one call: assignee_id me, completed_after the Monday. aggregate_tasks takes the same filters.
+func TestListTasksFilters(t *testing.T) {
+	eachBackend(t, func(t *testing.T, f *fixture) {
+		writer := f.mustToken(apitokens.Projects{All: true}, apitokens.TasksRead, apitokens.TasksWrite).Token
+		projectID, todo := f.project(writer, "FLT")
+		var done string
+		for _, s := range f.ok(writer, "list_task_statuses", map[string]any{"project_id": projectID})["items"].([]any) {
+			if status := s.(map[string]any); status["category"] == "completed" {
+				done = status["id"].(string)
+			}
+		}
+		owner := f.ownerID.String()
+		create := func(title, status, priority string, assignees []string, due any) {
+			args := map[string]any{"project_id": projectID, "status_id": status, "title": title, "priority": priority,
+				"assignee_ids": assignees}
+			if due != nil {
+				args["due_at"] = due
+			}
+			f.ok(writer, "create_task", args)
+		}
+		create("Mine open", todo, "high", []string{owner}, "2026-12-05")
+		create("Nobody's", todo, "low", []string{}, nil)
+		create("Mine done", done, "low", []string{owner}, nil)
+
+		titles := func(tool string, args map[string]any) []string {
+			t.Helper()
+			got := f.ok(writer, tool, args)
+			out := []string{}
+			for _, item := range got["items"].([]any) {
+				out = append(out, item.(map[string]any)["title"].(string))
+			}
+			slices.Sort(out)
+			return out
+		}
+		for name, c := range map[string]struct {
+			args map[string]any
+			want []string
+		}{
+			"me":                   {map[string]any{"assignee_id": "me"}, []string{"Mine done", "Mine open"}},
+			"a member":             {map[string]any{"assignee_id": owner}, []string{"Mine done", "Mine open"}},
+			"unassigned":           {map[string]any{"assignee_id": "none"}, []string{"Nobody's"}},
+			"status":               {map[string]any{"status_id": todo}, []string{"Mine open", "Nobody's"}},
+			"priority":             {map[string]any{"priority": "high"}, []string{"Mine open"}},
+			"completed":            {map[string]any{"completed": true}, []string{"Mine done"}},
+			"open":                 {map[string]any{"completed": false}, []string{"Mine open", "Nobody's"}},
+			"finished by me":       {map[string]any{"assignee_id": "me", "completed_after": "2000-01-03"}, []string{"Mine done"}},
+			"finished later":       {map[string]any{"completed_after": "2999-01-01"}, []string{}},
+			"due before":           {map[string]any{"due_before": "2026-12-06"}, []string{"Mine open"}},
+			"due after":            {map[string]any{"due_after": "2026-12-06"}, []string{}},
+			"without a due date":   {map[string]any{"has_due_date": false}, []string{"Mine done", "Nobody's"}},
+			"open and due already": {map[string]any{"completed": false, "has_due_date": true}, []string{"Mine open"}},
+		} {
+			if got := titles("list_tasks", c.args); !slices.Equal(got, c.want) {
+				t.Errorf("%s: %v, want %v", name, got, c.want)
+			}
+		}
+
+		mine := f.ok(writer, "aggregate_tasks", map[string]any{"group_by": "status", "assignee_id": "me",
+			"completed_after": "2000-01-03"})
+		if mine["tasks"] != float64(1) {
+			t.Errorf("aggregate with filters: %v", mine)
+		}
+
+		for args, want := range map[string]string{
+			`{"assignee_id":"bob"}`:           "assignee_id must be a member's id, me or none",
+			`{"completed_after":"last week"}`: "completed_after must be YYYY-MM-DD or an RFC 3339 time",
+			`{"due_before":"tomorrow"}`:       "due_before must be YYYY-MM-DD or an RFC 3339 time",
+			`{"priority":"whenever"}`:         "priority must be urgent, high, medium, low or none",
+		} {
+			var parsed map[string]any
+			_ = json.Unmarshal([]byte(args), &parsed)
+			if got := f.call(writer, "list_tasks", parsed); got.error != want && got.refusal != want {
+				t.Errorf("%s: %+v, want %q", args, got, want)
+			}
+		}
+	})
+}

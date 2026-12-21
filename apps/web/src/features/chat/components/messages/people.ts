@@ -26,7 +26,7 @@ function derive(members: User[], conversations: Conversation[]): ChatPeople {
     members,
     byId: new Map(members.map((member) => [member.id, member])),
     channels,
-    tokens: buildMentionTokens(members, channels),
+    tokens: buildMentionTokens(members, channels, { orbit: true }),
   }
 }
 
@@ -53,9 +53,10 @@ export function authorName(people: ChatPeople, authorId: string, botName?: strin
   return botName ?? people.byId.get(authorId)?.name ?? fallback
 }
 
-/** The title of a conversation: `#name` for a channel, the other members' names for a DM. */
+/** The title of a conversation: `#name` for a channel, Orbit for the DM with Orbit, the other members' names for a DM. */
 export function conversationTitle(conversation: Conversation, people: ChatPeople, currentUserId: string | null): string {
   if (conversation.kind !== 'dm') return `#${conversation.name}`
+  if (conversation.assistant) return 'Orbit'
   const others = conversation.memberIds.filter((id) => id !== currentUserId)
   const names = (others.length > 0 ? others : conversation.memberIds).map((id) => people.byId.get(id)?.name ?? 'Unknown')
   return names.join(', ')

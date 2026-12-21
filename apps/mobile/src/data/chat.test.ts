@@ -1,6 +1,7 @@
 import { describe, expect, it, test } from 'bun:test'
 
 import {
+  assistantConversationOf,
   buildMessageRows,
   channelNameFinal,
   mentionParts,
@@ -140,6 +141,18 @@ test('DM titles and mention tokens use names', () => {
   expect(decodeMentions('hi <@ada> see <#general>, <!here> <@zed>', people, [{ id: 'general', name: 'general' }])).toBe('hi @Ada Lovelace see #general, @here @unknown')
 })
 
+test('the DM with Orbit is titled Orbit, and <!orbit> shows as a mention of it', () => {
+  const people = [{ id: 'me', name: 'Orbit Developer' }]
+  expect(conversationTitle({ ...CONVERSATIONS[6]!, self_dm: false, assistant: true }, people, 'me')).toBe('Orbit')
+  expect(decodeMentions('<!orbit> what is due?', people, [])).toBe('@Orbit what is due?')
+  // the assistant has its own chip: `orbit` marks it
+  expect(mentionParts('@Orbit what is due? @Orbit Developer', people, [])).toEqual([
+    { text: '@Orbit', mention: true, orbit: true },
+    { text: ' what is due? ', mention: false },
+    { text: '@Orbit Developer', mention: true },
+  ])
+})
+
 test('rows: day separators, and a group continues for the same author within five minutes', () => {
   const rows = buildMessageRows([
     message('m1', { created_at: '2026-10-22T10:00:00Z' }),
@@ -211,9 +224,19 @@ test('message sheet: own text gets edit and delete, another author only for a mo
 
 test('message sheet: an integration message can be reported, never blocked', () => {
   const bot = { name: 'Deploys', icon_url: null, icon_emoji: null, interactive: false, webhook_id: 'w1' }
+  // it belongs to the channel, not to the member who set it up: they neither edit nor delete it
   const mine = message('m5', { author_id: 'me', pinned: false, sticker_id: null, body: 'ok', bot })
-  expect(messageActions(mine, 'me', false, { inThread: true, canWrite: false, authorBlocked: false })).toEqual(['copy', 'pin', 'unread', 'report', 'edit', 'delete'])
+  expect(messageActions(mine, 'me', false, { inThread: true, canWrite: false, authorBlocked: false })).toEqual(['copy', 'pin', 'unread', 'report'])
+  expect(messageActions(mine, 'me', true, { inThread: true, canWrite: false, authorBlocked: false })).toEqual(['copy', 'pin', 'unread', 'report', 'delete'])
   const theirs = message('m6', { author_id: 'ada', pinned: false, sticker_id: null, body: 'ok', bot })
+  expect(messageActions(theirs, 'me', false, { inThread: true, canWrite: false, authorBlocked: false })).toEqual(['copy', 'pin', 'unread', 'report'])
+})
+
+test('message sheet: the asker deletes Orbit\'s answer to them, and edits nothing of it', () => {
+  const orbit = { name: 'Orbit', icon_url: null, icon_emoji: null, interactive: false, webhook_id: null, kind: 'assistant' as const }
+  const answer = message('m7', { author_id: 'me', pinned: false, sticker_id: null, body: 'Two tasks.', bot: orbit })
+  expect(messageActions(answer, 'me', false, { inThread: true, canWrite: false, authorBlocked: false })).toEqual(['copy', 'pin', 'unread', 'report', 'delete'])
+  const theirs = message('m8', { author_id: 'ada', pinned: false, sticker_id: null, body: 'Two tasks.', bot: orbit })
   expect(messageActions(theirs, 'me', false, { inThread: true, canWrite: false, authorBlocked: false })).toEqual(['copy', 'pin', 'unread', 'report'])
 })
 
@@ -413,6 +436,10 @@ describe('mentionParts', () => {
     ])
   })
 
+  it('leaves an address with @ in it alone: dev@orbit.test, me@ada', () => {
+    expect(mentionParts('dev@orbit.test or me@ada', people, channels)).toEqual([{ text: 'dev@orbit.test or me@ada', mention: false }])
+  })
+
   it('leaves unknown names, emails and partial words alone', () => {
     expect(mentionParts('mail ada@x.io or @Adam or @nobody', people, channels)).toEqual([{ text: 'mail ada@x.io or @Adam or @nobody', mention: false }])
   })
@@ -482,4 +509,14 @@ describe('GIFs and stickers from KLIPY', () => {
     expect(fitSize(1, 4096, 260, 260)).toEqual({ width: 1, height: 260 })
     expect(fitSize(4096, 1, 260, 260)).toEqual({ width: 260, height: 1 })
   })
+})
+
+test('an answer of Orbit opens its assistant conversation; an integration\'s button does not', () => {
+  const open = { type: 'actions', elements: [{ type: 'button', text: { type: 'plain_text', text: 'Open in assistant' }, action_id: 'orbit_open_assistant', value: 'a1' }] }
+  const orbit = { kind: 'assistant', webhook_id: null, name: 'Orbit', icon_url: null } as MessageRecord['bot']
+  expect(assistantConversationOf(message('m1', { bot: orbit, blocks: [{ type: 'markdown', text: 'Done.' }, open] as MessageRecord['blocks'] }), 'ada')).toBe('a1')
+  expect(assistantConversationOf(message('m2', { bot: { ...orbit!, kind: 'webhook' }, blocks: [open] as MessageRecord['blocks'] }), 'ada')).toBeNull()
+  expect(assistantConversationOf(message('m3', { bot: orbit, blocks: null }), 'ada')).toBeNull()
+  // the conversation is the asker's own: another reader gets no button
+  expect(assistantConversationOf(message('m4', { bot: orbit, blocks: [open] as MessageRecord['blocks'] }), 'bob')).toBeNull()
 })

@@ -4,7 +4,7 @@ import { type MessagePages, removeMessage, type ThreadPages, upsertMessage, upse
 import type * as chat from './data/chat-api'
 import { keys } from './data/keys'
 import { type ChatAction, chatActions } from './data/live'
-import type { ConversationStateRecord } from './data/orbit'
+import type { ConversationStateRecord, MessageRecord } from './data/orbit'
 
 /**
  * Keys of the chat queries outside `data/keys.ts`. Threads sit under the `messages` prefix so a chat resync (`chatKeys`) refetches
@@ -25,6 +25,8 @@ export const chatQueryKeys = {
   /** The people you blocked: one list for the account, not per workspace. */
   blocks: ['chat-blocks'] as const,
   reports: (workspaceId: string) => ['chat-reports', workspaceId] as const,
+  /** Replies only the user sees (Orbit's notices): kept for the app's lifetime, outside `messages` so a resync keeps them. */
+  ephemeral: (workspaceId: string, conversationId: string) => ['chat-ephemeral', workspaceId, conversationId] as const,
 }
 
 export type ConversationList = 'pins' | 'files' | 'threads'
@@ -43,6 +45,11 @@ export function applyChatActions(queryClient: QueryClient, workspaceId: string, 
         break
       case 'invalidate':
         for (const queryKey of action.keys) void queryClient.invalidateQueries({ queryKey })
+        break
+      case 'ephemeral':
+        queryClient.setQueryData<MessageRecord[]>(chatQueryKeys.ephemeral(workspaceId, action.message.conversation_id), (messages = []) =>
+          messages.some((message) => message.id === action.message.id) ? messages : [...messages, action.message],
+        )
         break
     }
   }

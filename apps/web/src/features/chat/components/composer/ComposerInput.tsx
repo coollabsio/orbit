@@ -81,6 +81,8 @@ export function ComposerInput({ ref, value, people, conversations, taskKeys, ren
               key={index}
               data-kind={segment.kind}
               data-ref={segment.kind === 'mention' ? segment.ref : undefined}
+              // Orbit, the assistant: an inset ring on the mention's tint (a ring, so the width of the text stays)
+              data-orbit={segment.kind === 'mention' && segment.ref === 'global:orbit' ? '' : undefined}
               // Colour, background and decoration line each hang on one attribute: two variants that set the same property can win in the wrong order.
               data-tone={segment.kind !== 'text' ? undefined : marks?.includes('marker') ? 'marker' : marks?.includes('muted') ? 'muted' : undefined}
               data-fill={fills[index]}
@@ -91,7 +93,7 @@ export function ComposerInput({ ref, value, people, conversations, taskKeys, ren
               data-strong={marks?.includes('strong') ? '' : undefined}
               data-em={marks?.includes('em') ? '' : undefined}
               // Every style here leaves the width of the text alone: the weight, the font and the size never change. Bold is a shadow, and italic is the slant the browser makes from the upright face (no italic face is loaded).
-              className="data-em:italic data-fill-end:rounded-r-sm data-fill-start:rounded-l-sm data-strong:[text-shadow:0.4px_0_0_currentColor] data-[fill=code]:bg-muted data-[fill=spoiler]:bg-foreground/15 data-[kind=emoji]:bg-contain data-[kind=emoji]:bg-center data-[kind=emoji]:bg-no-repeat data-[kind=emoji]:text-transparent data-[kind=mention]:rounded-sm data-[kind=mention]:bg-primary/10 data-[kind=mention]:text-primary data-[line=both]:[text-decoration-line:underline_line-through] data-[line=strike]:line-through data-[line=underline]:underline data-[tone=marker]:text-muted-foreground/60 data-[tone=muted]:text-muted-foreground dark:data-[kind=mention]:bg-primary/20"
+              className="data-em:italic data-fill-end:rounded-r-sm data-fill-start:rounded-l-sm data-strong:[text-shadow:0.4px_0_0_currentColor] data-[fill=code]:bg-muted data-[fill=spoiler]:bg-foreground/15 data-[kind=emoji]:bg-contain data-[kind=emoji]:bg-center data-[kind=emoji]:bg-no-repeat data-[kind=emoji]:text-transparent data-[kind=mention]:rounded-sm data-[kind=mention]:bg-primary/10 data-[kind=mention]:text-primary data-[line=both]:[text-decoration-line:underline_line-through] data-[line=strike]:line-through data-[line=underline]:underline data-[tone=marker]:text-muted-foreground/60 data-[tone=muted]:text-muted-foreground dark:data-[kind=mention]:bg-primary/20 data-orbit:shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--primary)_45%,transparent)]"
               style={segment.kind === 'emoji' ? { backgroundImage: `url(${segment.url})` } : undefined}
             >
               {segment.text}

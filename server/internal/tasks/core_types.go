@@ -156,6 +156,10 @@ type TaskFilter struct {
 	ParentTaskID *id.ID
 	// hidden lists top-level tasks only.
 	SubIssues taskfilter.SubIssuesDisplay
+	// true: only completed tasks (with a completed_at); false: only open ones.
+	Completed *bool
+	// Only tasks completed at or after this moment.
+	CompletedAfter *timestamp.Millis
 }
 
 // automationActor is who and when, for the audit rows the sub-issue automation and recurrence write.

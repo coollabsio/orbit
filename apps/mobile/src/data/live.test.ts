@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { chatActions, githubPullKeys, LiveCursor, parseLiveFrame, parseWorkspaceEvent, socketUrl, workspaceEventKeys } from './live'
+import { assistantKeys } from './assistant-api'
+import { chatActions, chatResyncKeys, githubPullKeys, LiveCursor, parseLiveFrame, parseWorkspaceEvent, socketUrl, workspaceEventKeys } from './live'
 import type { MessageRecord } from './orbit'
 
 test('socket urls swap the scheme and encode the query', () => {
@@ -49,6 +50,11 @@ test('chat events patch messages and states, and refetch conversations', () => {
   expect(chatActions({ type: 'categories.changed', categories: [] }, 'w')).toEqual([{ kind: 'invalidate', keys: [['chat-categories', 'w']] }])
 })
 
+test('a reply only the user sees is kept apart from the messages', () => {
+  const message = { id: 'm9', conversation_id: 'c1' } as MessageRecord
+  expect(chatActions({ type: 'message.ephemeral', message }, 'w')).toEqual([{ kind: 'ephemeral', message }])
+})
+
 test('the live cursor resumes after the last event of the same epoch', () => {
   const cursor = new LiveCursor()
   expect(cursor.query()).toEqual({})
@@ -79,4 +85,8 @@ test('a mixed event refreshes the workspace data and the pull requests; a resync
   expect(githubPullKeys(mixed, 'w').length).toBe(3)
   const resync = parseWorkspaceEvent('{"version":1,"kind":"resync_required","sequence":"3","github_only":true}')!
   expect(workspaceEventKeys(resync, 'w').length).toBeGreaterThan(5)
+})
+
+test('a resync also asks again what the assistant waits for in chat (an approval or a held answer may be among the missed)', () => {
+  expect(chatResyncKeys('w1')).toContainEqual(assistantKeys.chatPrompts('w1'))
 })

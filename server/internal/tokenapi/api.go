@@ -182,11 +182,16 @@ func (a *Authorized) granted() *tasks.Store {
 	if a.importing() {
 		store = store.WithImport()
 	}
-	token := tasks.TokenActor{TokenID: a.principal.TokenID}
+	return store.WithProjectGrant(a.principal.ProjectIDs).WithToken(a.tokenActor()).WithRevisions()
+}
+
+// tokenActor is the credential that task writes are attributed to.
+func (a *Authorized) tokenActor() tasks.TokenActor {
+	token := tasks.TokenActor{TokenID: a.principal.TokenID, Via: a.principal.Via}
 	if account := a.principal.ServiceAccount; account != nil {
 		token.ServiceAccount = &tasks.ServiceAccount{ID: account.ID, Name: account.Name}
 	}
-	return store.WithProjectGrant(a.principal.ProjectIDs).WithToken(token).WithRevisions()
+	return token
 }
 
 // Me is the credential, its workspace and its identity.
@@ -266,6 +271,8 @@ func (api *TokenApi) Me(ctx context.Context, principal *apitokens.Principal, all
 	name := "OAuth connection"
 	if tokenName.Valid {
 		name = tokenName.String
+	} else if principal.Via != "" {
+		name = principal.Via
 	}
 	me.Token = TokenInfo{ID: principal.TokenID, Name: name, Scopes: principal.Scopes, ProjectIDs: principal.ProjectIDs}
 	if expiresAt.Valid {

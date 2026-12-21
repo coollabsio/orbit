@@ -160,3 +160,9 @@ describe('foldRun', () => {
     expect(foldRun(run.slice(0, 6)).hidden).toBe(0)
   })
 })
+
+test('a change the assistant made on behalf of a member keeps the member and names the assistant', () => {
+  const [row] = activityRows([event('via', 'task.created', { actor_via: 'Orbit assistant' })], context)
+  expect(row).toMatchObject({ actorId: 'ada', actorVia: 'Orbit assistant' })
+  expect(row.actorName).toBeUndefined()
+})

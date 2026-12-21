@@ -25,6 +25,8 @@ import { AdminAlertsPage } from '@/features/admin/pages/AdminAlertsPage'
 import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage'
 import { AdminBackupsPage } from '@/features/admin/pages/AdminBackupsPage'
 import { AdminChatPage } from '@/features/admin/pages/AdminChatPage'
+import { AdminAIPage } from '@/features/admin/pages/AdminAIPage'
+import { WorkspaceAIPage } from '@/features/settings/pages/WorkspaceAIPage'
 import { AdminEmailPage } from '@/features/admin/pages/AdminEmailPage'
 import { AdminJobsPage } from '@/features/admin/pages/AdminJobsPage'
 import { AdminEmailLimitsPage, AdminLimitsPage } from '@/features/admin/pages/AdminLimitsPage'
@@ -50,6 +52,7 @@ import { SessionsPage } from '@/features/settings/pages/SessionsPage'
 import { AgenticPage } from '@/features/settings/pages/AgenticPage'
 import { ShortcutsPage } from '@/features/settings/pages/ShortcutsPage'
 import { StickersPage } from '@/features/settings/pages/StickersPage'
+import { AssistantAccountPage } from '@/features/settings/pages/AssistantAccountPage'
 import { BlockedPeoplePage } from '@/features/settings/pages/BlockedPeoplePage'
 import { ReportsPage } from '@/features/settings/pages/ReportsPage'
 import { StoragePage } from '@/features/settings/pages/StoragePage'
@@ -176,6 +179,7 @@ export default function App() {
                   <Route path="github" element={<GithubAccountPage />} />
                   <Route path="sessions" element={<SessionsPage />} />
                   <Route path="blocked" element={<BlockedPeoplePage />} />
+                  <Route path="assistant" element={<AssistantAccountPage />} />
                   <Route path="agentic" element={<AgenticPage />} />
                   <Route path="shortcuts" element={<ShortcutsPage />} />
                   <Route path="storage" element={<StoragePage />} />
@@ -197,6 +201,7 @@ export default function App() {
                   <Route path="backups" element={<AdminBackupsPage />} />
                   <Route path="jobs" element={<AdminJobsPage />} />
                   <Route path="chat" element={<AdminChatPage />} />
+                  <Route path="ai" element={<AdminAIPage />} />
                   <Route path="mail">
                     <Route index element={<Navigate to="server" replace />} />
                     <Route path="server" element={<AdminMailPage />} />
@@ -213,6 +218,7 @@ export default function App() {
                   <Route path="reports" element={<ReportsPage />} />
                   <Route path="github" element={<GithubPage />} />
                   <Route path="api" element={<ApiMcpPage />} />
+                  <Route path="ai" element={<WorkspaceAIPage />} />
                   {/* merged into API & MCP; old links and bookmarks still work */}
                   <Route path="agentic" element={<Navigate to="/settings/api" replace />} />
                   <Route path="api-tokens" element={<Navigate to="/settings/api" replace />} />

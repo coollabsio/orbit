@@ -1,3 +1,4 @@
+import { automationNotice } from '@orbit/assistant'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { pullPath, type PullRef } from '@orbit/api/github'
 import { apiClient } from '@/api/client'
@@ -138,6 +139,9 @@ export function notificationPull(notification: NotificationRecord): PullRef | nu
 
 /** Where a notification leads: the task, the page with the comment thread open, the page at the mention, the chat message, or the import. */
 export function notificationTarget(notification: NotificationRecord): string | null {
+  if (notification.kind === 'assistant') {
+    return notification.assistant_conversation_id ? `/activity?assistant=${encodeURIComponent(notification.assistant_conversation_id)}` : '/profile/assistant'
+  }
   if (notification.kind.startsWith('github_')) {
     const [owner, repo] = (notification.github_repository ?? '').split('/')
     return owner && repo && notification.github_pull_number ? pullPath({ owner, repo, number: notification.github_pull_number }) : null
@@ -166,7 +170,7 @@ export function notificationTarget(notification: NotificationRecord): string | n
 /** The second line of a notice: the Orbit actor and the body. Imports are the user's own, and a GitHub notice names
  *  the GitHub account in its title (it may have no Orbit account), so those show the body alone. */
 export function notificationLine(notification: NotificationRecord, body: string, actorName: string | undefined): string {
-  if (!actorName || notification.import_id || notification.kind.startsWith('github_')) return body
+  if (!actorName || notification.import_id || notification.kind.startsWith('github_') || notification.kind === 'assistant') return body
   return `${actorName} · ${body}`
 }
 
@@ -185,6 +189,7 @@ export function isMention(notification: NotificationRecord): boolean {
 }
 
 export function notificationCopy(notification: NotificationRecord, pageTitle?: string, actorName?: string): { title: string; body: string } {
+  if (notification.kind === 'assistant') return automationNotice(notification)
   if (notification.kind.startsWith('github_')) {
     // the GitHub login: who acted may have no Orbit account
     const who = notification.github_actor_login ?? 'Someone'

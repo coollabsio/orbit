@@ -21,6 +21,9 @@ type Principal struct {
 	ActorID        id.ID
 	ServiceAccount *ServiceAccount
 	Scopes         []Scope
+	// Via names the in-process credential that writes for the member, such as "Orbit assistant": the activity
+	// shows "Alice via Orbit assistant". Empty for API tokens and OAuth connections.
+	Via string
 }
 
 // ServiceAccount is the non-login identity a token acts as; reads still use the creator's membership.

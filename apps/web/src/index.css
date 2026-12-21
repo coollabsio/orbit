@@ -10,6 +10,7 @@
 @import "@fontsource-variable/ibm-plex-sans";
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/literata";
+@import "./features/assistant/assistant.css";
 
 /* BlockNote's shadcn menus use Tailwind classes from its compiled bundle; scan it so they get generated. */
 @source "../node_modules/@blocknote/shadcn";
@@ -49,6 +50,7 @@
     --color-sidebar-tint: var(--sidebar-tint);
     --color-sidebar-tint-foreground: var(--sidebar-tint-foreground);
     --color-sidebar-popover: var(--sidebar-popover);
+    --color-chart-6: var(--chart-6);
     --color-chart-5: var(--chart-5);
     --color-chart-4: var(--chart-4);
     --color-chart-3: var(--chart-3);
@@ -100,11 +102,13 @@
     --border: oklch(0.922 0 0);
     --input: oklch(0.922 0 0);
     --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.809 0.105 251.813);
-    --chart-2: oklch(0.623 0.214 259.815);
-    --chart-3: oklch(0.546 0.245 262.881);
-    --chart-4: oklch(0.488 0.243 264.376);
-    --chart-5: oklch(0.424 0.199 265.638);
+    /* Categorical chart hues in a fixed order, Orbit pink first; checked for color-vision separation on this surface. */
+    --chart-1: #f2458f;
+    --chart-2: #257de0;
+    --chart-3: #00b894;
+    --chart-4: #f47230;
+    --chart-5: #6a4ce2;
+    --chart-6: #008a17;
     --radius: 0.625rem;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
@@ -145,11 +149,13 @@
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
     --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.809 0.105 251.813);
-    --chart-2: oklch(0.623 0.214 259.815);
-    --chart-3: oklch(0.546 0.245 262.881);
-    --chart-4: oklch(0.488 0.243 264.376);
-    --chart-5: oklch(0.424 0.199 265.638);
+    /* The same hues stepped for the dark surface. */
+    --chart-1: #f2458f;
+    --chart-2: #338ced;
+    --chart-3: #00a888;
+    --chart-4: #e76624;
+    --chart-5: #9887ef;
+    --chart-6: #0aac23;
     /* Coolify's dark sidebar is brand-black (#120e1a); Orbit's brand is pink, so pink-black */
     --sidebar: oklch(0.17 0.018 359);
     --sidebar-foreground: oklch(0.985 0 0);

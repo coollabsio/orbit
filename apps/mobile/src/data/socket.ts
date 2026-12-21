@@ -3,6 +3,7 @@ export interface SocketLike {
   onopen: (() => void) | null
   onmessage: ((event: { data: unknown }) => void) | null
   onclose: ((event: { code: number }) => void) | null
+  send(data: string): void
   close(): void
 }
 
@@ -20,6 +21,8 @@ export interface ReconnectingSocketOptions {
 }
 
 export interface ReconnectingSocket {
+  /** Sends a frame as JSON while the socket is open; dropped otherwise (a signal, such as typing, is not worth keeping). */
+  send(frame: object): void
   /** Drops the connection, if any, and connects at once, also after `close`: the app came back to the foreground. */
   reconnect(): void
   /** Closes the connection and stops retrying. */
@@ -32,6 +35,7 @@ const TERMINAL_CODES = new Set([4401, 4403])
 export function reconnectingSocket(options: ReconnectingSocketOptions): ReconnectingSocket {
   const retryMs = options.retryMs ?? 1000
   let socket: SocketLike | null = null
+  let open = false
   let attempt = 0
   let stopped = false
   let retry: ReturnType<typeof setTimeout> | undefined
@@ -49,6 +53,7 @@ export function reconnectingSocket(options: ReconnectingSocketOptions): Reconnec
     clearTimeout(silence)
     const current = socket
     socket = null
+    open = false
     if (!current) return
     current.onopen = current.onmessage = current.onclose = null
     current.close()
@@ -60,6 +65,7 @@ export function reconnectingSocket(options: ReconnectingSocketOptions): Reconnec
     socket = current
     current.onopen = () => {
       attempt = 0
+      open = true
       watch()
     }
     current.onmessage = (event) => {
@@ -69,6 +75,7 @@ export function reconnectingSocket(options: ReconnectingSocketOptions): Reconnec
     current.onclose = (event) => {
       if (socket !== current) return
       socket = null
+      open = false
       clearTimeout(silence)
       if (TERMINAL_CODES.has(event.code)) {
         stopped = true
@@ -83,6 +90,9 @@ export function reconnectingSocket(options: ReconnectingSocketOptions): Reconnec
 
   connect()
   return {
+    send(frame) {
+      if (open) socket?.send(JSON.stringify(frame))
+    },
     reconnect() {
       detach()
       stopped = false

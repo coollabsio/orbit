@@ -4,6 +4,7 @@ import type { NotificationRecord } from '@orbit/api/generated/types.gen'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { useMembers } from '@/features/workspaces/api'
 import { usePageTree } from '@/features/docs/api/pages'
+import { openAssistant } from '@/features/assistant/useAssistantContext'
 import { notificationPull, notificationTarget, useMarkNotificationRead } from '@/features/inbox/api'
 import { useOpenPull } from '@/features/pulls/components/PullLink'
 
@@ -35,9 +36,15 @@ export function useNotificationRows(notifications: NotificationRecord[]) {
         openPull(pull)
         return
       }
+      // an automation's run opens in the assistant, over the page the reader is on
+      if (notification.kind === 'assistant' && notification.assistant_conversation_id) {
+        openAssistant(notification.assistant_conversation_id)
+        return
+      }
       const target = notificationTarget(notification)
       if (!target) return
-      if (notification.page_id || notification.chat_conversation_id || notification.import_id || notification.kind === 'chat_reported') {
+      if (notification.page_id || notification.chat_conversation_id || notification.import_id || notification.kind === 'chat_reported' ||
+        notification.kind === 'assistant') {
         navigate(target)
         return
       }

@@ -1,7 +1,7 @@
 import type { Mentions } from '../api/types'
 
 /** The stored form of a mention. Names are for display only, so a rename never breaks an old message. */
-const TOKEN = /<@([^<>\s]+)>|<#([^<>\s]+)>|<!(channel|here)>/g
+const TOKEN = /<@([^<>\s]+)>|<#([^<>\s]+)>|<!(channel|here|orbit)>/g
 /** Fenced and inline code: `@name` inside it is text, not a mention. */
 const CODE = /(```[\s\S]*?```|`[^`\n]+`)/
 
@@ -17,7 +17,7 @@ function isBoundary(char: string | undefined): boolean {
 /** Stored body to the text shown and edited: `<@u1>` becomes `@Ada Lovelace`, `<#c1>` becomes `#general`. */
 export function decodeMentions(body: string, people: readonly MentionTarget[], conversations: readonly MentionTarget[]): string {
   return body.replace(TOKEN, (_token, userId?: string, conversationId?: string, global?: string) => {
-    if (global) return `@${global}`
+    if (global) return global === 'orbit' ? '@Orbit' : `@${global}`
     if (userId) return `@${people.find((person) => person.id === userId)?.name ?? 'unknown'}`
     return `#${conversations.find((conversation) => conversation.id === conversationId)?.name ?? 'unknown'}`
   })
@@ -37,6 +37,8 @@ function mentionCandidates(people: readonly MentionTarget[], conversations: read
   const users = [
     { label: 'channel', length: 7, token: '<!channel>' },
     { label: 'here', length: 4, token: '<!here>' },
+    // the assistant: a message with it asks Orbit, which answers in its thread
+    { label: 'orbit', length: 5, token: '<!orbit>' },
     ...people.map((person) => ({ label: person.name.toLowerCase(), length: person.name.length, token: `<@${person.id}>` })),
   ]
     .filter((item) => item.label)
@@ -55,7 +57,7 @@ export interface MentionMatch {
   token: string
 }
 
-/** Every `@Name`, `#name`, `@channel` and `@here` in typed text, in order. Text inside code is not a mention. */
+/** Every `@Name`, `#name`, `@channel`, `@here` and `@Orbit` in typed text, in order. Text inside code is not a mention. */
 export function findMentions(text: string, people: readonly MentionTarget[], conversations: readonly MentionTarget[]): MentionMatch[] {
   const { users, channels } = mentionCandidates(people, conversations)
   const matches: MentionMatch[] = []

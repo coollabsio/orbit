@@ -1,4 +1,5 @@
 import { useCommand } from '@/shortcuts/useCommand'
+import { useAssistantContext } from '@/features/assistant/useAssistantContext'
 import { isPaymentRequired } from '@orbit/api/problem'
 import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
@@ -161,6 +162,8 @@ export function DocEditor({ workspaceId, page, pages, teamspaces, onRequestTrash
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const createPage = useCreatePage(workspaceId)
+  // a peek is a preview over another page, which keeps the context
+  useAssistantContext(peek ? null : { type: 'doc', id: page.id })
   const favoritesQuery = usePageFavorites(workspaceId)
   const toggleFavorite = useToggleFavorite(workspaceId)
   const editorRef = useRef<PageEditorHandle>(null)

@@ -182,7 +182,7 @@ export function parseMailEvent(value: unknown): MailLiveEvent | null {
   return null
 }
 
-/** What a mail event makes stale: every list, the counts, the outbound views, the drafts, and the changed thread. */
+/** What a mail event makes stale: every list, the counts, the outbound views, the drafts (with the drafts an approval shows), and the changed thread. */
 export function mailEventKeys(value: unknown, workspaceId: string): (readonly unknown[])[] {
   const event = parseMailEvent(value)
   if (!event) return []

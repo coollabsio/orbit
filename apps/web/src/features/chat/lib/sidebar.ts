@@ -123,6 +123,7 @@ export function dmProfilePerson<T extends ChatPerson>(conversation: Conversation
 /** A DM has no name: its title is the other members' names. */
 export function dmTitle(conversation: Conversation, people: readonly ChatPerson[], currentUserId: string): string {
   const nameOf = (id: string) => people.find((person) => person.id === id)?.name ?? 'Unknown'
+  if (conversation.assistant) return 'Orbit'
   if (isSelfDm(conversation)) return `${nameOf(currentUserId)} (you)`
   const peers = dmPeerIds(conversation, currentUserId)
   // the other members left the workspace

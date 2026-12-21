@@ -22,6 +22,8 @@ export interface Conversation {
   isDefault: boolean
   /** A DM the user opened with themselves alone: their notes. A DM whose other members left is not one. */
   selfDm: boolean
+  /** The user's DM with the Orbit assistant: each message there asks it. Missing on a row cached before it existed. */
+  assistant?: boolean
   archived: boolean
   createdBy: string
   createdAt: number
@@ -97,6 +99,8 @@ export interface ReplyPreview {
   createdAt: number
   /** The integration that posted the reply; `authorId` is then only the member who set it up. */
   botName?: string | null
+  /** What posted the reply when a bot did: an integration, or Orbit (`authorId` is then the member who asked). */
+  botKind?: MessageBot['kind'] | null
 }
 
 /** `pin`, `join` and `leave` are one-line system rows; `authorId` is the member who did it. */
@@ -132,7 +136,10 @@ export interface ForwardOrigin {
  * integration up; the message shows this name and icon, is never that member's own, and cannot be edited.
  */
 export interface MessageBot {
-  webhookId: string
+  /** `assistant` for the Orbit assistant; missing on a row cached before it existed (an integration). */
+  kind?: 'webhook' | 'assistant'
+  /** The integration's webhook; `null` for the assistant. */
+  webhookId: string | null
   name: string
   /** An https image; `null` shows the default bot avatar. */
   iconUrl: string | null

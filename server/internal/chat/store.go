@@ -125,6 +125,7 @@ type conversation struct {
 	Position      int64
 	IsDefault     bool
 	SelfDm        bool
+	Assistant     bool
 	ArchivedAt    *int64
 	CreatedBy     id.ID
 	CreatedAt     int64
@@ -134,29 +135,30 @@ type conversation struct {
 
 const conversationColumns = "c.id, c.workspace_id, c.kind, c.name, c.topic, c.category_id, " +
 	"c.position, c.is_default, c.archived_at, c.created_by, c.created_at, c.last_message_at, " +
-	"c.message_count, (c.kind = 'dm' AND c.dm_key NOT LIKE '%,%') AS self_dm"
+	"c.message_count, (c.kind = 'dm' AND c.dm_key NOT LIKE '%,%' AND c.dm_key NOT LIKE 'orbit:%') AS self_dm, " +
+	"(c.kind = 'dm' AND c.dm_key LIKE 'orbit:%') AS assistant"
 
 // conversationDest is the scan targets of conversationColumns, in order.
-func (c *conversation) dest(kind *string, isDefault, selfDm *db.Flag) []any {
+func (c *conversation) dest(kind *string, isDefault, selfDm, assistant *db.Flag) []any {
 	return []any{&c.ID, &c.WorkspaceID, kind, &c.Name, &c.Topic, &c.CategoryID, &c.Position, isDefault,
-		&c.ArchivedAt, &c.CreatedBy, &c.CreatedAt, &c.LastMessageAt, &c.MessageCount, selfDm}
+		&c.ArchivedAt, &c.CreatedBy, &c.CreatedAt, &c.LastMessageAt, &c.MessageCount, selfDm, assistant}
 }
 
 // scanConversation scans conversationColumns followed by extra targets.
 func scanConversation(row interface{ Scan(...any) error }, extra ...any) (*conversation, error) {
 	var (
-		c                 conversation
-		kind              string
-		isDefault, selfDm db.Flag
+		c                            conversation
+		kind                         string
+		isDefault, selfDm, assistant db.Flag
 	)
-	if err := row.Scan(append(c.dest(&kind, &isDefault, &selfDm), extra...)...); err != nil {
+	if err := row.Scan(append(c.dest(&kind, &isDefault, &selfDm, &assistant), extra...)...); err != nil {
 		return nil, err
 	}
 	parsed, err := parseConversationKind(kind)
 	if err != nil {
 		return nil, err
 	}
-	c.Kind, c.IsDefault, c.SelfDm = parsed, bool(isDefault), bool(selfDm)
+	c.Kind, c.IsDefault, c.SelfDm, c.Assistant = parsed, bool(isDefault), bool(selfDm), bool(assistant)
 	return &c, nil
 }
 
@@ -421,6 +423,7 @@ func conversationRecord(c *conversation, memberIDs []id.ID) ConversationRecord {
 		MemberIDs:  memberIDs,
 		IsDefault:  c.IsDefault,
 		SelfDm:     c.SelfDm,
+		Assistant:  c.Assistant,
 		Archived:   c.ArchivedAt != nil,
 		CreatedBy:  c.CreatedBy,
 		CreatedAt:  timestamp.FromMillis(c.CreatedAt),
@@ -466,7 +469,7 @@ const messageSelect = "SELECT m.id, m.conversation_id, m.thread_root_id, m.kind,
 	"m.body, m.mention_channel, m.mention_here, m.also_in_channel, m.nonce, m.pinned_at, " +
 	"m.edited_at, m.deleted_at, m.created_at, m.reply_count, m.reply_user_ids, m.last_reply_id, " +
 	"l.author_id AS last_author_id, l.body AS last_body, l.created_at AS last_created_at, " +
-	"l.bot_name AS last_bot_name, " +
+	"l.bot_name AS last_bot_name, CASE WHEN l.webhook_id IS NOT NULL THEN 'webhook' ELSE l.bot_kind END AS last_bot_kind, " +
 	"(l.sticker_id IS NOT NULL OR COALESCE(l.media_kind, '') = 'sticker') AS last_sticker, " +
 	"COALESCE(l.media_kind, '') = 'gif' AS last_gif, " +
 	"(q.sticker_id IS NOT NULL OR COALESCE(q.media_kind, '') = 'sticker') AS quoted_sticker, " +
@@ -478,7 +481,7 @@ const messageSelect = "SELECT m.id, m.conversation_id, m.thread_root_id, m.kind,
 	"AS bot_interactive, " +
 	"m.blocks, " +
 	"m.sticker_id, s.workspace_id AS sticker_workspace_id, s.name AS sticker_name, " +
-	"m.media_kind, m.media_url, m.media_width, m.media_height, m.media_title " +
+	"m.media_kind, m.media_url, m.media_width, m.media_height, m.media_title, m.bot_kind " +
 	"FROM chat_messages m LEFT JOIN chat_messages l ON l.id = m.last_reply_id " +
 	"LEFT JOIN chat_messages q ON q.id = m.reply_to_id AND q.deleted_at IS NULL " +
 	"LEFT JOIN custom_stickers s ON s.id = m.sticker_id " +
@@ -498,7 +501,7 @@ type messageRow struct {
 	lastAuthorID                                        *id.ID
 	lastBody                                            *string
 	lastCreatedAt                                       *int64
-	lastBotName                                         *string
+	lastBotName, lastBotKind                            *string
 	lastSticker, lastGif, quotedSticker, quotedGif      db.Flag
 	replyToID, quotedAuthorID                           *id.ID
 	quotedBody                                          *string
@@ -513,17 +516,18 @@ type messageRow struct {
 	stickerName                                         *string
 	mediaKind, mediaURL, mediaTitle                     *string
 	mediaWidth, mediaHeight                             *int64
+	botKind                                             *string
 }
 
 func (r *messageRow) dest() []any {
 	return []any{&r.id, &r.conversationID, &r.threadRootID, &r.kind, &r.authorID, &r.body, &r.mentionChannel,
 		&r.mentionHere, &r.alsoInChannel, &r.nonce, &r.pinnedAt, &r.editedAt, &r.deletedAt, &r.createdAt,
 		&r.replyCount, &r.replyUserIDs, &r.lastReplyID, &r.lastAuthorID, &r.lastBody, &r.lastCreatedAt,
-		&r.lastBotName, &r.lastSticker, &r.lastGif, &r.quotedSticker, &r.quotedGif, &r.replyToID, &r.quotedAuthorID, &r.quotedBody,
+		&r.lastBotName, &r.lastBotKind, &r.lastSticker, &r.lastGif, &r.quotedSticker, &r.quotedGif, &r.replyToID, &r.quotedAuthorID, &r.quotedBody,
 		&r.forwardOfID, &r.forwardConversationID, &r.forwardAuthorID, &r.forwardCreatedAt, &r.forwardBotName,
 		&r.quotedBotName, &r.webhookID, &r.botName, &r.botIconURL, &r.botIconEmoji, &r.botInteractive,
 		&r.blocks, &r.stickerID, &r.stickerWorkspaceID, &r.stickerName, &r.mediaKind, &r.mediaURL, &r.mediaWidth,
-		&r.mediaHeight, &r.mediaTitle}
+		&r.mediaHeight, &r.mediaTitle, &r.botKind}
 }
 
 func str(p *string) string {
@@ -571,6 +575,7 @@ func (r *messageRow) record() (MessageRecord, error) {
 			Gif:       bool(r.lastGif),
 			CreatedAt: timestamp.FromMillis(createdAt),
 			BotName:   r.lastBotName,
+			BotKind:   r.lastBotKind,
 		}
 	}
 	// A deleted root stays empty: it quotes nothing, is no forward and shows no sticker.
@@ -618,9 +623,14 @@ func (r *messageRow) record() (MessageRecord, error) {
 		media = &MessageMediaRecord{Kind: kind, URL: *r.mediaURL, Width: width, Height: height, Title: str(r.mediaTitle)}
 	}
 	var bot *BotRecord
-	if r.webhookID != nil {
+	if r.webhookID != nil || str(r.botKind) == BotAssistant {
+		kind := BotWebhook
+		if r.webhookID == nil {
+			kind = BotAssistant
+		}
 		bot = &BotRecord{
-			WebhookID:   *r.webhookID,
+			Kind:        kind,
+			WebhookID:   r.webhookID,
 			Name:        str(r.botName),
 			IconURL:     r.botIconURL,
 			IconEmoji:   r.botIconEmoji,
@@ -892,7 +902,7 @@ func threadState(ctx context.Context, q db.Querier, root *MessageRecord, userID 
 	if err := q.QueryRowContext(ctx,
 		"SELECT (SELECT MAX(id) FROM chat_messages WHERE thread_root_id = $1 AND id <= $2) AS cursor, "+
 			"(SELECT COUNT(*) FROM chat_messages WHERE thread_root_id = $1 AND id > $2 "+
-			"AND author_id <> $3) AS unread",
+			"AND (author_id <> $3 OR bot_kind IS NOT NULL)) AS unread",
 		root.ID, baseline, userID).Scan(&cursor, &unread); err != nil {
 		return nil, err
 	}

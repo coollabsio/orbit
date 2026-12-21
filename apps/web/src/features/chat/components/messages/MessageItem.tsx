@@ -158,7 +158,14 @@ export function MessageItem({ message, groupStart, editing, active, tone, menuOp
                   <span data-slot="message-author" className="truncate font-medium text-foreground">
                     {bot.name}
                   </span>
-                  <BotBadge />
+                  {bot.kind === 'assistant' ? (
+                    // Orbit answers as itself; its message's author is the member who asked
+                    <span data-slot="message-asker" className="min-w-0 shrink truncate text-xs text-muted-foreground">
+                      asked by {author?.name ?? 'Unknown'}
+                    </span>
+                  ) : (
+                    <BotBadge />
+                  )}
                 </>
               ) : (
                 // `Tab` reaches one message row (the arrow keys move between rows), so only its name is a tab stop

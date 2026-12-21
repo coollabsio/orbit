@@ -5,17 +5,18 @@ import { sessionHeaders } from '../../data/accounts'
 import { Modal } from '../../ui/Modal'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { fileSize, fitSize, hasReaction, isImage, mediaLabel, type TextPart } from '../../data/chat'
+import { assistantConversationOf, fileSize, fitSize, hasReaction, isImage, mediaLabel, type TextPart } from '../../data/chat'
 import type { ChatFileRecord, ChatMediaBody } from '../../data/chat-api'
 import { relativeAgo, timeOfDay } from '../../data/format'
 import type { MessageRecord } from '../../data/orbit'
 import { showError, useServerImage } from '../../hooks/chat'
 import { useOrbit } from '../../orbit-context'
 import { cssColors, useTheme } from '../../theme'
-import { Avatar, Icon, IconButton, Spinner, Text } from '../../ui'
+import { Avatar, Button, Icon, IconButton, Spinner, Text } from '../../ui'
 import { ChatImage } from './ChatImage'
 import { Emoji } from './EmojiPicker'
 import { LinkCards } from './LinkCards'
+import { openInAssistant, OrbitMark } from './Orbit'
 
 /** What a message row needs from the screen: names, the shown text of a body, and what a tap does. */
 export interface MessageHandlers {
@@ -48,6 +49,9 @@ export function MessageItem({ message, groupStart, highlighted = false, handlers
   const { user } = useOrbit()
   const [revealed, setRevealed] = useState(false)
   const author = handlers.nameOf(message.author_id)
+  // Orbit answers as itself; its message's author is the member who asked
+  const orbit = message.bot?.kind === 'assistant'
+  const openConversation = assistantConversationOf(message, user.id)
   // the web's `data-mentioned` row: it mentions you, `@channel` or `@here`
   const mentioned = message.mentions.user_ids.includes(user.id) || message.mentions.channel || message.mentions.here
 
@@ -94,7 +98,9 @@ export function MessageItem({ message, groupStart, highlighted = false, handlers
       {message.reply_to ? <Quote author={handlers.nameOf(message.reply_to.author_id)} body={mediaLabel(message.reply_to) ?? handlers.text(message.reply_to.body)} /> : null}
       <View className={`flex-row gap-2 px-3 pb-0.5 ${groupStart ? 'pt-1' : 'pt-0.5'}`}>
         <View className="w-7.5 pt-0.5">
-          {groupStart ? (
+          {groupStart && orbit ? (
+            <OrbitMark size={30} />
+          ) : groupStart ? (
             <Pressable accessibilityRole="button" accessibilityLabel={`Open ${author}`} onPress={() => handlers.onOpenPerson(message)}>
               <Avatar id={message.author_id} name={author} size={30} />
             </Pressable>
@@ -103,9 +109,18 @@ export function MessageItem({ message, groupStart, highlighted = false, handlers
         <View className="flex-1 min-w-0">
           {groupStart ? (
             <View className="flex-row items-baseline gap-2">
-              <Text numberOfLines={1} accessibilityRole="button" onPress={() => handlers.onOpenPerson(message)} className="font-noto-medium text-[14px] leading-[20px] shrink">
-                {author}
-              </Text>
+              {orbit ? (
+                <>
+                  <Text className="font-noto-medium text-[14px] leading-[20px]">Orbit</Text>
+                  <Text numberOfLines={1} className="shrink text-[12px] leading-[16px] text-muted-foreground">
+                    asked by {author}
+                  </Text>
+                </>
+              ) : (
+                <Text numberOfLines={1} accessibilityRole="button" onPress={() => handlers.onOpenPerson(message)} className="font-noto-medium text-[14px] leading-[20px] shrink">
+                  {author}
+                </Text>
+              )}
               <Text className="text-[12px] leading-[16px] text-muted-foreground">{timeOfDay(message.created_at)}</Text>
               {message.pinned ? <Icon name="pinTack" size={12} color={colors.mutedForeground} /> : null}
             </View>
@@ -121,7 +136,13 @@ export function MessageItem({ message, groupStart, highlighted = false, handlers
               {message.deleted
                 ? body
                 : handlers.parts(body).map((part, index) =>
-                    part.mention ? (
+                    part.orbit ? (
+                      // Orbit, the assistant, as the web's chip: its mark where the "@" was, on the mention's tint
+                      <Text key={index} accessibilityLabel="@Orbit" className={`font-noto-medium text-[14px] leading-[21px] text-primary ${scheme === 'dark' ? 'bg-primary/20' : 'bg-primary/12'}`}>
+                        <Icon name="magicStar" size={13} color={colors.primary} />
+                        {part.text.slice(1)}
+                      </Text>
+                    ) : part.mention ? (
                       // the web's mention: primary text on a primary tint (`bg-primary/10`, `dark:bg-primary/20`)
                       <Text key={index} className={`font-noto-medium text-[14px] leading-[21px] text-primary ${scheme === 'dark' ? 'bg-primary/20' : 'bg-primary/10'}`}>
                         {part.text}
@@ -137,6 +158,11 @@ export function MessageItem({ message, groupStart, highlighted = false, handlers
           {message.sticker ? <Sticker url={message.sticker.url} name={message.sticker.name} /> : message.sticker_id && !message.deleted ? <Text className="text-[12px] text-muted-foreground">Sticker was deleted</Text> : null}
           {message.media && !message.deleted ? <MessageMedia media={message.media} /> : null}
           {!message.deleted && message.attachments.length > 0 ? <Attachments files={message.attachments} hasText={body !== ''} /> : null}
+          {openConversation ? (
+            <View className="mt-1 flex-row">
+              <Button size="sm" variant="outline" icon="magicStar" label="Open in assistant" onPress={() => openInAssistant(openConversation)} />
+            </View>
+          ) : null}
           {!message.deleted && message.reactions.length > 0 ? (
             <View className="flex-row flex-wrap gap-1 mt-1">
               {message.reactions.map((reaction) => {
@@ -243,7 +269,11 @@ function ReplySummary({ message, handlers }: { message: MessageRecord; handlers:
       <View className="border-l-2 border-border pl-2.5 gap-1">
         {reply ? (
           <View className="flex-row items-center gap-1.5 min-w-0">
-            <Avatar id={reply.bot_name ? `bot:${reply.bot_name}` : reply.author_id} name={reply.bot_name ?? handlers.nameOf(reply.author_id)} size={16} />
+            {reply.bot_kind === 'assistant' ? (
+              <OrbitMark size={16} />
+            ) : (
+              <Avatar id={reply.bot_name ? `bot:${reply.bot_name}` : reply.author_id} name={reply.bot_name ?? handlers.nameOf(reply.author_id)} size={16} />
+            )}
             <Text numberOfLines={1} className="font-noto-medium text-[12px] leading-[16px] shrink-0 text-foreground/90">
               {reply.bot_name ?? handlers.nameOf(reply.author_id)}
             </Text>

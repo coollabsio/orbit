@@ -159,7 +159,9 @@ type ConversationRecord struct {
 	// #general: every member is in it and it cannot be left, archived or made private.
 	IsDefault bool `json:"is_default"`
 	// A DM that was opened with its creator alone: their own place for notes.
-	SelfDm        bool              `json:"self_dm"`
+	SelfDm bool `json:"self_dm"`
+	// The member's DM with the Orbit assistant (OpenOrbitDm): its one member is the member.
+	Assistant     bool              `json:"assistant"`
 	Archived      bool              `json:"archived"`
 	CreatedBy     id.ID             `json:"created_by"`
 	CreatedAt     timestamp.Millis  `json:"created_at"`
@@ -210,6 +212,8 @@ type ReplyPreviewRecord struct {
 	Gif       bool             `json:"gif"`
 	CreatedAt timestamp.Millis `json:"created_at"`
 	BotName   *string          `json:"bot_name"`
+	// What posted the reply when a bot did: `webhook` or `assistant` (Orbit).
+	BotKind *string `json:"bot_kind"`
 }
 
 // ReplyToRecord is the message that a message quotes, shown above it.
@@ -268,9 +272,25 @@ type ForwardedRecord struct {
 	BotName        *string          `json:"bot_name"`
 }
 
-// BotRecord is the integration that posted a message.
+// Bot kinds: an integration (an incoming webhook) or the built-in Orbit assistant.
+const (
+	BotWebhook   = "webhook"
+	BotAssistant = "assistant"
+)
+
+// AssistantName is the name the Orbit assistant posts under.
+const AssistantName = "Orbit"
+
+// AssistantSenderID counts as the sender of the Orbit assistant's messages: no member, so the asker reads its answer
+// as unread, as a reply of someone else.
+var AssistantSenderID = id.MustParse("00000000-0000-7000-8000-00000000a551")
+
+// BotRecord is the integration that posted a message, or the Orbit assistant.
 type BotRecord struct {
-	WebhookID id.ID   `json:"webhook_id"`
+	// BotWebhook or BotAssistant.
+	Kind string `json:"kind"`
+	// The integration's webhook; null for the assistant.
+	WebhookID *id.ID  `json:"webhook_id"`
 	Name      string  `json:"name"`
 	IconURL   *string `json:"icon_url"`
 	IconEmoji *string `json:"icon_emoji"`
@@ -340,6 +360,8 @@ type MessageRecord struct {
 	Blocks *[]MessageBlock `json:"blocks"`
 
 	lastReplyID *id.ID
+	// Set on a new message that asks the Orbit assistant (SendMessage).
+	orbit askOrbit
 }
 
 // mediaKind is the kind of the message's KLIPY media; empty without media.
@@ -353,10 +375,14 @@ func (m *MessageRecord) mediaKind() klipy.Kind {
 // inMain is whether the message shows in the conversation's main list.
 func (m *MessageRecord) inMain() bool { return m.ThreadRootID == nil || m.AlsoInChannel }
 
-// senderID is who counts as the sender: the author, or for an integration's message the webhook.
+// senderID is who counts as the sender: the author, for an integration's message the webhook, and for the
+// assistant's message AssistantSenderID.
 func (m *MessageRecord) senderID() id.ID {
 	if m.Bot != nil {
-		return m.Bot.WebhookID
+		if m.Bot.WebhookID != nil {
+			return *m.Bot.WebhookID
+		}
+		return AssistantSenderID
 	}
 	return m.AuthorID
 }

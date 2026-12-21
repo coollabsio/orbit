@@ -68,6 +68,10 @@ type TaskQuery struct {
 	DueAfter  *timestamp.Millis
 	// true: only tasks with a due date; false: only tasks without one.
 	HasDueDate *bool
+	// true: only completed tasks; false: only open ones.
+	Completed *bool
+	// Only tasks completed at or after this moment.
+	CompletedAfter *timestamp.Millis
 	// Only the direct sub-issues of this task, which must be in an approved project.
 	ParentTaskID *id.ID
 	// Only tasks that match this saved view, with its show-completed and sub-issue options.
@@ -586,7 +590,8 @@ func (a *Authorized) ListTasks(ctx context.Context, query TaskQuery) (tasks.Page
 		showCompleted = view.Display.ShowCompleted
 	}
 	filter := &tasks.TaskFilter{Tree: taskfilter.AndGroups(groups), ShowCompleted: showCompleted, Sort: order.Sort,
-		Order: order.Order, ParentTaskID: query.ParentTaskID, SubIssues: subIssues}
+		Order: order.Order, ParentTaskID: query.ParentTaskID, SubIssues: subIssues, Completed: query.Completed,
+		CompletedAfter: query.CompletedAfter}
 	p := a.principal
 	page, err := a.api.tasks.Tasks(ctx, p.WorkspaceID, p.ActorID, filter, query.Cursor, limit, timestamp.Now())
 	if err != nil {

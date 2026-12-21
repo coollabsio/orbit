@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { paragraphBlocks } from './docs'
-import { applyMention, encodeMentions, insertTrigger, looksLikeTaskId, mentionedUserIds, mentionQuery, mentionSuggestions, mixSuggestions, rankTaskSuggestions, taskSearchText } from './mentions'
+import { applyMention, encodeMentions, insertTrigger, looksLikeTaskId, mentionedUserIds, mentionInlineContent, mentionQuery, mentionSegments, mentionSuggestions, mixSuggestions, rankTaskSuggestions, taskSearchText } from './mentions'
 
 const people = [
   { id: 'u1', name: 'Ada Lovelace', handle: 'ada' },
@@ -49,6 +49,7 @@ test('picking replaces the query with the name and a space, and the @ and # butt
 test('a chat body stores mentions as tokens: longest name first, code left alone', () => {
   expect(encodeMentions('@Ada Lovelace and @ada, see #general @here', people, channels)).toBe('<@u1> and <@u2>, see <#c1> <!here>')
   expect(encodeMentions('`@Ada` me@Ada', people, channels)).toBe('`@Ada` me@Ada')
+  expect(encodeMentions('@Orbit what is due? @orbital', people, channels)).toBe('<!orbit> what is due? @orbital')
 })
 
 test('a task comment names its mentioned people once each', () => {
@@ -87,4 +88,26 @@ describe('task suggestions', () => {
     expect(mixSuggestions([channel], tasks, 'eng-12').map((item) => item.id)).toEqual(['a', 'b', 'c1'])
     expect(mixSuggestions([channel], tasks, 'gen').map((item) => item.id)).toEqual(['c1', 'a', 'b'])
   })
+})
+
+test('mentionSegments cuts typed text into plain runs and mentions, Orbit apart, joining back to the text', () => {
+  const people = [{ id: 'u1', name: 'Ada' }]
+  const segments = mentionSegments('@Orbit ask @Ada in #general, not `@Ada`', people, [{ id: 'c1', name: 'general' }])
+  expect(segments).toEqual([
+    { text: '@Orbit', mention: 'orbit' },
+    { text: ' ask ' },
+    { text: '@Ada', mention: 'other' },
+    { text: ' in ' },
+    { text: '#general', mention: 'other' },
+    { text: ', not `@Ada`' },
+  ])
+  expect(segments.map((s) => s.text).join('')).toBe('@Orbit ask @Ada in #general, not `@Ada`')
+  expect(mentionSegments('', people, [])).toEqual([])
+})
+
+test('@Orbit is the assistant in chat only: in a task comment or a doc it is the member of that name', () => {
+  const people = [{ id: 'u9', name: 'Orbit', handle: 'orbit' }]
+  expect(mentionedUserIds('Ask @Orbit', people)).toEqual(['u9'])
+  expect(mentionInlineContent('Ask @Orbit', people)).toContainEqual(expect.objectContaining({ type: 'mention', props: expect.objectContaining({ userId: 'u9' }) }))
+  expect(encodeMentions('Ask @Orbit', [], [])).toBe('Ask <!orbit>')
 })

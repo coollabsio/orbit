@@ -3,6 +3,7 @@
 // mentionify -> linkify. Custom regex parser, zero dependencies. Shared by
 // message content and embed cards.
 import { Fragment } from 'react'
+import { MagicStar } from 'reicon-react'
 import { proxiedImageUrl } from '@orbit/editor/outsideUrl'
 import { appNavigate, internalPath } from './navigateBridge'
 import { CodeBlock } from '@/components/common/CodeBlock'
@@ -122,7 +123,9 @@ export function mentionifyText(text: string, keyPrefix: string, mentionTokens: M
   let partIndex = 0
 
   while (cursor < text.length) {
-    const matched = sortedTokens.find((token) => {
+    // an "@" inside a word is an address (dev@orbit.test), not a mention
+    const afterWord = cursor > 0 && /[\p{L}\p{N}_.+-]/u.test(text[cursor - 1])
+    const matched = afterWord ? undefined : sortedTokens.find((token) => {
       const mentionText = `${token.kind === 'channel' ? '#' : '@'}${token.label.toLowerCase()}`
       if (!text.slice(cursor).toLowerCase().startsWith(mentionText)) return false
       return isMentionBoundary(text[cursor + mentionText.length])
@@ -140,7 +143,19 @@ export function mentionifyText(text: string, keyPrefix: string, mentionTokens: M
     const value = text.slice(cursor, cursor + matched.label.length + 1)
     const key = `${keyPrefix}-mention-${cursor}-${partIndex}`
     parts.push(
-      matched.kind === 'channel' && matched.href ? (
+      matched.kind === 'assistant' ? (
+        // Orbit's mark stands where the "@" was; the "@" stays in the text for copy and for screen readers
+        <span
+          key={key}
+          data-mention="orbit"
+          title="Orbit, the assistant. It answers in the thread."
+          className="inline-flex items-baseline gap-0.5 rounded-sm bg-primary/12 px-1 font-medium text-primary dark:bg-primary/20"
+        >
+          <MagicStar aria-hidden="true" className="size-[0.9em] self-center" />
+          <span className="sr-only">@</span>
+          {value.slice(1)}
+        </span>
+      ) : matched.kind === 'channel' && matched.href ? (
         <a
           key={key}
           href={matched.href}

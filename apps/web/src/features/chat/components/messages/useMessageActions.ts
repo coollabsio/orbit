@@ -25,7 +25,7 @@ import { useConversations } from '../../api/queries'
 import type { Conversation, Message } from '../../api/types'
 import { useChatHost } from '../../chatHost'
 import { messagePath } from '../../chatRoutes'
-import { isOwnMessage } from '../../lib/bot'
+import { canDeleteMessage, isOwnMessage } from '../../lib/bot'
 import { canEdit, canForward } from '../../lib/forward'
 import { decodeMentions } from '../../lib/mentionTokens'
 import { useChatNavigation } from '../../useChatNavigation'
@@ -126,8 +126,9 @@ export function useMessageActions({ inThread, onReply, onForward, onAddReaction,
     // A message the server has not confirmed has no id to act on; its row offers retry and delete instead.
     if (message.sendState || message.kind !== 'message') return []
     const own = isOwnMessage(message, currentUserId)
-    // An integration's message belongs to the channel: its managers delete it.
-    const canDelete = message.bot ? moderator || conversations.find((item) => item.id === message.conversationId)?.createdBy === currentUserId : own || moderator
+    // An integration's message belongs to the channel: its managers delete it; Orbit's answer is its asker's.
+    const createdChannel = conversations.find((item) => item.id === message.conversationId)?.createdBy === currentUserId
+    const canDelete = canDeleteMessage(message, currentUserId, { moderator, createdChannel })
     const actions: MessageAction[] = []
     if (!message.deleted) {
       actions.push({ key: 'react', label: 'Add reaction', icon: SmileCircle, run: () => onAddReaction(message) })

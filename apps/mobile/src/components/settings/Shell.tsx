@@ -27,6 +27,7 @@ export const WORKSPACE_NAV: readonly SettingsNavItem[] = [
   { href: '/settings', label: 'General', icon: 'settings' },
   { href: '/settings/members', label: 'Members', icon: 'people' },
   { href: '/settings/roles', label: 'Roles', icon: 'shieldUser', permission: 'roles.manage' },
+  { href: '/settings/ai', label: 'AI assistant', icon: 'magicStar', permission: 'workspace.update' },
   { href: '/settings/billing', label: 'Billing', icon: 'card', cloud: true },
   { href: '/settings/task-fields', label: 'Task fields', icon: 'tasks' },
   { href: '/settings/emoji', label: 'Emoji', icon: 'smile', permission: 'chat.manage' },
@@ -66,6 +67,7 @@ export const ACCOUNT_NAV: readonly SettingsNavItem[] = [
   { href: '/settings/blocked-people', label: 'Blocked people', icon: 'shieldCross' },
   { href: '/settings/appearance', label: 'Appearance', icon: 'brush' },
   { href: '/settings/notifications', label: 'Notifications', icon: 'bell' },
+  { href: '/settings/assistant', label: 'Assistant', icon: 'magicStar' },
   { href: '/settings/agentic', label: 'Agentic', icon: 'robot' },
 ]
 
@@ -76,6 +78,7 @@ export const ADMIN_NAV: readonly SettingsNavItem[] = [
   { href: '/settings/admin/users', label: 'Users', icon: 'people' },
   { href: '/settings/admin/sign-in-providers', label: 'Sign-in providers', icon: 'login' },
   { href: '/settings/admin/limits', label: 'Limits', icon: 'chart' },
+  { href: '/settings/admin/ai', label: 'AI', icon: 'magicStar' },
   { href: '/settings/admin/mail', label: 'Server', icon: 'directInbox' },
   { href: '/settings/admin/mail/providers', label: 'Providers', icon: 'routing' },
   { href: '/settings/admin/email', label: 'System email', icon: 'mail' },

@@ -1,0 +1,26 @@
+data: {"messageId":"message-1","type":"start"}
+
+data: {"data":{"saves":0,"started":"started","status":"running"},"id":"run-1","type":"data-run"}
+
+data: {"type":"start-step"}
+
+data: {"id":"text-1","type":"text-start"}
+
+data: {"delta":"Deleting it.","id":"text-1","type":"text-delta"}
+
+data: {"id":"text-1","type":"text-end"}
+
+data: {"dynamic":true,"toolCallId":"c1","toolMetadata":{"decision":"park","group":"tasks","renders":"ChangeReceipt"},"toolName":"delete_task","type":"tool-input-start"}
+
+data: {"dynamic":true,"input":{"expected_version":1,"task_id":"t1"},"toolCallId":"c1","toolMetadata":{"decision":"park","group":"tasks","renders":"ChangeReceipt"},"toolName":"delete_task","type":"tool-input-available"}
+
+data: {"approvalId":"approval-1","toolCallId":"c1","type":"tool-approval-request"}
+
+data: {"type":"finish-step"}
+
+data: {"data":{"saves":1,"started":"started","status":"awaiting_approval"},"id":"run-1","type":"data-run"}
+
+data: {"finishReason":"tool-calls","type":"finish"}
+
+data: [DONE]
+

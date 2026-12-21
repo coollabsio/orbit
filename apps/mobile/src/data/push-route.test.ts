@@ -61,3 +61,9 @@ test('maps mail threads and folders', () => {
   expect(pushRoute('/mail/search/t/th3?q=from%3Aana')).toBe('/mail/th3')
   expect(pushRoute('/mail/archive')).toBe('/mail?tab=archive')
 })
+
+test('an automation notice opens its run in the assistant, or the assistant settings', () => {
+  expect(pushRoute('/activity?assistant=conv-1')).toBe('/assistant?conversation=conv-1')
+  expect(pushRoute('/activity?x=1&assistant=conv%2F2')).toBe('/assistant?conversation=conv%2F2')
+  expect(pushRoute('/profile/assistant')).toBe('/settings/assistant')
+})

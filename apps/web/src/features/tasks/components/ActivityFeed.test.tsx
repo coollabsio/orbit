@@ -77,6 +77,16 @@ test('shows a service account as the activity actor', () => {
   expect(view.queryByText('Andras')).toBeNull()
 })
 
+test('a change made through the assistant names the member and the assistant', () => {
+  const viaTask = {
+    ...task,
+    activity: [{ id: 'via-activity', actorId: 'user-1', actorVia: 'Orbit assistant', text: 'created task', createdAt: '2026-09-17T10:00:00.000Z' }],
+  }
+  const view = render(<ActivityFeed task={viaTask} state={{ ...state, tasks: [viaTask] }} />, { wrapper: Wrapper })
+  expect(view.getByText('Andras')).toBeTruthy()
+  expect(view.getByText('via Orbit assistant')).toBeTruthy()
+})
+
 test('relation activity links the other task', () => {
   const opened: string[] = []
   const relationTask: Task = {

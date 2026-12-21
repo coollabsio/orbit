@@ -3,6 +3,7 @@ import { fireEvent, render } from '@testing-library/react'
 import { CustomEmojiContext } from './customEmojiContext'
 import { InternalLinkContext } from './internalLinkContext'
 import { renderMarkdownBlocks } from './markdown'
+import { buildMentionTokens } from './mentions'
 import { setAppNavigate } from './navigateBridge'
 
 function preview(source: string) {
@@ -248,4 +249,24 @@ test('an underscore inside a word starts no italic', () => {
 
   expect(Array.from(view.container.querySelectorAll('em')).map((em) => em.textContent)).toEqual(['italic'])
   expect(view.container.textContent).toBe('snake_case_name and italic')
+})
+
+test('@Orbit in chat is the assistant: its own chip with its mark, and the text still reads "@Orbit"', () => {
+  const tokens = buildMentionTokens([{ id: 'u1', name: 'Ada', handle: 'ada' }], [], { orbit: true })
+  const view = render(<div>{renderMarkdownBlocks('@Orbit what is due? cc @Ada', 'test', tokens, { chat: true })}</div>)
+  const orbit = view.container.querySelector('[data-mention="orbit"]')
+  expect(orbit?.textContent).toBe('@Orbit')
+  expect(orbit?.querySelector('svg')).toBeTruthy()
+  expect(view.container.querySelectorAll('[data-mention="orbit"]')).toHaveLength(1)
+  // without the option (task comments), @Orbit is plain text
+  const plain = render(<div>{renderMarkdownBlocks('@Orbit hi', 'plain', buildMentionTokens([], []))}</div>)
+  expect(plain.container.querySelector('[data-mention="orbit"]')).toBeNull()
+})
+
+test('an address with @ in it is no mention: dev@orbit.test, ada@ada.dev', () => {
+  const tokens = buildMentionTokens([{ id: 'u1', name: 'Ada', handle: 'ada' }], [], { orbit: true })
+  const view = render(<div>{renderMarkdownBlocks('Write to dev@orbit.test or me@ada, then ask @Orbit.', 'mail', tokens)}</div>)
+  expect(view.container.querySelectorAll('[data-mention="orbit"]')).toHaveLength(1)
+  expect(view.container.textContent).toContain('dev@orbit.test')
+  expect(view.container.querySelectorAll('[data-mention]')).toHaveLength(1)
 })

@@ -610,7 +610,7 @@ func unreadCountSQL(bounded bool) string {
 	return "SELECT COUNT(*) AS unread, CAST(COALESCE(SUM(CASE WHEN m.mention_channel <> 0 OR m.mention_here <> 0 THEN 1 ELSE 0 END), 0) AS BIGINT) AS broadcasts " +
 		"FROM chat_messages m WHERE m.conversation_id = $1 " +
 		"AND (m.thread_root_id IS NULL OR m.also_in_channel = 1) AND m.kind = 'message' " +
-		"AND m.deleted_at IS NULL AND (m.author_id <> $2 OR m.webhook_id IS NOT NULL) " + after
+		"AND m.deleted_at IS NULL AND (m.author_id <> $2 OR m.webhook_id IS NOT NULL OR m.bot_kind IS NOT NULL) " + after
 }
 
 // mentionCountSQL is the main-list messages after a cursor that mention a member. Binds: member, conversation,
@@ -740,9 +740,9 @@ func (s *Store) unreadThreads(ctx context.Context, q db.Querier, workspaceID, ac
 			"(SELECT MAX(x.id) FROM chat_messages x WHERE x.thread_root_id = r.id " +
 			"AND x.id <= b.baseline) AS cursor, " +
 			"(SELECT COUNT(*) FROM chat_messages x WHERE x.thread_root_id = r.id " +
-			"AND x.id > b.baseline AND x.author_id <> ").
+			"AND x.id > b.baseline AND (x.bot_kind IS NOT NULL OR x.author_id <> ").
 			PushBind(actorID.String()).
-			Push(") AS unread " +
+			Push(")) AS unread " +
 				"FROM b JOIN chat_messages r ON r.conversation_id = b.conversation_id " +
 				"WHERE r.reply_count > 0 AND r.last_reply_id > b.baseline " +
 				"AND r.thread_root_id IS NULL AND NOT EXISTS (SELECT 1 FROM chat_thread_members t " +
@@ -833,7 +833,7 @@ func setCursor(ctx context.Context, q db.Querier, c *conversation, userID id.ID,
 
 // setThreadCursor is the thread form of setCursor.
 func setThreadCursor(ctx context.Context, q db.Querier, workspaceID id.ID, root *MessageRecord, userID id.ID, cursor *id.ID, following bool) error {
-	query := "SELECT COUNT(*) FROM chat_messages WHERE thread_root_id = $1 AND author_id <> $2 "
+	query := "SELECT COUNT(*) FROM chat_messages WHERE thread_root_id = $1 AND (author_id <> $2 OR bot_kind IS NOT NULL) "
 	args := []any{root.ID, userID}
 	if cursor != nil {
 		query += "AND id > $3"

@@ -82,6 +82,7 @@ import { useCommand } from '@/shortcuts/useCommand'
 import { useCreateTaskDefaults, useOpenNewTask } from '@/features/tasks/newTask'
 import { rebaseViewSessionEdit, useViewState, type ViewSource } from '@/features/views/useViewState'
 import { validateFilterOnServer } from '@/features/views/validateFilter'
+import { tasksPageEntity, useAssistantContext } from '@/features/assistant/useAssistantContext'
 import { countConditions, DEFAULT_DISPLAY, emptyFilter, isTaskPreset, normalizeViewState, pageDisplay, pageKeyFor, shownFilter, type TaskPreset } from '@/features/views/viewState'
 
 const EMPTY_PROJECTS: NonNullable<ReturnType<typeof useProjects>['data']> = []
@@ -140,6 +141,8 @@ function WorkspaceTasksPage() {
   // A saved view (`/views/:viewId`) or a page (`/tasks`, `?project=`, `?view=<preset>`) drives filters and display.
   const basePath = viewId ? `/views/${viewId}` : '/tasks'
   const projectFilter = viewId ? null : searchParams.get('project')
+  // an open task registers after the list, so it wins
+  useAssistantContext(tasksPageEntity(viewId, projectFilter))
   const presetParam = searchParams.get('view')
   const preset: TaskPreset | null = !viewId && isTaskPreset(presetParam) ? presetParam : null
   const source = useMemo<ViewSource>(() => viewId

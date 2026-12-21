@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Hashtag as Hash, User } from 'reicon-react'
+import { Hashtag as Hash, MagicStar, User } from 'reicon-react'
 import type { MentionSuggestion } from '@/lib/useMentionAutocomplete'
 import { Button } from '@/components/ui/button'
 import { LoadingText, Spinner } from '@/components/ui/spinner'
@@ -114,6 +114,10 @@ function PersonOrChannelRow({ suggestion, showHandle }: { suggestion: MentionSug
     <>
       {suggestion.avatar ? (
         <UserAvatar user={suggestion.avatar} size={28} className="shrink-0" />
+      ) : suggestion.id === '!orbit' ? (
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/12 text-primary">
+          <MagicStar className="size-[15px]" aria-hidden="true" />
+        </span>
       ) : (
         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-xs font-bold text-muted-foreground">
           {suggestion.kind === 'channel' ? <Hash className="size-[13px]" /> : suggestion.label.charAt(0).toUpperCase()}

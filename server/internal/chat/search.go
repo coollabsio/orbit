@@ -225,8 +225,8 @@ func (s *Store) matchingMessages(ctx context.Context, workspaceID, actorID id.ID
 			sql.Push(" AND m.conversation_id = ").PushBind(*input.ConversationID)
 		}
 		if input.AuthorID != nil {
-			// A member's integrations are not the member.
-			sql.Push(" AND m.author_id = ").PushBind(*input.AuthorID).Push(" AND m.webhook_id IS NULL")
+			// A member's integrations, and Orbit's answers to them, are not the member.
+			sql.Push(" AND m.author_id = ").PushBind(*input.AuthorID).Push(" AND m.webhook_id IS NULL AND m.bot_kind IS NULL")
 		}
 		if input.HasFile {
 			sql.Push(" AND EXISTS (SELECT 1 FROM chat_message_files WHERE message_id = m.id)")
@@ -238,7 +238,7 @@ func (s *Store) matchingMessages(ctx context.Context, workspaceID, actorID id.ID
 			Message:      "m.id",
 		})
 		if filters.Authors != nil {
-			sql.Push(" AND m.webhook_id IS NULL")
+			sql.Push(" AND m.webhook_id IS NULL AND m.bot_kind IS NULL")
 		}
 		if input.Cursor != nil && !input.Relevant {
 			sql.Push(" AND m.id < ").PushBind(*input.Cursor)
@@ -645,8 +645,8 @@ func (s *Store) searchMessagesLegacy(ctx context.Context, workspaceID, actorID i
 		sql.WriteString(" AND m.conversation_id = " + param())
 	}
 	if input.AuthorID != nil {
-		// A member's integrations are not the member.
-		sql.WriteString(" AND m.author_id = " + param() + " AND m.webhook_id IS NULL")
+		// A member's integrations, and Orbit's answers to them, are not the member.
+		sql.WriteString(" AND m.author_id = " + param() + " AND m.webhook_id IS NULL AND m.bot_kind IS NULL")
 	}
 	if input.HasFile {
 		sql.WriteString(" AND EXISTS (SELECT 1 FROM chat_message_files WHERE message_id = m.id)")

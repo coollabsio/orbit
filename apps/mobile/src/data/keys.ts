@@ -68,6 +68,8 @@ export const mailKeys = {
   thread: (workspaceId: string, threadId: string) => ['mail', workspaceId, 'thread', threadId] as const,
   drafts: (workspaceId: string) => ['mail', workspaceId, 'drafts'] as const,
   draft: (workspaceId: string, draftId: string) => ['mail', workspaceId, 'draft', draftId] as const,
+  /** A draft as an approval of its send shows it: read afresh, apart from the composer's copy, under `drafts`. */
+  draftPreview: (workspaceId: string, draftId: string) => ['mail', workspaceId, 'drafts', 'preview', draftId] as const,
   outbound: (workspaceId: string, view: 'scheduled' | 'outbox') => ['mail', workspaceId, 'outbound', view] as const,
   outboundAll: (workspaceId: string) => ['mail', workspaceId, 'outbound'] as const,
   fromAddresses: (workspaceId: string, threadId?: string) => ['mail', workspaceId, 'from-addresses', threadId ?? null] as const,

@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/api/client'
 import {
   checkMailDraft,
@@ -361,6 +361,29 @@ export function useDraft(draftId: string | null | undefined) {
       required((await getMailDraft({ client: apiClient, path: { workspace_id: workspaceId, draft_id: draftId! }, throwOnError: true })).data),
     enabled: Boolean(draftId),
     staleTime: Infinity,
+  })
+}
+
+/** A draft as an approval of its send shows it: read again on each mount and after each mail event, never the editor's copy. */
+const draftPreviewQuery = (workspaceId: string, draftId: string) => ({
+  queryKey: mailKeys.draftPreview(workspaceId, draftId),
+  queryFn: async () =>
+    required((await getMailDraft({ client: apiClient, path: { workspace_id: workspaceId, draft_id: draftId }, throwOnError: true })).data),
+  staleTime: 0,
+  refetchOnMount: 'always' as const,
+})
+
+export function useDraftPreview(draftId: string) {
+  const workspaceId = useWorkspaceId()
+  return useQuery(draftPreviewQuery(workspaceId, draftId))
+}
+
+/** Whether every draft has been read since the approval showed and no read is under way: Approve waits for it. */
+export function useDraftPreviewsReady(draftIds: string[]): boolean {
+  const workspaceId = useWorkspaceId()
+  return useQueries({
+    queries: draftIds.map((id) => draftPreviewQuery(workspaceId, id)),
+    combine: (results) => results.every((result) => result.isSuccess && result.isFetchedAfterMount && !result.isFetching),
   })
 }
 

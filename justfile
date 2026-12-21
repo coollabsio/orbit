@@ -82,8 +82,10 @@ check:
     cd apps/web && bun run test
     cd packages/api && bun run test
     cd packages/editor && bun run test && bun run typecheck
+    cd packages/assistant && bun run test && bun run typecheck
     cd apps/mobile && bunx tsc --noEmit
     just api-check
+    just assistant-catalog-check
     go build -tags webdist ./server/...
 
 api:
@@ -105,6 +107,15 @@ api-check:
     generate "$second"
     diff -ru "$first" "$second"
     diff -ru packages/api/src/generated "$first"
+
+# The assistant's catalog files that the server embeds must be what packages/assistant generates.
+assistant-catalog-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out=$(mktemp -d)
+    trap 'rm -rf "$out"' EXIT
+    (cd packages/assistant && bun scripts/generate.ts "$out" >/dev/null)
+    diff -ru server/internal/assistant/catalog --exclude=catalog.go "$out"
 
 # Make a SQLite and a Postgres migration file with a UTC timestamp version, e.g. `just new-migration task_colors`.
 # Add `destructive` to take a backup before it runs: `just new-migration drop_old_table destructive`.

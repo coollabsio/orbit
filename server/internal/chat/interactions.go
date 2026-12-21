@@ -91,10 +91,11 @@ func (s *Store) PrepareClick(ctx context.Context, workspaceID, actorID, messageI
 	if err := a.requireOpen(); err != nil {
 		return nil, err
 	}
-	if message.Bot == nil || message.Blocks == nil || message.Deleted {
+	// The assistant's buttons open links only.
+	if message.Bot == nil || message.Bot.WebhookID == nil || message.Blocks == nil || message.Deleted {
 		return nil, ErrNotFound
 	}
-	bot, blocks := message.Bot, *message.Blocks
+	blocks, webhookID := *message.Blocks, *message.Bot.WebhookID
 	button := FindButton(blocks, blockID, actionID)
 	if button == nil {
 		return nil, ErrNotFound
@@ -105,7 +106,7 @@ func (s *Store) PrepareClick(ctx context.Context, workspaceID, actorID, messageI
 	)
 	err = tx.QueryRowContext(ctx,
 		"SELECT request_url, signing_secret FROM chat_webhooks "+
-			"WHERE id = $1 AND revoked_at IS NULL AND request_url IS NOT NULL", bot.WebhookID).
+			"WHERE id = $1 AND revoked_at IS NULL AND request_url IS NOT NULL", webhookID).
 		Scan(&requestURL, &stored)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, forbidden("This integration does not take clicks.")
@@ -133,7 +134,7 @@ func (s *Store) PrepareClick(ctx context.Context, workspaceID, actorID, messageI
 	if _, err := tx.ExecContext(ctx,
 		"INSERT INTO chat_action_responses (token_hash, webhook_id, message_id, conversation_id, "+
 			"user_id, uses_left, expires_at, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-		tokenHash(token), bot.WebhookID, message.ID, message.ConversationID, actorID, int64(responseUses),
+		tokenHash(token), webhookID, message.ID, message.ConversationID, actorID, int64(responseUses),
 		now.Int64()+responseTTLMillis, now); err != nil {
 		return nil, err
 	}
@@ -150,7 +151,7 @@ func (s *Store) PrepareClick(ctx context.Context, workspaceID, actorID, messageI
 	}
 	payload := map[string]any{
 		"type":       "block_actions",
-		"api_app_id": bot.WebhookID.String(),
+		"api_app_id": webhookID.String(),
 		"token":      "",
 		"trigger_id": identity.GenerateOpaqueToken(),
 		"team":       map[string]any{"id": workspaceID.String(), "domain": workspaceName},
@@ -177,7 +178,7 @@ func (s *Store) PrepareClick(ctx context.Context, workspaceID, actorID, messageI
 			"blocks": jsonValue(blocks),
 		},
 		"response_url": fmt.Sprintf("%s/api/v1/hooks/chat/%s/responses/%s",
-			strings.TrimRight(publicOrigin, "/"), bot.WebhookID, token),
+			strings.TrimRight(publicOrigin, "/"), webhookID, token),
 		"actions": []any{map[string]any{
 			"type":      "button",
 			"action_id": actionID,
@@ -189,7 +190,7 @@ func (s *Store) PrepareClick(ctx context.Context, workspaceID, actorID, messageI
 		}},
 	}
 	return &Click{
-		WebhookID:     bot.WebhookID,
+		WebhookID:     webhookID,
 		ActionID:      actionID,
 		RequestURL:    requestURL,
 		SigningSecret: signingSecret,
@@ -249,7 +250,7 @@ func (s *Store) original(ctx context.Context, q db.Querier, response *ResponseTa
 		return nil, err
 	}
 	if message == nil || message.Deleted || message.Bot == nil ||
-		message.Bot.WebhookID != response.Target.Sender.WebhookID {
+		message.Bot.WebhookID == nil || *message.Bot.WebhookID != response.Target.Sender.WebhookID {
 		return nil, ErrNotFound
 	}
 	return message, nil
@@ -317,7 +318,7 @@ func (s *Store) EphemeralBotMessage(ctx context.Context, response *ResponseTarge
 	if err != nil {
 		return nil, err
 	}
-	if bot.Interactive, err = webhookInteractive(ctx, s.db.Pool(), bot.WebhookID); err != nil {
+	if bot.Interactive, err = webhookInteractive(ctx, s.db.Pool(), *bot.WebhookID); err != nil {
 		return nil, err
 	}
 	message := MessageRecord{

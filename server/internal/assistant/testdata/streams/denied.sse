@@ -1,0 +1,24 @@
+data: {"messageId":"message-1","type":"start"}
+
+data: {"data":{"saves":1,"started":"started","status":"running"},"id":"run-1","type":"data-run"}
+
+data: {"approvalId":"approval-1","approved":false,"type":"tool-approval-response"}
+
+data: {"toolCallId":"c1","type":"tool-output-denied"}
+
+data: {"type":"start-step"}
+
+data: {"id":"text-1","type":"text-start"}
+
+data: {"delta":"Kept it.","id":"text-1","type":"text-delta"}
+
+data: {"id":"text-1","type":"text-end"}
+
+data: {"type":"finish-step"}
+
+data: {"data":{"saves":2,"started":"started","status":"done"},"id":"run-1","type":"data-run"}
+
+data: {"finishReason":"stop","type":"finish"}
+
+data: [DONE]
+

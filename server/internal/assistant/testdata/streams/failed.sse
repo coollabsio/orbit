@@ -1,0 +1,14 @@
+data: {"messageId":"message-1","type":"start"}
+
+data: {"data":{"saves":0,"started":"started","status":"running"},"id":"run-1","type":"data-run"}
+
+data: {"type":"start-step"}
+
+data: {"data":{"error":"The AI key was refused.","saves":1,"started":"started","status":"failed"},"id":"run-1","type":"data-run"}
+
+data: {"errorText":"The AI key was refused.","type":"error"}
+
+data: {"finishReason":"stop","type":"finish"}
+
+data: [DONE]
+

@@ -206,7 +206,7 @@ func (s *Store) purgeWorkspace(ctx context.Context, workspaceID string, now time
 		return err
 	}
 	summary.AttachmentReferencesPurged += purged
-	// Page files, chat files, project icons, mail receipts and the files of outgoing mail hold their blobs with
+	// Page files, chat files, project icons, mail receipts, the files of outgoing mail and the assistant's files hold their blobs with
 	// ON DELETE RESTRICT, so they go before the blobs. A workspace has few project icons, so they go in one
 	// statement.
 	if _, err := s.inGlobalTx(ctx, func(tx *sql.Tx) (bool, error) {
@@ -224,7 +224,8 @@ func (s *Store) purgeWorkspace(ctx context.Context, workspaceID string, now time
 		name  string
 		batch int64
 	}{{"page_files", purgeRowBatch}, {"chat_message_files", purgeRowBatch}, {"mail_receipts", purgeBatch},
-		{"mail_file_links", purgeRowBatch}, {"mail_draft_files", purgeRowBatch}} {
+		{"mail_file_links", purgeRowBatch}, {"mail_draft_files", purgeRowBatch},
+		{"assistant_files", purgeRowBatch}} {
 		purged, err := s.deleteInBatches(ctx, table.name, "workspace_id = $1", workspaceID, table.batch)
 		if err != nil {
 			return err

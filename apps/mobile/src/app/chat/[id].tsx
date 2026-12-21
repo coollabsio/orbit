@@ -5,12 +5,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 
 import { Composer, useComposer } from '../../components/chat/Composer'
+import { ChatPrompts, EphemeralNotices } from '../../components/chat/Orbit'
+import { TypingLine } from '../../components/chat/TypingLine'
 import { ConversationOptions } from '../../components/chat/ConversationOptions'
 import { type ListRow, MessageList, useMessageSheet } from '../../components/chat/MessageList'
 import { buildMessageRows, conversationTitle, hasGuests } from '../../data/chat'
 import * as chat from '../../data/chat-api'
 import { fullDate, timeOfDay } from '../../data/format'
 import type { ConversationRecord } from '../../data/orbit'
+import { openAssistant, useAssistantReady } from '../../hooks/assistant'
 import { useChatWrite, useMessages } from '../../hooks/chat'
 import { useItemVisit } from '../../hooks/search'
 import { useIsGuest, useOrbit } from '../../orbit-context'
@@ -37,6 +40,7 @@ export default function ConversationScreen() {
   const states = useChatStates()
   const run = useChatWrite()
   const [options, setOptions] = useState(false)
+  const assistant = useAssistantReady()
   /** After "Mark as unread" the open conversation stops reading itself until a new message arrives. */
   const [readPausedAt, setReadPausedAt] = useState<string | null>(null)
 
@@ -97,6 +101,10 @@ export default function ConversationScreen() {
         </View>
         <View className="flex-row gap-0.5">
           {/* the web's `size={20}` loses to the button's svg `size-4`: 16px */}
+          {/* the top bar's assistant, which chat screens do not have; in the DM with Orbit every message asks it */}
+          {assistant && !conversation?.assistant ? (
+            <IconButton icon="magicStar" label="Assistant" size={32} iconSize={16} color={colors.mutedForeground} onPress={() => openAssistant(`/chat/${id}`)} />
+          ) : null}
           <IconButton icon="search" label="Search" size={32} iconSize={16} color={colors.mutedForeground} onPress={() => router.push(`/chat/${id}/search`)} />
           <IconButton icon="people" label="Members" size={32} iconSize={16} color={colors.mutedForeground} onPress={() => router.push(`/chat/${id}/members`)} />
           <IconButton icon="more" label={`Options for ${name}`} size={32} iconSize={16} color={colors.mutedForeground} disabled={!conversation} onPress={() => setOptions(true)} />
@@ -137,7 +145,12 @@ export default function ConversationScreen() {
         {!conversation ? null : conversation.archived ? (
           <Notice text="This channel is archived. Its messages stay searchable." />
         ) : member ? (
-          <Composer state={composer} placeholder={placeholder} nameOf={handlers.nameOf} />
+          <>
+            <ChatPrompts conversationId={conversation.id} />
+            <EphemeralNotices conversationId={conversation.id} />
+            <TypingLine conversationId={conversation.id} />
+            <Composer state={composer} placeholder={placeholder} nameOf={handlers.nameOf} />
+          </>
         ) : (
           <View className="m-2 p-3 gap-2 items-center rounded-lg border border-border">
             <Text className="text-[14px] text-muted-foreground">You are viewing #{conversation.name}.</Text>
@@ -161,6 +174,14 @@ function Notice({ text }: { text: string }) {
 
 /** The block above the first message: who made the channel and when, and "Add people" (the members screen) for its members. */
 function ConversationStart({ conversation, title, creator, hasGuests, onAddPeople }: { conversation: ConversationRecord; title: string; creator: string; hasGuests: boolean; onAddPeople?: () => void }) {
+  if (conversation.assistant) {
+    return (
+      <View className="px-3 pt-8 pb-4 gap-1 items-start">
+        <Text className="font-noto-semibold text-[16px] leading-[24px]">Ask Orbit anything</Text>
+        <Text className="text-[14px] leading-[20px] text-muted-foreground">Orbit answers every message here with your access. Only you can see this conversation.</Text>
+      </View>
+    )
+  }
   if (conversation.self_dm) {
     return (
       <View className="px-3 pt-8 pb-4 gap-1 items-start">

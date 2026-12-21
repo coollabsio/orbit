@@ -214,7 +214,14 @@ function messageCreated(queryClient: QueryClient, workspaceId: string, message: 
           replyCount: root.replyCount + 1,
           lastReplyAt: message.createdAt,
           replyUserIds: root.replyUserIds.includes(message.authorId) ? root.replyUserIds : [...root.replyUserIds, message.authorId],
-          lastReply: { authorId: message.authorId, body: message.body, ...wordlessContentOf(message), createdAt: message.createdAt },
+          lastReply: {
+            authorId: message.authorId,
+            body: message.body,
+            ...wordlessContentOf(message),
+            createdAt: message.createdAt,
+            botName: message.bot?.name ?? null,
+            botKind: message.bot?.kind ?? null,
+          },
         },
   )
   queryClient.setQueryData<FollowedThread[]>(chatKeys.followedThreads(workspaceId), (threads) =>
@@ -403,6 +410,8 @@ export function applyChatEvent(queryClient: QueryClient, workspaceId: string, ev
       // the custom emoji and stickers are the workspace's (outside the chat prefix), and their events may be among the missed ones
       void queryClient.invalidateQueries({ queryKey: queryKeys.customEmoji(workspaceId) })
       void queryClient.invalidateQueries({ queryKey: queryKeys.customStickers(workspaceId) })
+      // what the assistant waits for in chat (approvals, held answers): its `assistant` signals may be among the missed
+      void queryClient.invalidateQueries({ queryKey: queryKeys.assistant.chatPrompts(workspaceId) })
       break
     case 'typing':
     case 'presence':

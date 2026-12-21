@@ -431,6 +431,7 @@ func (s *Store) SendMessage(ctx context.Context, workspaceID, actorID id.ID, inp
 	if err := attachFiles(ctx, s, tx, message, input.FileIDs); err != nil {
 		return nil, err
 	}
+	message.orbit = asking(a.conversation, body)
 	mentioned, err := s.membersAmong(ctx, tx, conversationID, message.Mentions.UserIDs, actorID)
 	if err != nil {
 		return nil, err
@@ -693,8 +694,9 @@ func (s *Store) DeleteMessage(ctx context.Context, workspaceID, actorID, message
 	if message.Deleted || message.Kind != KindMessage {
 		return nil, ErrNotFound
 	}
-	// An integration's message belongs to the channel, not to the member who set it up.
-	if message.Bot != nil {
+	// An integration's message belongs to the channel, not to the member who set it up; Orbit's answer is the
+	// asker's (its author), as their own message.
+	if message.Bot != nil && message.Bot.Kind != BotAssistant {
 		if err := a.requireManage(); err != nil {
 			return nil, err
 		}
@@ -1163,7 +1165,7 @@ func (s *Store) insertMessage(ctx context.Context, q db.Querier, n newMessage) (
 		forwardCreatedAt                              *timestamp.Millis
 		forwardBotName                                *string
 		webhookID                                     *id.ID
-		botName, botIconURL, botIconEmoji             *string
+		botName, botIconURL, botIconEmoji, botKind    *string
 		blocks                                        *string
 		mediaKind, mediaURL, mediaTitle               *string
 		mediaWidth, mediaHeight                       *int64
@@ -1180,7 +1182,10 @@ func (s *Store) insertMessage(ctx context.Context, q db.Querier, n newMessage) (
 		forwardCreatedAt, forwardBotName = &f.CreatedAt, f.BotName
 	}
 	if b := n.bot; b != nil {
-		webhookID, botName, botIconURL, botIconEmoji = &b.WebhookID, &b.Name, b.IconURL, b.IconEmoji
+		webhookID, botName, botIconURL, botIconEmoji = b.WebhookID, &b.Name, b.IconURL, b.IconEmoji
+		if b.Kind == BotAssistant {
+			botKind = &b.Kind
+		}
 	}
 	if n.blocks != nil {
 		text := blocksToJSON(*n.blocks)
@@ -1191,14 +1196,14 @@ func (s *Store) insertMessage(ctx context.Context, q db.Querier, n newMessage) (
 			"mention_channel, mention_here, also_in_channel, nonce, reply_to_id, forward_of_id, "+
 			"forward_conversation_id, forward_author_id, forward_created_at, forward_bot_name, "+
 			"sticker_id, webhook_id, bot_name, bot_icon_url, bot_icon_emoji, blocks, created_at, "+
-			"media_kind, media_url, media_width, media_height, media_title) "+
+			"media_kind, media_url, media_width, media_height, media_title, bot_kind) "+
 			"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, "+
-			"$19, $20, $21, $22, $23, $24, $25, $26, $27, $28)",
+			"$19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29)",
 		messageID, n.conversationID, n.threadRootID, string(n.kind), n.authorID, n.body,
 		db.Flag(n.mentionChannel), db.Flag(n.mentionHere), db.Flag(n.alsoInChannel), n.nonce, replyToID,
 		forwardOf, forwardConversation, forwardAuthor, forwardCreatedAt, forwardBotName,
 		n.stickerID, webhookID, botName, botIconURL, botIconEmoji, blocks, n.now,
-		mediaKind, mediaURL, mediaWidth, mediaHeight, mediaTitle); err != nil {
+		mediaKind, mediaURL, mediaWidth, mediaHeight, mediaTitle, botKind); err != nil {
 		return nil, err
 	}
 	mentioned := []id.ID{}

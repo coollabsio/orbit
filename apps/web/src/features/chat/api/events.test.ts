@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { QueryClient } from '@tanstack/react-query'
 import { testMessage } from '../lib/testMessage'
+import { queryKeys } from '@/api/queryKeys'
 import { applyChatEvent, type MessagePages, type ThreadPages, updateOutbox } from './events'
 import { chatKeys } from './keys'
 import type { Category, Conversation, ConversationState, FollowedThread, Message, ThreadState } from './types'
@@ -89,6 +90,13 @@ test('an event that comes while a list loads is applied again when the load ends
   await new Promise((resolve) => setTimeout(resolve, 10))
   const items = client.getQueryData<MessagePages>(chatKeys.messages(W, 'c1'))!.pages[0].items
   expect(items.map((message) => [message.id, message.body])).toEqual([['m1', testMessage({ id: 'm1' }).body], ['m2', 'edited']])
+})
+
+test('a reply from Orbit shows as Orbit in its root’s summary', () => {
+  const { client, find } = setup()
+  const bot = { kind: 'assistant' as const, webhookId: null, name: 'Orbit', iconUrl: null, iconEmoji: null, interactive: false }
+  applyChatEvent(client, W, { type: 'message.created', message: testMessage({ id: 'm8', threadRootId: 'm1', authorId: 'u2', createdAt: 300, bot }) })
+  expect(find('m1')?.lastReply).toMatchObject({ authorId: 'u2', botName: 'Orbit', botKind: 'assistant' })
 })
 
 test('a reply goes to its thread and updates the root’s summary in the conversation list, once', () => {
@@ -338,4 +346,11 @@ test('a deleted root that stays for its replies takes the quote away too', () =>
   client.setQueryData(chatKeys.messages(W, 'c1'), pages([testMessage({ id: 'm1', replyCount: 1 }), testMessage({ id: 'm2', replyToId: 'm1', replyTo: quote })]))
   applyChatEvent(client, W, { type: 'message.updated', message: testMessage({ id: 'm1', body: '', deleted: true, replyCount: 1 }) })
   expect(find('m2')).toMatchObject({ replyToId: 'm1', replyTo: null })
+})
+
+test('resync also asks again what the assistant waits for in chat (an approval or a held answer may be among the missed)', () => {
+  const { client } = setup()
+  client.setQueryData(queryKeys.assistant.chatPrompts(W, 'c1'), [])
+  applyChatEvent(client, W, { type: 'resync' })
+  expect(client.getQueryState(queryKeys.assistant.chatPrompts(W, 'c1'))?.isInvalidated).toBe(true)
 })

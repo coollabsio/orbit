@@ -161,6 +161,10 @@ export function MentionSuggestions({
                 </>
               ) : suggestion.kind === 'user' && !suggestion.id.startsWith('!') ? (
                 <Avatar id={suggestion.id} name={suggestion.label} size={28} />
+              ) : suggestion.id === '!orbit' ? (
+                <View className="size-7 rounded-full items-center justify-center bg-primary/12">
+                  <Icon name="magicStar" size={15} color={colors.primary} />
+                </View>
               ) : (
                 <View className="size-7 rounded-full items-center justify-center bg-muted">
                   {suggestion.kind === 'channel' ? (

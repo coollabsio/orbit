@@ -1,17 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { applyChatActions, applyChatEvents, chatQueryKeys } from '../../chat-cache'
 import * as DocumentPicker from 'expo-document-picker'
-import { requireOptionalNativeModule } from 'expo'
-import type { PasteEventPayload, TextInputWrapperViewProps } from 'expo-paste-input'
+import type { PasteEventPayload } from 'expo-paste-input'
 import * as ImagePicker from 'expo-image-picker'
-import { type ComponentType, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { Image, Platform, Pressable, ScrollView, type TextInputInstance, View } from 'react-native'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Image, Platform, Pressable, ScrollView, Text as RNText, type TextInputInstance, View } from 'react-native'
 import { TextInput } from '../../ui/scaled'
 
 import { decodeMentions, klipyMedia, newNonce, type ThreadPages, upsertThreadMessage } from '../../data/chat'
 import * as chat from '../../data/chat-api'
 import type { CustomStickerRecord } from '../../data/custom-emoji-api'
-import { encodeMentions, GLOBAL_MENTIONS, type MentionTarget } from '../../data/mentions'
+import { ownTyping } from '../../data/chat-typing'
+import { encodeMentions, GLOBAL_MENTIONS, mentionSegments, ORBIT_MENTION, type MentionTarget } from '../../data/mentions'
+import { useAssistantReady } from '../../hooks/assistant'
 import type { MessageRecord } from '../../data/orbit'
 import { showError, useKlipyEnabled } from '../../hooks/chat'
 import { useCustomStickers } from '../../hooks/custom-emoji'
@@ -25,6 +26,7 @@ import { uploadPart } from '../../upload-part'
 import { EmojiPicker } from './EmojiPicker'
 import { StickerPicker } from './StickerPicker'
 import { ActionSheet } from './Sheet'
+import { PasteField } from '../PasteField'
 
 /** A picked file: it uploads at once, and the message names it once it is there. */
 interface DraftFile {
@@ -76,9 +78,15 @@ export function useComposer(conversationId: string, threadRootId: string | null)
   const channels = useMemo<MentionTarget[]>(() => (conversations ?? []).filter((item) => item.kind !== 'dm').map(({ id, name }) => ({ id, name })), [conversations])
   // Who `@` offers: everybody in a public channel, the members of a private channel or a DM; `@channel` and `@here`
   // outside a thread.
+  // `@Orbit` while the assistant is ready, except in the DM with Orbit, where every message asks it
+  const assistantReady = useAssistantReady()
   const mentionPeople = useMemo(
-    () => [...mentionable.filter((person) => conversation?.kind === 'public' || conversation?.member_ids.includes(person.id)), ...(threadRootId === null ? GLOBAL_MENTIONS : [])],
-    [mentionable, conversation, threadRootId],
+    () => [
+      ...(assistantReady && !conversation?.assistant ? [ORBIT_MENTION] : []),
+      ...mentionable.filter((person) => conversation?.kind === 'public' || conversation?.member_ids.includes(person.id)),
+      ...(threadRootId === null ? GLOBAL_MENTIONS : []),
+    ],
+    [mentionable, conversation, threadRootId, assistantReady],
   )
 
   const upload = (key: string, picked: { uri: string; name: string; width?: number; height?: number }) =>
@@ -135,6 +143,8 @@ export function useComposer(conversationId: string, threadRootId: string | null)
     }
     const item = { nonce: newNonce(), body, files: ready.length }
     const replyTo = mode.replyTo
+    // the typing signal ends with the message, so the next keystroke sends a new one
+    ownTyping.sent(conversationId, threadRootId)
     const fileIds = ready.flatMap((file) => (file.file ? [file.file.id] : []))
     setDraft('')
     setFiles([])
@@ -197,6 +207,11 @@ export function useComposer(conversationId: string, threadRootId: string | null)
     files,
     removeFile: (key: string) => setFiles((list) => list.filter((item) => item.key !== key)),
     addFiles,
+    /** The member changed the text: the others see them typing (not while they edit a sent message). */
+    type: (next: string) => {
+      setDraft(next)
+      if (next.trim() !== '' && mode.kind !== 'edit') ownTyping.typed(conversationId, threadRootId)
+    },
     mode,
     focusRequest,
     reply: (message: MessageRecord, focusDelay = 0) => {
@@ -319,8 +334,7 @@ export function Composer({ state, placeholder, nameOf, alsoSendTo }: { state: Co
         <PasteField onPaste={onPaste}>
           <TextInput
             {...mention.inputProps}
-            value={draft}
-            onChangeText={setDraft}
+            onChangeText={state.type}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             placeholder={placeholder}
@@ -331,7 +345,18 @@ export function Composer({ state, placeholder, nameOf, alsoSendTo }: { state: Co
             numberOfLines={1}
             accessibilityLabel={placeholder}
             className="min-h-10 max-h-40 px-3 py-2 text-[16px] leading-[24px] font-noto text-foreground"
-          />
+          >
+            {/* the text as children, so a mention shows as one, as in the web's box: Orbit's in its own weight */}
+            {mentionSegments(draft, state.mentionPeople, state.channels).map((segment, i) =>
+              segment.mention ? (
+                <RNText key={i} className={`bg-primary/10 text-primary ${segment.mention === 'orbit' ? 'font-noto-semibold' : ''}`}>
+                  {segment.text}
+                </RNText>
+              ) : (
+                segment.text
+              ),
+            )}
+          </TextInput>
         </PasteField>
         <View className="flex-row items-center gap-1 p-1.5">
           <IconButton icon="attach" label="Attach files" size={32} iconSize={20} disabled={mode.kind === 'edit'} onPress={() => setAttachOpen(true)} />
@@ -378,19 +403,8 @@ export function Composer({ state, placeholder, nameOf, alsoSendTo }: { state: Co
         ]}
         onClose={() => setAttachOpen(false)}
       />
-      <EmojiPicker visible={emojiOpen} onPick={(emoji) => setDraft(`${draft}${emoji}`)} onClose={() => setEmojiOpen(false)} />
+      <EmojiPicker visible={emojiOpen} onPick={(emoji) => state.type(`${draft}${emoji}`)} onClose={() => setEmojiOpen(false)} />
       <StickerPicker visible={stickerOpen} klipy={klipy} stickers={stickers} onPick={state.sendPick} onClose={() => setStickerOpen(false)} />
     </View>
   )
-}
-
-/**
- * `expo-paste-input` hands pasted images to JavaScript; React Native's TextInput drops them. It has native code, so
- * Expo Go lacks it: there the field stays a plain TextInput.
- */
-const PasteInput: ComponentType<TextInputWrapperViewProps> | null =
-  requireOptionalNativeModule('ExpoPasteInput') ? (require('expo-paste-input') as typeof import('expo-paste-input')).TextInputWrapper : null
-
-function PasteField({ onPaste, children }: { onPaste: (payload: PasteEventPayload) => void; children: ReactNode }) {
-  return PasteInput ? <PasteInput onPaste={onPaste}>{children}</PasteInput> : children
 }

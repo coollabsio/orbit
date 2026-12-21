@@ -453,6 +453,21 @@ func (s *Store) removeMember(ctx context.Context, workspaceID, membershipID, act
 		"AND revoked_at IS NULL", now, workspaceID, target.userID); err != nil {
 		return err
 	}
+	// The member's private assistant data in this workspace goes with the membership. Their conversations, with
+	// every message and run in them, are only marked deleted long ago: the assistant's hourly purge deletes them in
+	// small batches, so this transaction does not cascade through the whole history under the global write lock.
+	// Nobody sees a deleted conversation.
+	if _, err := tx.ExecContext(ctx, "UPDATE assistant_conversations SET deleted_at = 1 WHERE workspace_id = $1 "+
+		"AND user_id = $2 AND (deleted_at IS NULL OR deleted_at > 1)", workspaceID, target.userID); err != nil {
+		return err
+	}
+	for _, table := range []string{"assistant_memories", "assistant_files",
+		"assistant_automations", "assistant_credentials", "assistant_member_settings"} {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE workspace_id = $1 AND user_id = $2",
+			workspaceID, target.userID); err != nil {
+			return err
+		}
+	}
 	// workspace_export::expire_for_user of this workspace.
 	if _, err := tx.ExecContext(ctx, "UPDATE workspace_exports SET status = 'failed' WHERE requested_by = $1 "+
 		"AND workspace_id = $2 AND status IN ('queued', 'running')", target.userID, workspaceID); err != nil {

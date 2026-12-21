@@ -38,6 +38,7 @@ export function chatBadge(
 export function conversationTitle(conversation: ConversationRecord, people: readonly Person[], userId: string): string {
   if (conversation.kind !== 'dm') return conversation.name
   const nameOf = (id: string) => people.find((person) => person.id === id)?.name ?? 'Unknown'
+  if (conversation.assistant) return 'Orbit'
   if (conversation.self_dm) return `${nameOf(userId)} (you)`
   const peers = conversation.member_ids.filter((id) => id !== userId)
   return peers.length === 0 ? 'Former member' : peers.map(nameOf).join(', ')
@@ -103,12 +104,12 @@ export function chatSections(
   return sections.filter((section) => section.conversations.length > 0)
 }
 
-const MENTION = /<@([^<>\s]+)>|<#([^<>\s]+)>|<!(channel|here)>/g
+const MENTION = /<@([^<>\s]+)>|<#([^<>\s]+)>|<!(channel|here|orbit)>/g
 
 /** Stored body to the text shown: `<@u1>` becomes `@Ada Lovelace`, `<#c1>` becomes `#general`. */
 export function decodeMentions(body: string, people: readonly Person[], conversations: readonly Person[]): string {
   return body.replace(MENTION, (_token, userId?: string, conversationId?: string, global?: string) => {
-    if (global) return `@${global}`
+    if (global) return global === 'orbit' ? '@Orbit' : `@${global}`
     if (userId) return `@${people.find((person) => person.id === userId)?.name ?? 'unknown'}`
     return `#${conversations.find((conversation) => conversation.id === conversationId)?.name ?? 'unknown'}`
   })
@@ -117,6 +118,8 @@ export function decodeMentions(body: string, people: readonly Person[], conversa
 export interface TextPart {
   text: string
   mention: boolean
+  /** `@Orbit`, the assistant: it has its own chip. */
+  orbit?: true
 }
 
 /** As the web's `isMentionBoundary`: a mention ends at the text's end, a space or punctuation. */
@@ -124,10 +127,10 @@ const mentionEnds = (char: string | undefined) => !char || /\s|[.,!?;:()[\]{}"'`
 
 /**
  * Shown text split at the mentions in it, as the web marks them: `@Name` of a person, `#name` of a conversation,
- * `@here` and `@channel`. The longest name wins, so `@Ada Lovelace` beats `@Ada`.
+ * `@here`, `@channel` and `@Orbit`. The longest name wins, so `@Ada Lovelace` beats `@Ada`.
  */
 export function mentionParts(text: string, people: readonly Person[], conversations: readonly Person[]): TextPart[] {
-  const labels = [...people.map((person) => `@${person.name}`), ...conversations.map((conversation) => `#${conversation.name}`), '@here', '@channel']
+  const labels = [...people.map((person) => `@${person.name}`), ...conversations.map((conversation) => `#${conversation.name}`), '@here', '@channel', '@Orbit']
     .filter((label) => label.length > 1)
     .sort((a, b) => b.length - a.length)
   const lower = text.toLowerCase()
@@ -136,18 +139,35 @@ export function mentionParts(text: string, people: readonly Person[], conversati
   let cursor = 0
   while (cursor < text.length) {
     const char = text[cursor]
-    const label = char === '@' || char === '#' ? labels.find((item) => lower.startsWith(item.toLowerCase(), cursor) && mentionEnds(text[cursor + item.length])) : undefined
+    // an "@" inside a word is an address (dev@orbit.test), not a mention
+    const afterWord = cursor > 0 && /[\p{L}\p{N}_.+-]/u.test(text[cursor - 1])
+    const label = (char === '@' || char === '#') && !afterWord ? labels.find((item) => lower.startsWith(item.toLowerCase(), cursor) && mentionEnds(text[cursor + item.length])) : undefined
     if (!label) {
       cursor += 1
       continue
     }
     if (cursor > plain) parts.push({ text: text.slice(plain, cursor), mention: false })
-    parts.push({ text: text.slice(cursor, cursor + label.length), mention: true })
+    parts.push(label === '@Orbit' ? { text: text.slice(cursor, cursor + label.length), mention: true, orbit: true } : { text: text.slice(cursor, cursor + label.length), mention: true })
     cursor += label.length
     plain = cursor
   }
   if (plain < text.length) parts.push({ text: text.slice(plain), mention: false })
   return parts
+}
+
+/** The action of the "Open in assistant" button under an answer of Orbit; its value is the assistant conversation. */
+export const OPEN_ASSISTANT_ACTION = 'orbit_open_assistant'
+
+/** The assistant conversation an answer of Orbit opens, or null (another message, or an integration's button). */
+export function assistantConversationOf(message: Pick<MessageRecord, 'bot' | 'blocks' | 'author_id'>, readerId: string): string | null {
+  // the conversation is the asker's own (the author of Orbit's message): no one else can open it
+  if (message.bot?.kind !== 'assistant' || message.author_id !== readerId) return null
+  for (const block of message.blocks ?? []) {
+    if (block.type !== 'actions') continue
+    const open = block.elements.find((element) => element.action_id === OPEN_ASSISTANT_ACTION && element.value)
+    if (open?.value) return open.value
+  }
+  return null
 }
 
 /** The main list of a conversation holds root messages and system rows; a thread reply only when also sent to the channel. */
@@ -325,7 +345,8 @@ export type MessageAction = 'reply' | 'thread' | 'copy' | 'pin' | 'unpin' | 'unr
 
 /**
  * The web's `actionsFor`: system rows have none; a deleted message keeps "Reply in thread"; edit is for your own text
- * (not a forward, not a sticker or GIF alone); delete for your own message or a moderator. Reactions sit above the list.
+ * (not a forward, not a sticker or GIF alone); delete for your own message (Orbit's answer to you counts) or a moderator.
+ * An integration's message is nobody's own: a moderator deletes it. Reactions sit above the list.
  */
 export function messageActions(
   message: MessageRecord,
@@ -344,8 +365,9 @@ export function messageActions(
   if (!own || message.bot) actions.push('report')
   if (!own && !message.bot) actions.push(options.authorBlocked ? 'unblock' : 'block')
   const stickerOnly = (Boolean(message.sticker_id) || Boolean(message.media)) && message.body === ''
-  if (own && !message.forwarded && !stickerOnly) actions.push('edit')
-  if (own || moderator) actions.push('delete')
+  if (own && !message.bot && !message.forwarded && !stickerOnly) actions.push('edit')
+  const answerToYou = own && message.bot?.kind === 'assistant'
+  if ((own && !message.bot) || answerToYou || moderator) actions.push('delete')
   return actions
 }
 

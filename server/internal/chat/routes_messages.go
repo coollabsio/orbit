@@ -193,6 +193,7 @@ func (h *routes) sendMessage(c *httpx.Ctx) error {
 	if written != nil {
 		PushChatMessage(h.store.db, &written.Value)
 		sendMessageEvents(h, k.workspaceID, &written.Value)
+		callAssistant(h.store.db, k.workspaceID, &written.Value)
 	}
 	return err
 }

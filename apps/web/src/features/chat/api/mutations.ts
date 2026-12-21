@@ -300,6 +300,11 @@ export function useOpenDm() {
   return useChatMutation((client, userIds: string[]) => client.openDm(userIds))
 }
 
+/** Resolves with the user's DM with Orbit, made on first use. */
+export function useOpenOrbitDm() {
+  return useChatMutation((client, _input: void) => client.openOrbitDm())
+}
+
 export function useCreateCategory() {
   return useChatMutation((client, name: string) => client.createCategory(name))
 }
