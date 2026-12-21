@@ -665,6 +665,10 @@ func (r *Runner) execute(ctx context.Context, st *runState, p *apitokens.Princip
 		}
 		return &pendingCall{ID: c.ID, Name: c.Name, Kind: kindInput, Hash: inputHash(c.Input), Input: c.Input}
 	case DecidePark:
+		if err := r.store.checkAutomationCall(ctx, p, c.Name, c.Input); err != nil {
+			toolError(emit, c.ID, err.Error())
+			return nil
+		}
 		approval := id.New().String()
 		emit(wire.Chunk{Type: wire.ChunkToolApprovalRequest, ToolCallID: c.ID, ApprovalID: approval})
 		return &pendingCall{ID: c.ID, Name: c.Name, Kind: kindApproval, Hash: inputHash(c.Input), ApprovalID: approval,

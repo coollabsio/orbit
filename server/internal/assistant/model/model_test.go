@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -316,5 +317,48 @@ func TestStepWaitsLongerForTheFirstChunk(t *testing.T) {
 	if _, err := m.Step(context.Background(), Request{System: "You are Orbit.", Messages: []wire.Message{userMessage(t, "hi")}},
 		func(wire.Chunk) {}); err != nil {
 		t.Fatalf("err = %v, want the answer", err)
+	}
+}
+
+// The provider gets each tool's whole input schema: a model that cannot see a tool's required fields guesses them
+// one by one.
+func TestProviderGetsTheToolSchemas(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		config func(url string) Config
+		body   string
+	}{
+		{"anthropic", func(url string) Config {
+			return Config{Provider: Anthropic, BaseURL: url, APIKey: "k", Model: "claude-test"}
+		}, anthropicToolStream},
+		{"openai_compatible", func(url string) Config {
+			return Config{Provider: OpenAICompatible, BaseURL: url, APIKey: "k", Model: "m"}
+		}, openAIToolStream},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var sent []byte
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				sent, _ = io.ReadAll(r.Body)
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			t.Cleanup(server.Close)
+			m, err := Open(tc.config(server.URL))
+			if err != nil {
+				t.Fatal(err)
+			}
+			tool := Tool{Name: "create_automation", Description: "Create an automation.", InputSchema: json.RawMessage(
+				`{"type":"object","additionalProperties":false,"required":["name","schedule"],"properties":{` +
+					`"name":{"type":"string","description":"A short name."},"schedule":{"type":"string"}}}`)}
+			if _, err := m.Step(context.Background(), Request{System: "s", Messages: []wire.Message{userMessage(t, "hi")},
+				Tools: []Tool{tool}}, func(wire.Chunk) {}); err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{`"required":["name","schedule"]`, `"A short name."`} {
+				if !strings.Contains(string(sent), want) {
+					t.Errorf("the request has no %s: %s", want, sent)
+				}
+			}
+		})
 	}
 }

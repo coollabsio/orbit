@@ -112,3 +112,43 @@ func (s *Store) memberZone(ctx context.Context, ws, user id.ID) (string, error) 
 	}
 	return f.TimeZone, nil
 }
+
+// checkAutomationCall refuses before the approval an automation call that saving would refuse: a bad name,
+// instruction, schedule or time zone, or an automation that is not the member's. The member then never approves a
+// change that fails. The time zone a call leaves out is the member's own, read when it runs.
+func (s *Store) checkAutomationCall(ctx context.Context, p *apitokens.Principal, tool string, input json.RawMessage) error {
+	switch tool {
+	case ToolCreateAutomation:
+		var in AutomationInput
+		if err := json.Unmarshal(input, &in); err != nil {
+			return errors.New("invalid arguments")
+		}
+		if in.Timezone == nil || *in.Timezone == "" {
+			utc := "UTC"
+			in.Timezone = &utc
+		}
+		if in.Name == nil || in.Instruction == nil || in.Schedule == nil {
+			return errors.New("An automation needs a name, an instruction and a schedule.")
+		}
+		a := Automation{Enabled: true}
+		return automationError(a.apply(in, time.Now()))
+	case ToolUpdateAutomation:
+		var in struct {
+			AutomationID string `json:"automation_id"`
+			AutomationInput
+		}
+		if err := json.Unmarshal(input, &in); err != nil {
+			return errors.New("invalid arguments")
+		}
+		automation, err := id.Parse(in.AutomationID)
+		if err != nil {
+			return automationError(ErrNotFound)
+		}
+		a, err := s.GetAutomation(ctx, p.WorkspaceID, p.ActorID, automation)
+		if err != nil {
+			return automationError(err)
+		}
+		return automationError(a.apply(in.AutomationInput, time.Now()))
+	}
+	return nil
+}

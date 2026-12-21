@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/coollabsio/orbit/server/internal/assistant/model"
+	"github.com/coollabsio/orbit/server/internal/assistant/wire"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
+	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/testdb"
 )
 
@@ -175,6 +177,34 @@ func TestCreateAutomationTool(t *testing.T) {
 		}
 		if !strings.Contains(string(tool.Output), `"schedule_text":"Mondays at 9:00 (Berlin time)"`) {
 			t.Errorf("output = %s", tool.Output)
+		}
+	})
+}
+
+// An automation the member could not save waits for no approval: the model reads what is wrong at once, so the
+// member never approves a schedule that then fails.
+func TestInvalidAutomationIsRefusedBeforeApproval(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0,
+			model.FakeStep{Calls: []model.ToolCall{
+				fakeCall("c1", ToolCreateAutomation, `{"name":"probe","instruction":"test","schedule":"bad"}`),
+				fakeCall("c2", ToolCreateAutomation, `{"name":"Weekly","instruction":"Sum up","schedule":"0 9 * * 1","timezone":"Mars/Olympus"}`),
+				fakeCall("c3", ToolUpdateAutomation, `{"automation_id":"nope","enabled":false}`),
+				fakeCall("c4", ToolUpdateAutomation, fmt.Sprintf(`{"automation_id":%q,"name":"   "}`, id.New())),
+			}},
+			model.FakeStep{Text: "Those failed."})
+		run := h.run(h.start("Make an automation", nil))
+		if run.Status != RunDone {
+			t.Fatalf("run = %+v", run)
+		}
+		parts := toolParts(h.answer())
+		for callID, want := range map[string]string{
+			"c1": "Check the schedule", "c2": "time zone", "c3": "There is no such automation.", "c4": "There is no such automation.",
+		} {
+			tool := parts[callID]
+			if tool.State != wire.ToolOutputError || tool.ErrorText == nil || !strings.Contains(*tool.ErrorText, want) {
+				t.Errorf("%s = %s %v, want an error with %q", callID, tool.State, tool.ErrorText, want)
+			}
 		}
 	})
 }
