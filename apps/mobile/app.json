@@ -141,6 +141,9 @@
       ],
       "expo-dev-client"
     ],
-    "backgroundColor": "#0a0a0a"
+    "backgroundColor": "#0a0a0a",
+    "extra": {
+      "pushRelayUrl": "https://push.orbit.so"
+    }
   }
 }

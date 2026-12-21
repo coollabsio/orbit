@@ -111034,42 +111034,38 @@
       "ApnsDeviceBody": {
         "type": "object",
         "required": [
-          "token",
-          "environment",
+          "device",
+          "device_key",
           "label"
         ],
         "properties": {
-          "environment": {
-            "$ref": "#/components/schemas/ApnsEnvironment",
-            "description": "`sandbox` for a development build, `production` for the App Store and TestFlight."
+          "device": {
+            "type": "string",
+            "description": "The sealed device blob that the push relay gave the app: base64url, at most 2048 characters."
+          },
+          "device_key": {
+            "type": "string",
+            "description": "The push relay's key of the device: 64 hex characters, the same for each registration of one phone."
           },
           "label": {
             "type": "string",
             "description": "What the list of devices shows, e.g. \"iPhone · iOS 26.1\"."
-          },
-          "token": {
-            "type": "string",
-            "description": "The APNs device token of the app, hex."
           }
         },
         "additionalProperties": false
       },
       "ApnsDeviceRecord": {
         "type": "object",
-        "description": "A phone the user gets pushes on through APNs.",
+        "description": "A phone the user gets native iOS pushes on, through the push relay.",
         "required": [
           "id",
           "label",
-          "environment",
           "created_at"
         ],
         "properties": {
           "created_at": {
             "type": "string",
             "format": "date-time"
-          },
-          "environment": {
-            "$ref": "#/components/schemas/ApnsEnvironment"
           },
           "id": {
             "type": "string"
@@ -111078,14 +111074,6 @@
             "type": "string"
           }
         }
-      },
-      "ApnsEnvironment": {
-        "type": "string",
-        "description": "Which APNs a device token belongs to: `sandbox` for development builds, `production` for the\nApp Store and TestFlight.",
-        "enum": [
-          "production",
-          "sandbox"
-        ]
       },
       "AsanaImport": {
         "type": "object",

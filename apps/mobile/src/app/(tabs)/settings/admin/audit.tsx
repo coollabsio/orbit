@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 
+import { sessionHeaders } from '../../../../data/accounts'
 import { AdminShell, Badge, Note, SettingsCard, SettingsRow } from '../../../../components/settings/Shell'
 import { openFile } from '../../../../components/tasks/files'
 import { AUDIT_EXPORT_PATH, auditActor } from '../../../../data/admin-api'
@@ -21,7 +22,7 @@ export default function AdminAuditScreen() {
   const exportCsv = () => {
     setExporting(true)
     setExportError(null)
-    openFile(`${session.server}${AUDIT_EXPORT_PATH}`, 'orbit-audit.csv', session.token)
+    openFile(`${session.server}${AUDIT_EXPORT_PATH}`, 'orbit-audit.csv', sessionHeaders(session))
       .catch((error: unknown) => setExportError(errorMessage(error)))
       .finally(() => setExporting(false))
   }

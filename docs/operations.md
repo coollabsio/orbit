@@ -43,11 +43,7 @@ Orbit reads its configuration only from environment variables that start with `O
 | `ORBIT_TRIAL_TASKS` | `50` | The most tasks (not counting the trash) a workspace holds during its trial. A whole number, 0 or more. Only with `ORBIT_CLOUD=true`. |
 | `ORBIT_TRIAL_PAGES` | `20` | The most pages (not counting the trash) a workspace holds during its trial. A whole number, 0 or more. Only with `ORBIT_CLOUD=true`. |
 | `ORBIT_TRIAL_MEMBERS` | `3` | The most members, pending invitations included, a workspace holds during its trial. A whole number, 1 or more (the owner counts). Only with `ORBIT_CLOUD=true`. |
-| `ORBIT_APNS_KEY` | none (iOS pushes off) | The text of the APNs auth key (`AuthKey_<key id>.p8`, PEM) from the Apple developer account, for native iOS push notifications. Set it with `ORBIT_APNS_KEY_ID` and `ORBIT_APNS_TEAM_ID`. See [iOS push notifications (APNs)](#ios-push-notifications-apns). |
-| `ORBIT_APNS_KEY_FILE` | none | The path of a file that contains the APNs key, instead of `ORBIT_APNS_KEY`. Do not set both. |
-| `ORBIT_APNS_KEY_ID` | none | The 10-character key ID of the APNs key. |
-| `ORBIT_APNS_TEAM_ID` | none | The 10-character team ID of the Apple developer account. |
-| `ORBIT_APNS_TOPIC` | `io.coollabs.orbit` | The bundle ID of the iOS app. |
+| `ORBIT_PUSH_RELAY_URL` | `https://push.orbit.so` | The push relay that sends native iOS push notifications to the Orbit app. `off` stops native iOS push. See [iOS push notifications](#ios-push-notifications). |
 | `ORBIT_FCM_SERVICE_ACCOUNT` | none (Android pushes off) | The JSON key of a Google service account of the Firebase project, for native Android push notifications. See [Android push notifications (FCM)](#android-push-notifications-fcm). |
 | `ORBIT_FCM_SERVICE_ACCOUNT_FILE` | none | The path of a file that contains the service account key, instead of `ORBIT_FCM_SERVICE_ACCOUNT`. Do not set both. |
 
@@ -184,7 +180,7 @@ Do not attempt automatic repair. Verify a known-good backup, restore it with the
 
 ## A background service fails
 
-Retention, reconciliation, scheduler, or integrity supervision failure cancels normal serving. Weekly integrity checks and retention use durable schedules, so an overdue run is materialized immediately after restart. Backups are manual. The process stops accepting HTTP and tells workers to stop claiming jobs immediately, then bounds the combined drain to 30 seconds. Fix the reported database or storage condition, verify backups, and restart. Durable job leases recover after expiry; do not edit the jobs table.
+Retention, reconciliation, scheduler, or integrity supervision failure cancels normal serving. Weekly integrity checks and retention use durable schedules, so an overdue run is materialized immediately after restart. Scheduled backups (job kind `backup.scheduled`) also use a durable schedule. They are off by default. Turn them on in **Admin → Storage** (hourly or daily) or with `ORBIT_AUTOMATIC_BACKUPS`. You can still make a manual backup at any time, with **Create backup now** on the Admin Backups page or with `orbit backup create`. Each backup is verified before it is published, and goes to S3 when backups in S3 are on. A failed scheduled backup does not stop the server. It opens an admin alert, and the next good backup closes it. When a supervision failure stops the server, the process stops accepting HTTP and tells workers to stop claiming jobs immediately, then bounds the combined drain to 30 seconds. Fix the reported database or storage condition, verify backups, and restart. Durable job leases recover after expiry; do not edit the jobs table.
 
 ## Restore rollback or ownership error
 
@@ -245,27 +241,42 @@ Saved secrets (the SMTP password, GitHub App keys, Notion and Asana import token
 
 Older versions created an `app.key` file beside the SQLite database. If that file still exists, Orbit starts only when `ORBIT_APP_KEY` holds the same key. Set `ORBIT_APP_KEY` to the contents of the file, start Orbit, and then you can delete the file.
 
-## iOS push notifications (APNs)
+## iOS push notifications
 
-Browsers get Web Push without any setup. The iOS app gets notifications through Apple's push service (APNs) only when the server has an APNs auth key.
+Browsers get Web Push without any setup. The iOS app gets native notifications on every Orbit server, also on a self-hosted server, with no setup. The server sends them through the push relay at `https://push.orbit.so`. The relay holds the coollabs APNs key and sends each push to Apple (APNs).
 
-The Orbit app in the App Store accepts pushes only from coollabs' APNs key, so for now native push works only on Orbit Cloud (`app.orbit.so`). On a self-hosted server, the app says that this server does not send notifications to the app. People on an iPhone can still get notifications: open Orbit in Safari, add it to the Home Screen (iOS 16.4 or later), and turn on notifications there (Web Push). The steps below are for Orbit Cloud, or for a self-hosted server with its own build of the app (another bundle ID):
+The app registers with the relay. The relay gives the app a sealed device value and a device key, and the app gives them to the server (`POST /api/v1/push/apns`). The server cannot read the device token in the sealed value. It keeps one row per device key. Thus a phone is one row, and the row moves to the person who signs in on the phone last.
 
-1. In the Apple developer account, open **Certificates, Identifiers & Profiles → Keys**, create a key with **Apple Push Notifications service (APNs)**, and download `AuthKey_<key id>.p8` (Apple lets you download it once).
-2. Set `ORBIT_APNS_KEY_FILE` to the path of that file (or `ORBIT_APNS_KEY` to its text), `ORBIT_APNS_KEY_ID` to the key ID and `ORBIT_APNS_TEAM_ID` to the team ID. Set `ORBIT_APNS_TOPIC` only for a build with another bundle ID.
-3. Restart Orbit. `orbit config show` lists the APNs variables (the key redacted). Orbit does not start when the key is not a `.p8` key, or when only some of the three variables are set.
+**Privacy:** the title and the body of each notification go through the coollabs relay to Apple. They can be a chat message, a task title or a sender name. The relay does not store them and does not log them. To stop this, set `ORBIT_PUSH_RELAY_URL=off`. Then the app's registration answers `503 push_not_configured`, and Web Push works as before. People on an iPhone can then get notifications from Orbit in Safari: add it to the Home Screen (iOS 16.4 or later), and turn on notifications there.
 
-One key sends to both APNs hosts: the app tells the server whether its device token is for `production` (App Store and TestFlight) or `sandbox` (development builds). Without a key, the app's registration (`POST /api/v1/push/apns`) answers `503 push_not_configured`, and Web Push works as before.
+A phone gets pushes like a browser: only while the session that registered it is valid, and not while the person is active in an open tab or in the app (its live connection). Revoking or deleting the session stops them. When the relay answers `410 device_gone` (APNs does not take the token) or `400 bad_request` (the relay's seal key changed), the server removes the phone. The app registers it again when it starts. When the relay is busy (`503`) or does not answer in 10 seconds, the server sends once more. Other refusals (for example `429` for too many pushes, or `502` for an APNs refusal) are logged as `APNs push not sent` and keep the phone.
 
-**Calls ring the iPhone** with the same key: the app registers a second token for VoIP pushes (`POST /api/v1/push/voip`, no notification permission needed), and a DM call sends it a VoIP push (topic `<ORBIT_APNS_TOPIC>.voip`), which shows the system call screen also when the app is closed or the phone is locked. The ring's end goes the same way. The App ID needs the Push Notifications capability (as for alerts); VoIP pushes need nothing else with a token-based `.p8` key. People turn ringing off with the **Calls** switch in their notification settings; Do not disturb stops it too. Apple does not allow CallKit in China: leave mainland China out of the app's App Store regions.
+**Calls ring the iPhone** through the same relay: the app registers its VoIP token with the relay too (`POST /api/v1/push/voip`, no notification permission needed), and a DM call sends it a VoIP push (topic `<ORBIT_APNS_TOPIC>.voip`), which shows the system call screen also when the app is closed or the phone is locked. The ring's end goes the same way. The relay's App ID needs the Push Notifications capability; VoIP pushes need nothing else with a token-based `.p8` key. People turn ringing off with the **Calls** switch in their notification settings; Do not disturb stops it too. Apple does not allow CallKit in China: leave mainland China out of the app's App Store regions.
 
-A phone gets pushes like a browser: only while the session that registered it is valid, and not while the person is active in an open tab or in the app (its live connection). Revoking or deleting the session stops them. APNs answers for a token that is no longer valid (`410`, `BadDeviceToken`, `DeviceTokenNotForTopic`) remove the phone; the app registers it again when it starts. Other refusals (for example `403 InvalidProviderToken` for a wrong key ID or team ID) are logged as `APNs push not sent` and keep the phone.
+### Your own app build
+
+The coollabs relay sends only to the Orbit app from the App Store. If you ship your own build of the app (another bundle ID), run your own relay with your own APNs key, build the app with your relay URL, and set `ORBIT_PUSH_RELAY_URL` on the server to that URL.
+
+The relay is a command of the same binary and image: `orbit push-relay`. It opens no database and needs no volume. Run one replica, because it keeps its rate limits in memory. Its variables:
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `ORBIT_PUSH_RELAY_SEAL_KEY` | yes | Base64 of 32 random bytes, for example from `openssl rand -base64 32`. If you change it, every phone must register again. |
+| `ORBIT_APNS_KEY` or `ORBIT_APNS_KEY_FILE` | yes | The text of the APNs auth key (`AuthKey_<key id>.p8`, PEM), or the path of the file. In the Apple developer account, open **Certificates, Identifiers & Profiles → Keys** and create a key with **Apple Push Notifications service (APNs)**. |
+| `ORBIT_APNS_KEY_ID` | yes | The 10-character key ID of the APNs key. |
+| `ORBIT_APNS_TEAM_ID` | yes | The 10-character team ID of the Apple developer account. |
+| `ORBIT_APNS_TOPIC` | no | The bundle ID of your app. Default: `io.coollabs.orbit`. |
+| `ORBIT_PUSH_RELAY_ADDR` | no | The listen address. Default: `:8080`. |
+| `ORBIT_PUSH_RELAY_TRUST_PROXY` | no | `1`: take the client IP address from the last `X-Forwarded-For` entry, for the registration limit. Set it only behind a reverse proxy. |
+| `ORBIT_PUSH_RELAY_CLIENT_IP_HEADER` | no | The header that has the client IP address, for example `CF-Connecting-IP` behind Cloudflare. |
+
+The Orbit server ignores the `ORBIT_APNS_*` variables. If they are set on the server, `orbit serve` and `orbit config check` show a warning.
 
 ## Android push notifications (FCM)
 
 The Android app gets notifications through Firebase Cloud Messaging (FCM HTTP v1) only when the server has a service account key of the Firebase project. The server sends to FCM directly. It does not use the Expo push service.
 
-The app and the server must use the same Firebase project: the app gets its token from the project in its `google-services.json` (see "Android push (FCM)" in `apps/mobile/README.md`). On a self-hosted server with the Orbit app from Google Play, native push does not work for the same reason as on iOS. Android users can still turn on notifications in Orbit in Chrome (Web Push).
+The app and the server must use the same Firebase project: the app gets its token from the project in its `google-services.json` (see "Android push (FCM)" in `apps/mobile/README.md`). On a self-hosted server with the Orbit app from Google Play, native push does not work: only coollabs' Firebase project can send to that app, and the push relay does not send to Android yet. Android users can still turn on notifications in Orbit in Chrome (Web Push).
 
 **Calls ring Android phones** with the same service account: a DM call sends the phone a high-priority FCM data message, and the app shows the system call screen (Jetpack Core-Telecom) also when it is closed or the phone is locked. Only app builds that ring register for it (`rings` on `POST /api/v1/push/fcm`), and only when notifications are allowed. Declining on a phone whose app does not run posts a one-call token to `POST /api/v1/call-rings/{call_id}/decline` (no session; the token is an HMAC under `ORBIT_APP_KEY`), so `ORBIT_PUBLIC_ORIGIN` must be the address phones reach. The **Calls** switch and Do not disturb stop these rings as on iOS.
 
@@ -501,7 +512,7 @@ The root user saves an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO, …) 
 
 - **Files in S3**: all uploaded files (task and comment attachments, doc and chat files, custom emoji, stickers, mail attachments, profile pictures). New files go to the bucket, and existing files move there in the background (the page shows how many are left). Turning it off moves them back to this server. Uploads are still staged on the local disk first. The bucket can be removed only when no attachment file is left in it.
 - **Backups in S3**: each new backup is uploaded to `backups/snapshots/{id}/` in the bucket (manifest last) and removed from this server. The Backups page lists local and S3 backups; download and restore fetch an S3 backup into `<backups>/downloads/` and verify its checksums first. Pre-migration backups stay local.
-- **Automatic backups**: off, every hour or every day. Retention keeps the newest backup of each of the last 7 days and 4 weeks, local and in S3.
+- **Automatic backups**: off (the default), every hour or every day. `ORBIT_AUTOMATIC_BACKUPS` can set it instead. After each new backup, manual or automatic, retention keeps the backups of the last 24 hours (up to 24), the newest backup of each of the last 7 days, and the newest of each of the last 4 weeks, local and in S3. Pre-migration backups are not part of retention.
 
 With attachments in S3, a backup holds the database (and the files still on this server), not the bucket's files. So Orbit does not delete an unused file from the bucket at once: it keeps it 40 days, longer than any kept backup, so a restored older database still finds its files.
 

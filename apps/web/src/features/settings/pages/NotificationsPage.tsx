@@ -177,7 +177,7 @@ function OtherDevices() {
   return (
     <FieldGrid>
       <Field>
-        <FieldLabel htmlFor="away-minutes" className="items-center gap-1.5">Notify my other devices when this window is out of focus for <InfoTip text="Before that, only this device notifies you. A closed or idle Orbit always notifies your other devices." /></FieldLabel>
+        <FieldLabel htmlFor="away-minutes" className="items-center gap-1.5">Notify my other devices when this window is out of focus for <InfoTip text="Before that, only this device notifies you. Then your other devices also get the notifications that came after you left this window. A closed or idle Orbit always notifies your other devices." /></FieldLabel>
         <Select items={AWAY_OPTIONS} value={String(minutes)} onValueChange={(value) => setMinutes(Number(value))}>
           <SelectTrigger id="away-minutes">
             <SelectValue />

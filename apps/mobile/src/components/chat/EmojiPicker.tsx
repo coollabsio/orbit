@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Image, Modal, Platform, Pressable, SectionList, useWindowDimensions, View } from 'react-native'
+import { Image, Platform, Pressable, SectionList, useWindowDimensions, View } from 'react-native'
+import { Modal } from '../../ui/Modal'
 import { NativeText, TextInput } from '../../ui/scaled'
 
 import { customEmojiName, type EmojiEntry, searchEmoji } from '../../data/chat'

@@ -217,34 +217,27 @@ export type ApiTokenScope = 'tasks:read' | 'tasks:write' | 'tasks:import' | 'doc
 
 export type ApnsDeviceBody = {
     /**
-     * `sandbox` for a development build, `production` for the App Store and TestFlight.
+     * The sealed device blob that the push relay gave the app: base64url, at most 2048 characters.
      */
-    environment: ApnsEnvironment;
+    device: string;
+    /**
+     * The push relay's key of the device: 64 hex characters, the same for each registration of one phone.
+     */
+    device_key: string;
     /**
      * What the list of devices shows, e.g. "iPhone · iOS 26.1".
      */
     label: string;
-    /**
-     * The APNs device token of the app, hex.
-     */
-    token: string;
 };
 
 /**
- * A phone the user gets pushes on through APNs.
+ * A phone the user gets native iOS pushes on, through the push relay.
  */
 export type ApnsDeviceRecord = {
     created_at: string;
-    environment: ApnsEnvironment;
     id: string;
     label: string;
 };
-
-/**
- * Which APNs a device token belongs to: `sandbox` for development builds, `production` for the
- * App Store and TestFlight.
- */
-export type ApnsEnvironment = 'production' | 'sandbox';
 
 /**
  * An Asana import. Never contains the token.

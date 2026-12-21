@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Modal, ScrollView, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
+import { Modal } from '../../ui/Modal'
 import { TextInput } from '../../ui/scaled'
 
 import type { PageThread } from '../../data/docs-api'

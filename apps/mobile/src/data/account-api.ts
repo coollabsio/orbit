@@ -260,20 +260,19 @@ export async function removePushDevice(client: OrbitClient, id: string): Promise
 export interface ApnsDevice {
   id: string
   label: string
-  environment: ApnsEnvironment
   created_at: string
 }
 
-/** `sandbox` for a development build, `production` for TestFlight and the App Store. */
-export type ApnsEnvironment = 'production' | 'sandbox'
-
-/** Adds this device, or updates it when the server knows the token. It stops with the session. */
-export async function registerApnsDevice(client: OrbitClient, body: { token: string; environment: ApnsEnvironment; label: string }): Promise<ApnsDevice> {
+/**
+ * Adds this device, or updates it when the server knows it. `device` and `device_key` come from the push relay
+ * (`push-relay.ts`): the server never sees the APNs token. It stops with the session.
+ */
+export async function registerApnsDevice(client: OrbitClient, body: { device: string; device_key: string; label: string }): Promise<ApnsDevice> {
   return (await client.post<{ 200: ApnsDevice }, unknown, true>({ url: '/api/v1/push/apns', body, headers: { 'Content-Type': 'application/json' }, throwOnError: true })).data
 }
 
-/** Registers this iPhone's VoIP token: DM calls ring it through the system call screen. */
-export async function registerVoipDevice(client: OrbitClient, body: { token: string; environment: ApnsEnvironment; label: string }): Promise<ApnsDevice> {
+/** Registers this iPhone's VoIP token, sealed by the push relay: DM calls ring it through the system call screen. */
+export async function registerVoipDevice(client: OrbitClient, body: { device: string; device_key: string; label: string }): Promise<ApnsDevice> {
   return (await client.post<{ 200: ApnsDevice }, unknown, true>({ url: '/api/v1/push/voip', body, headers: { 'Content-Type': 'application/json' }, throwOnError: true })).data
 }
 
@@ -324,7 +323,7 @@ export async function sendTestPush(client: OrbitClient): Promise<number> {
   return (await sendTestPushRequest({ client, throwOnError: true })).data.sent
 }
 
-/** 503 `push_not_configured`: the server has no APNs key (iOS) or no FCM service account (Android). */
+/** 503 `push_not_configured`: the server has the push relay off (iOS) or no FCM service account (Android). */
 export const pushNotConfigured = (error: unknown) => error instanceof ApiProblem && error.code === 'push_not_configured'
 
 /** The web's `ago`: `just now`, `5m ago`, then `on Sep 4`. */

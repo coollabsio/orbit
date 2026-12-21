@@ -3,7 +3,7 @@ import { NotoSans_400Regular } from '@expo-google-fonts/noto-sans/400Regular'
 import { NotoSans_500Medium } from '@expo-google-fonts/noto-sans/500Medium'
 import { NotoSans_600SemiBold } from '@expo-google-fonts/noto-sans/600SemiBold'
 import { NotoSans_700Bold } from '@expo-google-fonts/noto-sans/700Bold'
-import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, QueryClientProvider } from '@tanstack/react-query'
 import { DarkTheme, DefaultTheme, type ErrorBoundaryProps, SplashScreen, Stack, ThemeProvider, usePathname } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import * as SystemUI from 'expo-system-ui'
@@ -14,16 +14,18 @@ import { AppState, View } from 'react-native'
 import { NoWorkspace } from '../components/NoWorkspace'
 import { CallLayer } from '../calls/CallProvider'
 import { OrbitProvider } from '../orbit-context'
-import { SessionProvider, useSession } from '../session-context'
+import { accountKey, serverHost, type StoredSession } from '../data/accounts'
+import { newQueryClient, SessionProvider, useSession } from '../session-context'
 import { fonts, loadAppearance, palettes, setOpenPage, type Theme, useFont, useOpenSection } from '../theme'
 import { type FontChoice, fontFace } from '../theme/typography'
 import { AppColorScope, partScreenLayout, useAppPalette } from '../theme/ColorScope'
 import { Button, EmptyState, OrbitLoader, Text } from '../ui'
+import { LoadingView } from '../ui/StateView'
 
 void SplashScreen.preventAutoHideAsync()
 
-// Live sockets keep the data fresh; a refetch on every mount would only repeat it.
-const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } })
+// the signed-out screens; each signed-in account has its own (`SessionState.queries`)
+const queryClient = newQueryClient()
 
 // React Native has no window focus: coming back to the foreground refetches stale queries.
 focusManager.setEventListener((setFocused) => {
@@ -84,7 +86,10 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const theme: Theme = { fonts, scheme: palette.scheme, colors: { ...palettes[palette.scheme], ...palette.colors } }
   const font = useFont()
   const [schemeLoaded, setSchemeLoaded] = useState(false)
-  const ready = fontsReady && schemeLoaded && state.status !== 'loading'
+  // the splash screen stays up until the first session check ends; a later one (another account opens) shows a loader
+  const [launched, setLaunched] = useState(false)
+  const ready = fontsReady && schemeLoaded && (launched || state.status !== 'loading')
+  if (ready && !launched) setLaunched(true)
 
   useEffect(() => {
     void loadAppearance().finally(() => setSchemeLoaded(true))
@@ -124,10 +129,11 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
         <Stack.Screen name="chat/threads" />
         <Stack.Screen name="chat/browse" />
         <Stack.Screen name="call" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
-        <Stack.Screen name="search" options={{ animation: 'fade' }} />
+        <Stack.Screen name="search" options={{ animation: 'none' }} />
         <Stack.Screen name="mail/compose" options={{ presentation: 'fullScreenModal' }} />
         {/* a pull request opens over the tab it came from (chat, inbox, a task), like the web's overlay */}
         <Stack.Screen name="pulls" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="add-account" options={{ presentation: 'modal' }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" options={{ animation: 'none' }} />
@@ -139,7 +145,20 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
     <AppColorScope>
       <ThemeProvider value={navigationTheme(theme, font)}>
         <OpenPage />
-        {state.status === 'offline' ? <SessionOffline server={state.session.server} /> : signedIn ? <OrbitProvider noWorkspace={<NoWorkspace />}><CallLayer>{stack}</CallLayer></OrbitProvider> : stack}
+        {state.status === 'loading' ? (
+          <LoadingView />
+        ) : state.status === 'offline' ? (
+          <SessionOffline session={state.session} />
+        ) : state.status === 'signed_in' ? (
+          // a new account starts a new tree: its own cache, its own workspace choice, its screens from the start
+          <QueryClientProvider key={accountKey(state.session)} client={state.queries}>
+            <OrbitProvider noWorkspace={<NoWorkspace />}>
+              <CallLayer>{stack}</CallLayer>
+            </OrbitProvider>
+          </QueryClientProvider>
+        ) : (
+          stack
+        )}
       </ThemeProvider>
     </AppColorScope>
   )
@@ -164,8 +183,11 @@ function OpenPage() {
 }
 
 /** The saved session could not be checked at launch (offline, a server error): the user stays signed in. */
-function SessionOffline({ server }: { server: string }) {
-  const { retry, signOut } = useSession()
+function SessionOffline({ session }: { session: StoredSession }) {
+  const { retry, signOut, accounts, switchAccount } = useSession()
+  const server = session.server
+  // another saved account may be on a server that answers
+  const others = accounts.filter((account) => accountKey(account) !== accountKey(session))
   const [retrying, setRetrying] = useState(false)
   return (
     // the web's `OrbitUnavailable`: the pixel "O" loader, why, and Retry
@@ -175,7 +197,7 @@ function SessionOffline({ server }: { server: string }) {
         <View className="items-center gap-1.5">
           <Text className="text-center font-noto-semibold text-[18px] leading-[28px]">Orbit is unavailable</Text>
           <Text className="text-center text-[14px] leading-[22.4px] text-muted-foreground">
-            {`${server.replace(/^https?:\/\//, '')} could not verify this session. Check your connection and retry.`}
+            {`${serverHost(server)} could not verify this session. Check your connection and retry.`}
           </Text>
         </View>
         <View className="items-center gap-2">
@@ -184,6 +206,9 @@ function SessionOffline({ server }: { server: string }) {
             void retry().finally(() => setRetrying(false))
           }} />
           <Button label="Sign out" variant="ghost" muted onPress={() => void signOut()} />
+          {others.map((account) => (
+            <Button key={accountKey(account)} label={`Switch to ${account.email ?? serverHost(account.server)}`} variant="ghost" muted onPress={() => void switchAccount(accountKey(account))} />
+          ))}
         </View>
       </View>
     </View>

@@ -6,6 +6,7 @@ import { chatBadge, type Person } from './data/chat'
 import { keys } from './data/keys'
 import type { MentionTarget } from './data/mentions'
 import * as api from './data/orbit'
+import { getSavedView, listSavedViews } from './data/saved-views'
 import * as taskApi from './data/task-api'
 import { useOrbit } from './orbit-context'
 
@@ -32,6 +33,17 @@ export function useStatuses(enabled = true) {
 export function useTasks(view?: string) {
   const { client, workspaceId } = useOrbit()
   return useQuery({ queryKey: view ? keys.taskView(workspaceId, view) : keys.tasks(workspaceId), queryFn: () => api.tasks(client, workspaceId, view) })
+}
+
+/** The saved task views the user can see (the web's Views page). */
+export function useSavedViews(enabled = true) {
+  const { client, workspaceId } = useOrbit()
+  return useQuery({ queryKey: keys.savedViews(workspaceId), queryFn: () => listSavedViews(client, workspaceId), enabled })
+}
+
+export function useSavedView(viewId: string | undefined) {
+  const { client, workspaceId } = useOrbit()
+  return useQuery({ queryKey: keys.savedView(workspaceId, viewId ?? ''), queryFn: () => getSavedView(client, workspaceId, viewId ?? ''), enabled: Boolean(viewId) })
 }
 
 export function useLabels() {

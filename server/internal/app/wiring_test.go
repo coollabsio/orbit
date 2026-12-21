@@ -52,6 +52,7 @@ var settable = map[string]func() any{
 	"chat.RingCall":                    func() any { return chat.RingCall },
 	"chat.StopRing":                    func() any { return chat.StopRing },
 	"chat.CheckRingToken":              func() any { return chat.CheckRingToken },
+	"chat.PushHeld":                    func() any { return chat.PushHeld },
 	"collab.ProjectPage":               func() any { return collab.ProjectPage },
 	"collab.ProjectTask":               func() any { return collab.ProjectTask },
 }

@@ -98,12 +98,11 @@ type callDecline struct {
 // apnsCallMessage is the VoIP push of a ring or of its end. The phone reports each one to CallKit before anything
 // else, so a ring expires with the ring, and an end soon after.
 func apnsCallMessage(push CallPush) ApnsMessage {
-	payload, _ := jsonx.Marshal(map[string]any{"aps": map[string]any{}, "orbit": push})
 	expiresAt := push.RingUntil / 1000
 	if push.Kind == CallEnd {
 		expiresAt = timestamp.Now().Int64()/1000 + ringEndSeconds
 	}
-	return ApnsMessage{Payload: payload, PushType: ApnsVoip, ExpiresAt: &expiresAt}
+	return ApnsMessage{Call: &push, ExpiresAt: expiresAt}
 }
 
 // keptSeconds is how long a push service keeps a ring (while it rings, at least a second) or its end.
@@ -283,7 +282,7 @@ func (s *Service) sendCall(ctx context.Context, userID id.ID, phones []ApnsDevic
 			payload, _ := jsonx.Marshal(webCallPayload(push))
 			// A ring is kept only while it rings; its end a moment.
 			_, errs[2] = s.deliverWebPayload(ctx, userID, payload,
-				Delivery{TTLSeconds: int(keptSeconds(push)), Urgent: true})
+				Delivery{TTLSeconds: int(keptSeconds(push)), Urgent: true}, nil)
 		})
 	}
 	wg.Wait()

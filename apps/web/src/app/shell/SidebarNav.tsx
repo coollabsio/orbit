@@ -208,6 +208,11 @@ function SidebarNavItem({
   )
 }
 
+/** A small "Beta" pill after a sidebar label. */
+function BetaMark() {
+  return <span className="rounded-sm bg-primary/10 px-1 py-px text-[0.625rem] leading-3.5 font-semibold text-primary">Beta</span>
+}
+
 /** A product area that is not built yet: shown, but disabled. */
 function SidebarNavComingSoon({ icon: Icon, label }: { icon: SidebarNavIcon; label: string }) {
   const collapsed = useContext(SidebarNavCollapsed)
@@ -597,6 +602,7 @@ export function SidebarNav({
   chatBadge,
   mailBadge,
   mailEnabled = false,
+  mailBeta = false,
   chatUnread,
   chatLive,
   chatEnabled: chat = chatEnabled,
@@ -612,6 +618,8 @@ export function SidebarNav({
   mailBadge?: number
   /** Mail is on for the server; off, Mail shows as Coming soon. */
   mailEnabled?: boolean
+  /** Mail shows a "Beta" pill (Orbit Cloud). */
+  mailBeta?: boolean
   /** Chat has an unread message, with or without a count. */
   chatUnread?: boolean
   /** The open calls of the user's conversations, e.g. "Live call: #general": a wave on the Chat item. */
@@ -736,6 +744,7 @@ export function SidebarNav({
                       badge={link.to === '/chat' ? chatBadge : link.to === '/mail' ? mailBadge : undefined}
                       unread={link.to === '/chat' ? chatUnread : undefined}
                       live={link.to === '/chat' ? chatLive : undefined}
+                      trailing={link.to === '/mail' && mailBeta ? <BetaMark /> : undefined}
                       onClick={onNavigate}
                     />
                   ) : (

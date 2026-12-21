@@ -87,10 +87,10 @@ export async function collabTicket(client: OrbitClient, pageId: string): Promise
 }
 
 /** An Orbit file (`/api/…`) an admin deleted: the server answers 410. */
-export async function fileDeleted(server: string, token: string, url: string): Promise<boolean> {
+export async function fileDeleted(server: string, headers: Record<string, string>, url: string): Promise<boolean> {
   if (!url.startsWith('/api/')) return false
   try {
-    const response = await fetch(`${server}${url}`, { method: 'HEAD', headers: { Authorization: `Bearer ${token}` } })
+    const response = await fetch(`${server}${url}`, { method: 'HEAD', headers })
     return response.status === 410
   } catch {
     return false
@@ -98,10 +98,10 @@ export async function fileDeleted(server: string, token: string, url: string): P
 }
 
 /** An Orbit file (`/api/…`, which needs the session) as a data URL, for the page editor's web view; `null` when it fails. */
-export async function fileDataUrl(server: string, token: string, url: string): Promise<string | null> {
+export async function fileDataUrl(server: string, headers: Record<string, string>, url: string): Promise<string | null> {
   if (!url.startsWith('/api/')) return null
   try {
-    const response = await fetch(`${server}${url}`, { headers: { Authorization: `Bearer ${token}` } })
+    const response = await fetch(`${server}${url}`, { headers })
     // 410: an admin deleted the file, and the body is a "Deleted file" image to show in its place
     if (!response.ok && response.status !== 410) return null
     const blob = await response.blob()

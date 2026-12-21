@@ -15,6 +15,9 @@ export const keys = {
   task: (workspaceId: string, taskId: string) => ['task', workspaceId, taskId] as const,
   comments: (workspaceId: string, taskId: string) => ['comments', workspaceId, taskId] as const,
   projects: (workspaceId: string) => ['projects', workspaceId] as const,
+  /** The saved task views, and one view under the same prefix. */
+  savedViews: (workspaceId: string) => ['saved-views', workspaceId] as const,
+  savedView: (workspaceId: string, viewId: string) => ['saved-views', workspaceId, viewId] as const,
   /** The member's own sidebar order of the projects. */
   projectOrder: (workspaceId: string) => ['project-order', workspaceId] as const,
   statuses: (workspaceId: string) => ['statuses', workspaceId] as const,

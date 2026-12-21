@@ -914,8 +914,8 @@ port, `2026-12-07-calls-go-port-design.md` (local files). Operators: `docs/opera
   the OS voice processing. Mobile watches screen shares but does not share, and needs a development build.
 - Admin → Calls: on/off, people in a call, TURN mode, address and ports, a TURN test from the browser, video limits,
   and the open calls. `ORBIT_CALLS_*` variables lock the matching settings.
-- System ringing: a DM ring is also a VoIP push to every iPhone of the invitee (table `apns_voip_devices`, same APNs
-  key, topic `<topic>.voip`) and a Web Push with Answer/Decline to browsers of a user not active in the call's
+- System ringing: a DM ring is also a VoIP push to every iPhone of the invitee (table `apns_voip_devices`: the relay's
+  sealed blob of the VoIP token; the push relay sends `call` pushes as VoIP, topic `<topic>.voip`) and a Web Push with Answer/Decline to browsers of a user not active in the call's
   workspace (`sw.js`, `?call=<id>&answer=1`); its stop ends them (`call_invites.web_rang` keeps browser ends to
   browsers that rang). Do not disturb and the "Calls" notification switch (`notification_prefs.calls`) stop these;
   the app still rings. On iOS the local Expo module `apps/mobile/modules/orbit-callkit` (Swift: PushKit, CallKit,

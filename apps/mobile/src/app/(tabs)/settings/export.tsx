@@ -3,6 +3,7 @@ import { File, Paths } from 'expo-file-system'
 import { useState } from 'react'
 import { Alert, Platform, Share, View } from 'react-native'
 
+import { sessionHeaders } from '../../../data/accounts'
 import { SettingsCard, SettingsRow, SettingsShell, WORKSPACE_NAV } from '../../../components/settings/Shell'
 import { exportDownloadPath, formatSize, isActiveExport } from '../../../data/workspace-settings-api'
 import { useStartWorkspaceExport, useWorkspaceExports } from '../../../hooks/workspace-settings'
@@ -97,7 +98,7 @@ function useDownload(item: WorkspaceExport) {
     setBusy(true)
     try {
       if (Platform.OS === 'web') {
-        const response = await fetch(url, { headers: { Authorization: `Bearer ${session.token}` } })
+        const response = await fetch(url, { headers: sessionHeaders(session) })
         if (!response.ok) throw new Error(`Download failed (${response.status})`)
         const link = document.createElement('a')
         link.href = URL.createObjectURL(await response.blob())
@@ -106,7 +107,7 @@ function useDownload(item: WorkspaceExport) {
         return
       }
       const target = new File(Paths.cache, `export-${item.id}.zip`)
-      const file = target.exists ? target : await File.downloadFileAsync(url, target, { headers: { Authorization: `Bearer ${session.token}` }, idempotent: true })
+      const file = target.exists ? target : await File.downloadFileAsync(url, target, { headers: sessionHeaders(session), idempotent: true })
       if (await file.canPreview()) await file.preview()
       else await Share.share({ url: file.uri, title: name })
     } catch (error) {

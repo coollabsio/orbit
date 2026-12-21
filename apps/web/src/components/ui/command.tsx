@@ -40,6 +40,7 @@ function CommandDialog({
   className,
   style,
   showCloseButton = false,
+  instant = false,
   ...props
 }: Omit<React.ComponentProps<typeof Dialog>, "children"> & {
   title?: string
@@ -47,6 +48,8 @@ function CommandDialog({
   className?: string
   style?: React.CSSProperties
   showCloseButton?: boolean
+  /** no entrance or exit animation on the dialog and its overlay */
+  instant?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -57,6 +60,7 @@ function CommandDialog({
       </DialogHeader>
       <DialogContent
         mobileSheet={false}
+        instant={instant}
         className={cn(
           // a column, so the list inside can shrink and scroll when the entries outgrow the dialog's max height.
           // The entrance is short and small (150ms, from 97%): the menu opens many times a day.

@@ -105,7 +105,7 @@ const STATE_TEXT: Record<Exclude<ThisDeviceState['state'], 'unsupported'>, strin
     : 'Notifications are off for Orbit in iOS Settings. Turn on Allow Notifications there, then come back.',
   not_configured: android
     ? 'This server cannot send notifications to the Android app. To get them on this phone, open Orbit in Chrome and turn on notifications there.'
-    : 'For now, the app gets notifications only from Orbit Cloud. To get them on this iPhone from this server, open Orbit in Safari, add it to the Home Screen, and turn on notifications there.',
+    : 'This server has notifications for the iPhone app turned off. To get them on this iPhone, open Orbit in Safari, add it to the Home Screen, and turn on notifications there.',
 }
 
 /** Whether this phone gets notifications, with the button that changes it, as the web's This device. */

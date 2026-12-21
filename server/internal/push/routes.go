@@ -157,10 +157,10 @@ func (h *routes) listApnsDevices(c *httpx.Ctx) error {
 }
 
 type apnsDeviceBody struct {
-	// The APNs device token of the app, hex.
-	Token string `json:"token"`
-	// sandbox for a development build, production for the App Store and TestFlight.
-	Environment ApnsEnvironment `json:"environment"`
+	// The sealed device blob that the push relay gave the app, base64url.
+	Device string `json:"device"`
+	// The relay's key of the device: 64 hex characters, the same for each registration of one phone.
+	DeviceKey string `json:"device_key"`
 	// What the list of devices shows, e.g. "iPhone · iOS 26.1".
 	Label string `json:"label"`
 }
@@ -183,13 +183,13 @@ func (h *routes) createApnsDevice(c *httpx.Ctx) error {
 		return err
 	}
 	if !h.service.ApnsEnabled() {
-		return notConfigured("This server has no APNs key, so it cannot send notifications to iPhones.")
+		return notConfigured("This server has no push relay (ORBIT_PUSH_RELAY_URL=off), so it cannot send notifications to iPhones.")
 	}
-	token, ok := ParseApnsToken(body.Token)
-	if !ok {
-		return invalidToken("The device token is not an APNs token.")
+	deviceKey, ok := ParseApnsDeviceKey(body.DeviceKey)
+	if !ok || !ValidApnsDevice(body.Device) {
+		return invalidToken("The device is not one that the push relay registered.")
 	}
-	record, err := h.service.RegisterApns(c.Context(), s.User.ID, s.ID, token, body.Environment, label(body.Label),
+	record, err := h.service.RegisterApns(c.Context(), s.User.ID, s.ID, deviceKey, body.Device, label(body.Label),
 		timestamp.Now())
 	if err != nil {
 		return internal(err, "")
@@ -266,8 +266,8 @@ func (h *routes) deleteFcmDevice(c *httpx.Ctx) error {
 	return c.NoContent()
 }
 
-// createVoipDevice registers this iPhone's VoIP token: calls ring it through CallKit. It needs no notification
-// permission.
+// createVoipDevice registers the relay blob of this iPhone's VoIP token: calls ring it through CallKit. It needs no
+// notification permission.
 func (h *routes) createVoipDevice(c *httpx.Ctx) error {
 	var body apnsDeviceBody
 	if err := c.DecodeJSON(&body); err != nil {
@@ -278,13 +278,13 @@ func (h *routes) createVoipDevice(c *httpx.Ctx) error {
 		return err
 	}
 	if !h.service.ApnsEnabled() {
-		return notConfigured("This server has no APNs key, so calls cannot ring iPhones.")
+		return notConfigured("This server has no push relay (ORBIT_PUSH_RELAY_URL=off), so calls cannot ring iPhones.")
 	}
-	token, ok := ParseApnsToken(body.Token)
-	if !ok {
-		return invalidToken("The device token is not an APNs token.")
+	deviceKey, ok := ParseApnsDeviceKey(body.DeviceKey)
+	if !ok || !ValidApnsDevice(body.Device) {
+		return invalidToken("The device is not one that the push relay registered.")
 	}
-	record, err := h.service.RegisterVoip(c.Context(), s.User.ID, s.ID, token, body.Environment, label(body.Label),
+	record, err := h.service.RegisterVoip(c.Context(), s.User.ID, s.ID, deviceKey, body.Device, label(body.Label),
 		timestamp.Now())
 	if err != nil {
 		return internal(err, "")

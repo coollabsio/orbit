@@ -4,11 +4,12 @@ import { type ReactNode, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { accountKey, serverHost } from '../data/accounts'
 import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from '../data/legal'
 import { hasCustomStatus, PRESENCE_OPTIONS, withoutCustomStatus, withPresence } from '../data/status'
 import { useOwnStatus, useSetStatus } from '../hooks/account'
 import { useOrbit } from '../orbit-context'
-import { errorMessage } from '../session-context'
+import { errorMessage, useSession } from '../session-context'
 import { useTheme } from '../theme'
 import { BottomSheet, Icon, type IconName, type PickerSurface, StatusMark, Text } from '../ui'
 import { Emoji } from './chat/EmojiPicker'
@@ -35,7 +36,9 @@ export function AccountMenu({
 }) {
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
-  const { user, signOut } = useOrbit()
+  const { user, session, signOut } = useOrbit()
+  const { accounts, switchAccount } = useSession()
+  const openKey = accountKey(session)
   const status = useOwnStatus()
   const setStatus = useSetStatus()
   const [editing, setEditing] = useState(false)
@@ -95,6 +98,28 @@ export function AccountMenu({
             <Separator />
             <Row icon={custom ? 'edit' : 'smile'} label={custom ? 'Edit custom status' : 'Set custom status…'} onPress={run(() => setEditing(true))} />
             {custom ? <Row icon="x" label="Clear custom status" onPress={run(() => setStatus.mutate(withoutCustomStatus(status)))} /> : null}
+            <Separator />
+            {/* the accounts saved on this phone, on any Orbit server: a tap opens one. One account is the header above. */}
+            {accounts.length > 1 ? (
+              <View accessibilityRole="radiogroup" accessibilityLabel="Accounts">
+                {accounts.map((account) => {
+                  const key = accountKey(account)
+                  return (
+                    <Row
+                      key={key}
+                      icon="user"
+                      label={account.email ?? serverHost(account.server)}
+                      description={serverHost(account.server)}
+                      selected={key === openKey}
+                      onPress={run(() => {
+                        if (key !== openKey) void switchAccount(key)
+                      })}
+                    />
+                  )
+                })}
+              </View>
+            ) : null}
+            <Row icon="plus" label="Add account" onPress={run(() => onNavigate('/add-account'))} />
             <Separator />
             <Row icon="user" label="Account settings" onPress={run(() => onNavigate('/settings/profile'))} />
             <Row icon="brush" label="Appearance" onPress={run(() => onNavigate('/settings/appearance'))} />

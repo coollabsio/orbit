@@ -2,6 +2,8 @@ package push
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -78,13 +80,24 @@ func waitFcm(phones *fakePhones) ([]FcmDevice, []map[string]any) {
 	return devices, bodies
 }
 
+// orbitOf is the call push of a VoIP push as the phone reads it.
 func orbitOf(t *testing.T, message ApnsMessage) map[string]any {
 	t.Helper()
-	var payload map[string]any
-	if err := json.Unmarshal(message.Payload, &payload); err != nil {
+	if message.Call == nil {
+		t.Fatalf("not a call push: %+v", message)
+	}
+	encoded, _ := json.Marshal(message.Call)
+	var orbit map[string]any
+	if err := json.Unmarshal(encoded, &orbit); err != nil {
 		t.Fatal(err)
 	}
-	return payload["orbit"].(map[string]any)
+	return orbit
+}
+
+// relayKey is a device key for a fake relay blob: one per blob, as the relay gives one per token.
+func relayKey(device string) string {
+	sum := sha256.Sum256([]byte(device))
+	return hex.EncodeToString(sum[:])
 }
 
 func testRing(f *fixture) CallPush {
@@ -94,10 +107,11 @@ func testRing(f *fixture) CallPush {
 	}
 }
 
-func (f *fixture) registerVoip(token, phoneToken string) (int, map[string]any) {
+// registerVoip registers device, a fake relay blob of a VoIP token, for the user of token.
+func (f *fixture) registerVoip(token, device string) (int, map[string]any) {
 	f.t.Helper()
 	status, body := f.call("POST", "/api/v1/push/voip", token,
-		map[string]any{"token": phoneToken, "environment": "sandbox", "label": "iPhone · iOS 26.1"})
+		map[string]any{"device": device, "device_key": relayKey(device), "label": "iPhone · iOS 26.1"})
 	record, _ := body.(map[string]any)
 	return status, record
 }
@@ -125,16 +139,18 @@ func TestVoipTokensRegisterMoveToTheLastUserAndAreRemovedByTheirOwnerOnly(t *tes
 		f := newFixture(t, database)
 		ada, adaTok := f.member("ada")
 		token := strings.Repeat("cd", 32)
-		// A server without an APNs key says so.
+		// A server without the push relay says so.
 		if status, problem := f.registerVoip(f.ownerTok, token); status != 503 || problem["code"] != "push_not_configured" {
 			t.Fatalf("no key: %d %v", status, problem)
 		}
 		f.push.SetApnsSender(&fakePhones{})
-		if status, problem := f.registerVoip(f.ownerTok, "nope"); status != 422 || problem["code"] != "invalid_token" {
-			t.Fatalf("bad token: %d %v", status, problem)
+		if status, problem := f.call("POST", "/api/v1/push/voip", f.ownerTok,
+			map[string]any{"device": token, "device_key": "nope", "label": "x"}); status != 422 ||
+			problem.(map[string]any)["code"] != "invalid_token" {
+			t.Fatalf("bad device key: %d %v", status, problem)
 		}
 		status, record := f.registerVoip(f.ownerTok, token)
-		if status != 200 || record["environment"] != "sandbox" {
+		if status != 200 || record["label"] != "iPhone · iOS 26.1" {
 			t.Fatalf("register: %d %v", status, record)
 		}
 		if owners := f.voipOwners(); len(owners) != 1 || owners[0] != f.owner.String() {
@@ -163,9 +179,8 @@ func TestVoipTokensRegisterMoveToTheLastUserAndAreRemovedByTheirOwnerOnly(t *tes
 			t.Fatalf("%d left after the session", n)
 		}
 		// Its owner removes it.
-		_, body := f.call("POST", "/api/v1/push/voip", f.ownerTok,
-			map[string]any{"token": token, "environment": "production", "label": "x"})
-		path = "/api/v1/push/voip/" + body.(map[string]any)["id"].(string)
+		_, record = f.registerVoip(f.ownerTok, token)
+		path = "/api/v1/push/voip/" + record["id"].(string)
 		if status, _ := f.call("DELETE", path, f.ownerTok, nil); status != 204 {
 			t.Fatalf("delete: %d", status)
 		}
@@ -241,8 +256,11 @@ func TestARingReachesTheIphonesAlwaysAndTheBrowsersWhenNotActiveInItsWorkspace(t
 			t.Fatalf("delivery %v", d)
 		}
 		// An alert token does not ring; a VoIP token does.
-		f.call("POST", "/api/v1/push/apns", adaTok,
-			map[string]any{"token": strings.Repeat("ab", 32), "environment": "sandbox", "label": "x"})
+		alert := strings.Repeat("ab", 32)
+		if status, _ := f.call("POST", "/api/v1/push/apns", adaTok,
+			map[string]any{"device": alert, "device_key": relayKey(alert), "label": "x"}); status != 200 {
+			t.Fatalf("alert phone: %d", status)
+		}
 		if system, _ := f.push.CallRing(ctx, ada, ring); system {
 			t.Fatal("an alert token rang")
 		}
@@ -256,7 +274,7 @@ func TestARingReachesTheIphonesAlwaysAndTheBrowsersWhenNotActiveInItsWorkspace(t
 			t.Fatal("the iPhone does not ring")
 		}
 		settle()
-		if _, messages := phones.takeApns(); len(messages) != 1 || messages[0].PushType != ApnsVoip {
+		if _, messages := phones.takeApns(); len(messages) != 1 || messages[0].Call == nil {
 			t.Fatalf("phones %v", messages)
 		}
 		if n := len(f.sender.take()); n != 1 {
@@ -338,7 +356,7 @@ func TestAVoipTokenApnsNoLongerTakesGoesAndARevokedSessionDoesNotRing(t *testing
 			t.Fatalf("phones got %d", len(messages))
 		}
 		var tokens []string
-		rows, _ := database.Pool().Query("SELECT token FROM apns_voip_devices")
+		rows, _ := database.Pool().Query("SELECT device FROM apns_voip_devices")
 		for rows.Next() {
 			var token string
 			_ = rows.Scan(&token)
@@ -358,24 +376,23 @@ func TestAVoipTokenApnsNoLongerTakesGoesAndARevokedSessionDoesNotRing(t *testing
 	})
 }
 
-func TestARingIsAVoipPushWithNoAlertThatExpiresWithTheRing(t *testing.T) {
+func TestARingIsACallPushWithNoAlertThatExpiresWithTheRing(t *testing.T) {
 	ring := CallPush{
 		Kind: CallRing, CallID: id.New(), WorkspaceID: id.New(), ConversationID: id.New(), Caller: "Dana",
 		Title: "Dana, Ali and 2 more", Video: true, RingUntil: 1_763_380_000_123,
 	}
 	message := apnsCallMessage(ring)
-	if message.PushType != ApnsVoip || message.ExpiresAt == nil || *message.ExpiresAt != 1_763_380_000 ||
-		message.CollapseID != "" || len(message.Payload) >= ApnsMaxPayloadBytes {
+	if message.ExpiresAt != 1_763_380_000 || message.Title != "" || message.ThreadID != "" {
 		t.Fatalf("message %+v", message)
 	}
-	var payload map[string]any
-	if err := json.Unmarshal(message.Payload, &payload); err != nil {
-		t.Fatal(err)
+	// What the relay gets: no alert, the call.
+	encoded, _ := json.Marshal(message)
+	var sent map[string]any
+	_ = json.Unmarshal(encoded, &sent)
+	if _, ok := sent["title"]; ok {
+		t.Fatalf("a ring has a title: %s", encoded)
 	}
-	if aps, _ := json.Marshal(payload["aps"]); string(aps) != "{}" {
-		t.Fatalf("aps %s", aps)
-	}
-	orbit := payload["orbit"].(map[string]any)
+	orbit := sent["call"].(map[string]any)
 	if orbit["kind"] != "ring" || orbit["call_id"] != ring.CallID.String() || orbit["title"] != "Dana, Ali and 2 more" ||
 		orbit["video"] != true {
 		t.Fatalf("orbit %v", orbit)
@@ -388,12 +405,11 @@ func TestARingIsAVoipPushWithNoAlertThatExpiresWithTheRing(t *testing.T) {
 	end := ring
 	end.Kind = CallEnd
 	message = apnsCallMessage(end)
-	_ = json.Unmarshal(message.Payload, &payload)
-	if payload["orbit"].(map[string]any)["kind"] != "end" || *message.ExpiresAt > timestamp.Now().Int64()/1000+30 {
-		t.Fatalf("end %+v %v", message, payload)
+	if orbitOf(t, message)["kind"] != "end" || message.ExpiresAt > timestamp.Now().Int64()/1000+30 {
+		t.Fatalf("end %+v", message)
 	}
 	// An alert stays an alert.
-	if alert := apnsMessage(testNotice()); alert.PushType != ApnsAlert || alert.ExpiresAt != nil {
+	if alert := apnsMessage(testNotice(), id.New()); alert.Call != nil || alert.ExpiresAt != 0 {
 		t.Fatalf("alert %+v", alert)
 	}
 }
@@ -470,6 +486,8 @@ func callFixture(t *testing.T, database *db.Database) *fixture {
 	chat.Register(f.router, session.NewAuthenticator(database, session.SecureCookies()), chat.NewStore(database),
 		chat.Services{PublicOrigin: "https://orbit.test", AppKey: &key, Development: true})
 	f.push.SetCallDecline("https://orbit.test", key)
+	// Calls are off until the root user turns them on.
+	f.exec("UPDATE instance_settings SET calls_enabled = 1 WHERE id = 1")
 	ring, stop, check := chat.RingCall, chat.StopRing, chat.CheckRingToken
 	HookCalls()
 	t.Cleanup(func() { chat.RingCall, chat.StopRing, chat.CheckRingToken = ring, stop, check })

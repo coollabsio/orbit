@@ -4,6 +4,7 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
@@ -34,3 +35,7 @@ var StopRing = func(ctx context.Context, database *db.Database, workspaceID, cal
 // Android phone declines from its call screen without a session). The push package sets it in its mount; without
 // it no token declines.
 var CheckRingToken = func(database *db.Database, callID, userID id.ID, token string) bool { return false }
+
+// PushHeld sends to the user's other devices the notifications a tab of the session got after the user left it
+// (the "event" of each "notify" signal). The push package sets it in its mount.
+var PushHeld = func(database *db.Database, userID, sessionID id.ID, events []json.RawMessage) {}

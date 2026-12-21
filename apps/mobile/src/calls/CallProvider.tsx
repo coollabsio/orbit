@@ -10,7 +10,7 @@ import { RingOverlay } from './RingOverlay'
 import { callKitControl, callStore, useCallStore } from './store'
 import { registerFcmDevice, registerVoipDevice, removeFcmDevice, removeVoipDevice } from '../data/account-api'
 import { registerRingDevice } from './ringDevice'
-import { apnsEnvironment, deviceLabel } from '../push'
+import { apnsEnvironment, deviceLabel, relayDevice } from '../push'
 
 /** The calls of the open workspace: the call bar over every screen and the ring of an incoming call. */
 export function CallLayer({ children }: { children: ReactNode }) {
@@ -32,7 +32,7 @@ export function CallLayer({ children }: { children: ReactNode }) {
           {
             os: Platform.OS,
             notificationsAllowed: async () => (await Notifications.getPermissionsAsync()).granted,
-            registerVoip: async (voip) => registerVoipDevice(client, { token: voip, environment: await apnsEnvironment(), label: deviceLabel() }),
+            registerVoip: async (voip) => registerVoipDevice(client, { ...(await relayDevice(voip, await apnsEnvironment())), label: deviceLabel() }),
             registerFcm: (fcm) => registerFcmDevice(client, { token: fcm, label: deviceLabel(), rings: true }),
           },
           token,
