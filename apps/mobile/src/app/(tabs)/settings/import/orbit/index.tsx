@@ -89,7 +89,7 @@ function ConnectStep() {
           help="Copy projects, pages and chats from another Orbit instance into this workspace. Nobody is notified."
           intro={
             <Paragraph>
-              On the other instance, open <Strong>Settings → Integrations → Tokens</Strong> and create a token with <Strong>Workspace export</Strong> (owners and administrators: the whole workspace) or <Strong>Personal export</Strong> (any member: your private pages, channels and direct messages). Orbit keeps the token encrypted only until the export is downloaded.
+              On the other instance, open <Strong>Settings → Integrations → Tokens</Strong> (older versions: <Strong>Settings → API tokens</Strong> on mobile, <Strong>Settings → API & MCP</Strong> on the web) and create a token with <Strong>Workspace export</Strong> (owners and administrators: the whole workspace) or <Strong>Personal export</Strong> (any member: your private pages, channels and direct messages). Orbit keeps the token encrypted only until the export is downloaded.
             </Paragraph>
           }
         >
@@ -102,7 +102,7 @@ function ConnectStep() {
             </View>
           </View>
         </ConnectSection>
-        <ConnectSection title="Or upload an export" help="Download an export ZIP on the other instance in Settings → Data management → Export and upload it here.">
+        <ConnectSection title="Or upload an export" help="Download an export ZIP on the other instance in Settings → Data management → Export (older versions: Settings → Export) and upload it here.">
           {upload ? (
             <View accessibilityLiveRegion="polite" className="gap-2">
               <View className="flex-row items-center gap-2">
