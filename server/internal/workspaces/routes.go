@@ -441,7 +441,7 @@ func (h *Routes) putOwnProfile(c *httpx.Ctx) error {
 		return httpx.NewError(http.StatusUnprocessableEntity, "invalid_profile", "Invalid profile",
 			"The title may have 80 characters, the pronouns 40, the bio 500 and the phone number 32 (digits, spaces and + - ( ) . only).")
 	}
-	if err := h.Store.SetOwnProfile(c.Context(), workspaceID, actorID, profile, timestamp.Now()); err != nil {
+	if err := h.Store.SetOwnProfile(c.Context(), workspaceID, actorID, profile, c.RequestID(), timestamp.Now()); err != nil {
 		return h.problem(c, err)
 	}
 	return c.OK(profile)
@@ -452,7 +452,7 @@ func (h *Routes) removeOwnProfile(c *httpx.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if err := h.Store.RemoveOwnProfile(c.Context(), workspaceID, actorID); err != nil {
+	if err := h.Store.RemoveOwnProfile(c.Context(), workspaceID, actorID, c.RequestID(), timestamp.Now()); err != nil {
 		return h.problem(c, err)
 	}
 	return c.NoContent()

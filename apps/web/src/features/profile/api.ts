@@ -56,8 +56,9 @@ export async function saveMemberNote(queryClient: QueryClient, workspaceId: stri
 }
 
 /** The caller's separate profile for the workspace; `enabled` is false while the workspace shows the account profile. */
-export function useWorkspaceProfile(workspaceId: string) {
+export function useWorkspaceProfile(workspaceId: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: queryKeys.workspaceProfile(workspaceId),
     queryFn: async (): Promise<WorkspaceProfile> => {
       const { data } = await getWorkspaceProfile({ client: apiClient, path: { workspace_id: workspaceId }, throwOnError: true })
@@ -81,7 +82,7 @@ export function useSetWorkspaceProfile(workspaceId: string, userId: string) {
     },
     onSuccess: (profile) => {
       queryClient.setQueryData(queryKeys.workspaceProfile(workspaceId), profile)
-      // the popover of the caller in this workspace
+      // the caller's popover reads this cache; the member profile answers for the workspace's other views
       void queryClient.invalidateQueries({ queryKey: queryKeys.memberProfile(workspaceId, userId) })
     },
   })

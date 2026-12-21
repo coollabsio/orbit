@@ -233,7 +233,8 @@ func (s *Store) OwnProfile(ctx context.Context, workspaceID, actorID id.ID) (Wor
 }
 
 // SetOwnProfile turns on the caller's separate profile for the workspace, or replaces it. The parts are checked.
-func (s *Store) SetOwnProfile(ctx context.Context, workspaceID, actorID id.ID, p WorkspaceProfile, now timestamp.Millis) error {
+func (s *Store) SetOwnProfile(ctx context.Context, workspaceID, actorID id.ID, p WorkspaceProfile, requestID string,
+	now timestamp.Millis) error {
 	return s.inWorkspaceTx(ctx, workspaceID, func(tx *sql.Tx) error {
 		if _, err := requireChatActor(ctx, tx, workspaceID, actorID); err != nil {
 			return err
@@ -243,20 +244,34 @@ func (s *Store) SetOwnProfile(ctx context.Context, workspaceID, actorID id.ID, p
 			"ON CONFLICT (workspace_id, user_id) DO UPDATE SET title = excluded.title, pronouns = excluded.pronouns, "+
 			"bio = excluded.bio, phone = excluded.phone, updated_at = excluded.updated_at",
 			workspaceID, actorID, p.Title, p.Pronouns, p.Bio, p.Phone, now)
-		return err
+		if err != nil {
+			return err
+		}
+		return recordOwnProfileUpdate(ctx, tx, workspaceID, actorID, requestID, now)
 	})
 }
 
 // RemoveOwnProfile turns off the caller's separate profile: the workspace shows the account profile again.
-func (s *Store) RemoveOwnProfile(ctx context.Context, workspaceID, actorID id.ID) error {
+func (s *Store) RemoveOwnProfile(ctx context.Context, workspaceID, actorID id.ID, requestID string, now timestamp.Millis) error {
 	return s.inWorkspaceTx(ctx, workspaceID, func(tx *sql.Tx) error {
 		if _, err := requireChatActor(ctx, tx, workspaceID, actorID); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, "DELETE FROM member_profiles WHERE workspace_id = $1 AND user_id = $2",
 			workspaceID, actorID)
-		return err
+		if err != nil {
+			return err
+		}
+		return recordOwnProfileUpdate(ctx, tx, workspaceID, actorID, requestID, now)
 	})
+}
+
+// recordOwnProfileUpdate audits a change of the caller's workspace profile, as an account profile change is; the row
+// also makes the workspace's clients reload the members and the profile.
+func recordOwnProfileUpdate(ctx context.Context, tx *sql.Tx, workspaceID, actorID id.ID, requestID string,
+	now timestamp.Millis) error {
+	return record(ctx, tx, workspaceID, &actorID, "member.profile_updated", audit.Success, "user", &actorID, requestID,
+		map[string]any{"fields": []string{"workspace_profile"}}, now)
 }
 
 // SetNote replaces the caller's private note about a member; an empty note removes it.

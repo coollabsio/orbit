@@ -68,6 +68,11 @@ func TestWorkspaceProfileReplacesTheAccountProfileInOneWorkspace(t *testing.T) {
 		if p := seen(e.base); p["title"] != "Founder" || p["bio"] != "Account bio" {
 			t.Fatalf("back to the account profile: %v", p)
 		}
+		// Both changes reach the workspace's live clients (the outbox row of each audit event).
+		if n := e.count("SELECT COUNT(*) FROM outbox_events o JOIN audit_events a ON a.id = o.id "+
+			"WHERE a.workspace_id = $1 AND a.action = 'member.profile_updated'", e.workspace); n != 2 {
+			t.Fatalf("workspace events for set and remove: %d", n)
+		}
 
 		outsider := e.person("outsider@example.com")
 		if r := outsider.do("PUT", e.base+"/profile", map[string]any{"title": "Spy"}); r.status != http.StatusNotFound {
