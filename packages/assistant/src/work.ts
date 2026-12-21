@@ -88,10 +88,10 @@ function singular(word: string): string {
   return word.endsWith('s') ? word.slice(0, -1) : word
 }
 
+// plural of a singular word: status → statuses, reply → replies, task → tasks
 function plural(word: string): string {
-  if (word.endsWith('s')) return word
   if (/[^aeiou]y$/.test(word)) return `${word.slice(0, -1)}ies`
-  return /(x|ch|sh)$/.test(word) ? `${word}es` : `${word}s`
+  return /(s|x|ch|sh)$/.test(word) ? `${word}es` : `${word}s`
 }
 
 function countOf(noun: string, n: number): string {

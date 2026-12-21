@@ -143,6 +143,9 @@ test('a result summary reads lists, entities and errors', () => {
   expect(resultSummary('get_doc', { id: 'd1', title: 'Roadmap' })).toBe('Roadmap')
   expect(resultSummary('get_me', { id: 'u1', name: 'Ada' })).toBe('Ada')
   expect(resultSummary('aggregate_tasks', { groups: [] })).toBe(null)
+  expect(resultSummary('list_task_statuses', [{}, {}, {}])).toBe('3 task statuses')
+  expect(resultSummary('list_task_statuses', [{}])).toBe('1 task status')
+  expect(resultSummary('list_task_statuses', [])).toBe('No task statuses')
 })
 
 test('a result summary counts what a trash holds, not trashes', () => {

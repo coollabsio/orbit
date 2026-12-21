@@ -73,6 +73,7 @@ export {
   scheduleCron,
   scheduleKinds,
   schedulePlan,
+  scheduleWords,
   weekdayLabels,
   type AutomationNoticeFields,
   type ScheduleKind,

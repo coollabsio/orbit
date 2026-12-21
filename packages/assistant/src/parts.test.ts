@@ -66,6 +66,14 @@ test('an approval says what will happen, with the arguments in words', () => {
 
 test('a mail draft id is the draft, shown by what it sends', () => {
   expect(describeInput({ draft_id: 'd1' })).toEqual([{ key: 'draft_id', label: 'Draft', value: 'd1', ref: 'draft' }])
+  // a schedule reads in words, as the automation list says it; a shape it cannot say keeps its cron
+  expect(describeInput({ schedule: '0 16 * * 5' })).toEqual([{ key: 'schedule', label: 'Schedule', value: 'Fridays at 16:00' }])
+  expect(describeInput({ schedule: '30 8 * * 1-5' })[0]?.value).toBe('Weekdays at 8:30')
+  expect(describeInput({ schedule: '0 9 * * 1,3' })[0]?.value).toBe('Mondays and Wednesdays at 9:00')
+  expect(describeInput({ schedule: '0 7 1 * *' })[0]?.value).toBe('Monthly on the 1st at 7:00')
+  expect(describeInput({ schedule: '15 * * * *' })[0]?.value).toBe('Every hour at :15')
+  expect(describeInput({ schedule: '0 9 * * *' })[0]?.value).toBe('Every day at 9:00')
+  expect(describeInput({ schedule: '0 9 */2 * *' })[0]?.value).toBe('0 9 */2 * *')
   expect(mailText('<p>The team offsite moves to <b>Friday</b>.</p><p>See&nbsp;you &amp; bye &lt;3</p><style>p{}</style>')).toBe(
     'The team offsite moves to Friday. See you & bye <3',
   )

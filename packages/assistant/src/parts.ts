@@ -1,6 +1,7 @@
 // Helpers that read the parts of an assistant message. The web and the mobile
 // panels share them, so both tell a run the same way.
 import type { UIMessage } from 'ai'
+import { scheduleWords } from './automations'
 
 type Part = UIMessage['parts'][number]
 
@@ -326,7 +327,9 @@ export function describeInput(input: unknown): InputLine[] {
     const stem = many ? key.slice(0, -4) : key.endsWith('_id') ? key.slice(0, -3) : null
     const ref = stem === null ? undefined : refKinds[stem]
     const label = stem === null ? words(key) : words(stem) + (many ? 's' : '')
-    lines.push(ref ? { key, label, value: show(value), ref } : { key, label, value: show(value) })
+    // an automation's schedule: in words when it has a common shape
+    const text = key === 'schedule' && typeof value === 'string' ? (scheduleWords(value) ?? value) : show(value)
+    lines.push(ref ? { key, label, value: text, ref } : { key, label, value: text })
   }
   return lines
 }

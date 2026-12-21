@@ -1266,3 +1266,38 @@ func TestStopDuringToolsDoesNotPark(t *testing.T) {
 		}
 	})
 }
+
+// The SDK refuses input that does not match a tool's schema; the error names what is wrong, so a model fixes the call
+// at once instead of guessing.
+func TestBadInputSaysWhatIsWrong(t *testing.T) {
+	defs := map[string]mcp.ToolDef{}
+	box := uiToolbox()
+	registerAutomationTools(box, nil)
+	for _, def := range box.List(&apitokens.Principal{}) {
+		defs[def.Name] = def
+	}
+	for _, c := range []struct {
+		tool, input string
+		want        []string
+	}{
+		{ToolFindTools, `{"group":"automations"}`, []string{"group", "tasks", "planning"}},
+		{ToolCreateAutomation, `{"schedule":"0 16 * * 5"}`, []string{"name", "instruction"}},
+		{ToolCreateAutomation, `{}`, []string{"name", "instruction", "schedule"}},
+		{ToolFindTools, `{"groups":"tasks"}`, []string{"groups"}},
+	} {
+		var got string
+		annotate(defs, func(string) string { return "" }, func(chunk wire.Chunk) { got = chunk.ErrorText })(
+			wire.Chunk{Type: wire.ChunkToolInputError, ToolCallID: "c", ToolName: c.tool, Input: json.RawMessage(c.input)})
+		if strings.Contains(got, "validating root") {
+			t.Errorf("%s %s: %q", c.tool, c.input, got)
+		}
+		if !strings.HasPrefix(got, "The input does not match the schema of "+c.tool) {
+			t.Errorf("%s %s: %q", c.tool, c.input, got)
+		}
+		for _, word := range c.want {
+			if !strings.Contains(got, word) {
+				t.Errorf("%s %s: %q does not name %q", c.tool, c.input, got, word)
+			}
+		}
+	}
+}

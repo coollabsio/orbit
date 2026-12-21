@@ -108,6 +108,42 @@ export function schedulePlan(cron: string): SchedulePlan {
   return custom
 }
 
+const weekdayNames = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays']
+
+function joinWords(words: string[]): string {
+  return words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
+}
+
+function ordinal(n: number): string {
+  const tens = n % 100
+  const suffix = tens >= 11 && tens <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')
+  return `${n}${suffix}`
+}
+
+/**
+ * A cron in words for the picker's shapes ("Fridays at 16:00"), as the server's schedule text says it without the
+ * time zone; null for any other cron.
+ */
+export function scheduleWords(cron: string): string | null {
+  const plan = schedulePlan(cron)
+  const [hour, minute] = hourMinute(plan.time)
+  const at = `${hour}:${pad(minute)}`
+  switch (plan.kind) {
+    case 'hourly':
+      return `Every hour at :${pad(plan.minute)}`
+    case 'daily':
+      return `Every day at ${at}`
+    case 'weekdays':
+      return `Weekdays at ${at}`
+    case 'weekly':
+      return `${joinWords(plan.days.map((d) => weekdayNames[d] ?? ''))} at ${at}`
+    case 'monthly':
+      return `Monthly on the ${ordinal(plan.dayOfMonth)} at ${at}`
+    case 'custom':
+      return null
+  }
+}
+
 /** The fields of an automation's inbox notice (notification kind `assistant`). */
 export interface AutomationNoticeFields {
   assistant_notice?: string | null

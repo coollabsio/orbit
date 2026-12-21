@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/google/jsonschema-go/jsonschema"
 	"log/slog"
 	"slices"
 	"strings"
@@ -573,7 +574,7 @@ func annotate(offered map[string]mcp.ToolDef, missing func(name string) string, 
 			case ok:
 				c.ToolMetadata = toolMetadata(def)
 				if c.Type == wire.ChunkToolInputError {
-					c.ErrorText = badInput(c.ToolName, c.Input)
+					c.ErrorText = badInput(def, c.Input)
 				}
 			case c.Type == wire.ChunkToolInputError:
 				c.ErrorText = missing(c.ToolName)
@@ -592,12 +593,42 @@ func annotate(offered map[string]mcp.ToolDef, missing func(name string) string, 
 }
 
 // badInput is the error of a call of an offered tool whose input the SDK refused: its raw text when it does not parse
-// (a JSON string), else input that does not match the schema.
-func badInput(tool string, input json.RawMessage) string {
+// (a JSON string), else input that does not match the schema, with what does not match, so the model can fix the call
+// at once.
+func badInput(def mcp.ToolDef, input json.RawMessage) string {
 	if !isObject(input) {
-		return "The input is not valid JSON. Call " + tool + " again with a JSON object that matches its schema."
+		return "The input is not valid JSON. Call " + def.Name + " again with a JSON object that matches its schema."
 	}
-	return "The input does not match the schema of " + tool + ". Call it again with input that matches the schema."
+	text := "The input does not match the schema of " + def.Name
+	if why := schemaMismatch(def.InputSchema, input); why != "" {
+		text += ": " + why
+	}
+	return text + ". Call it again with input that matches the schema."
+}
+
+// schemaMismatch says why input does not match schema, or "" when it cannot tell.
+func schemaMismatch(schema, input json.RawMessage) string {
+	var s jsonschema.Schema
+	if err := json.Unmarshal(schema, &s); err != nil {
+		return ""
+	}
+	resolved, err := s.Resolve(nil)
+	if err != nil {
+		return ""
+	}
+	var value any
+	if err := json.Unmarshal(input, &value); err != nil {
+		return ""
+	}
+	err = resolved.Validate(value)
+	if err == nil {
+		return ""
+	}
+	why := strings.TrimPrefix(err.Error(), "validating root: ")
+	if len(why) > 400 {
+		why = strings.ToValidUTF8(why[:400], "") + "…"
+	}
+	return why
 }
 
 // missing is the error of a call of a tool a step did not offer: load its group first when p may call it.
