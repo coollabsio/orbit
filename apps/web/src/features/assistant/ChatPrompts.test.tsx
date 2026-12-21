@@ -67,7 +67,10 @@ test('while Orbit answers, the asker sees it work: how long, and the thread it a
   stubFetch(ready, (url) => (url.pathname.endsWith('/assistant/chat/prompts') ? Response.json({ prompts: [working] }) : undefined))
   const user = userEvent.setup()
   const view = render(<Wrapper><Panel /><ChatPrompts conversationId="c1" /></Wrapper>)
-  const row = (await view.findByText('Orbit is answering in the thread…')).closest('[role="status"]')!
+  // the heading is the live region; the clock ticks beside it, out of what a screen reader announces
+  const heading = await view.findByText('Orbit is answering in the thread…')
+  expect(heading.getAttribute('role')).toBe('status')
+  const row = heading.closest('[data-slot="assistant-working"]')!
   expect(row.textContent).toContain('1m 05s')
   expect(view.getByRole('button', { name: 'View thread' })).toBeTruthy()
   await user.click(view.getByRole('button', { name: 'Open in assistant' }))

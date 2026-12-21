@@ -123,7 +123,9 @@ export function mentionifyText(text: string, keyPrefix: string, mentionTokens: M
   let partIndex = 0
 
   while (cursor < text.length) {
-    const matched = sortedTokens.find((token) => {
+    // an "@" inside a word is an address (dev@orbit.test), not a mention
+    const afterWord = cursor > 0 && /[\p{L}\p{N}_.+-]/u.test(text[cursor - 1])
+    const matched = afterWord ? undefined : sortedTokens.find((token) => {
       const mentionText = `${token.kind === 'channel' ? '#' : '@'}${token.label.toLowerCase()}`
       if (!text.slice(cursor).toLowerCase().startsWith(mentionText)) return false
       return isMentionBoundary(text[cursor + mentionText.length])

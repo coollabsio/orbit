@@ -1,5 +1,6 @@
 import { askUserInputSchema, askUserTool, followUp, isImage, messageFiles, messageLayout, receiptOf, runEnded, runIdOf, showUITool, toolInfo, viewSpec, type AskUserAnswer, type MessageFile } from '@orbit/assistant'
 import type { UIMessage } from 'ai'
+import { memo } from 'react'
 import { Image, Pressable, View } from 'react-native'
 
 import { sessionHeaders } from '../../data/accounts'
@@ -51,8 +52,9 @@ function ToolView({ part, actions, closed, undo }: { part: ToolPart; actions: Me
   return null
 }
 
-function AssistantMessage({ message, actions }: { message: UIMessage; actions: MessageActions }) {
-  const layout = messageLayout(message)
+// an answer that is done keeps its message object while the last one streams: it does not render again
+const AssistantMessage = memo(function AssistantMessage({ message, actions, live }: { message: UIMessage; actions: MessageActions; live?: boolean }) {
+  const layout = messageLayout(message, { live })
   const closed = runEnded(message)
   const run = runIdOf(message)
   // Undo of a write the server can take back, once its run has ended (the run still writes the message before)
@@ -72,7 +74,7 @@ function AssistantMessage({ message, actions }: { message: UIMessage; actions: M
       })}
     </View>
   )
-}
+})
 
 /** Under the last answer: Continue a run stopped at the step limit, or Retry a failed or interrupted one. */
 function FollowUpRow({ message, actions }: { message: UIMessage; actions: MessageActions }) {
@@ -132,12 +134,17 @@ function UserMessage({ message }: { message: UIMessage }) {
   )
 }
 
-export function MessageList({ messages, actions }: { messages: UIMessage[]; actions: MessageActions }) {
+/** `live`: whether the screen still follows the stream of the last message's run. */
+export function MessageList({ messages, actions, live }: { messages: UIMessage[]; actions: MessageActions; live?: boolean }) {
   const last = messages.at(-1)
   return (
     <View className="min-w-0 gap-5">
       {messages.map((message) =>
-        message.role === 'user' ? <UserMessage key={message.id} message={message} /> : message.role === 'assistant' ? <AssistantMessage key={message.id} message={message} actions={actions} /> : null,
+        message.role === 'user' ? (
+          <UserMessage key={message.id} message={message} />
+        ) : message.role === 'assistant' ? (
+          <AssistantMessage key={message.id} message={message} actions={actions} live={message === last ? live : undefined} />
+        ) : null,
       )}
       {last ? <FollowUpRow message={last} actions={actions} /> : null}
     </View>

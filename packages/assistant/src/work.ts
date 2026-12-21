@@ -42,6 +42,8 @@ export type MessageLayout = {
   /** Whether to show the work: while the run thinks before it says anything, and when the work holds more than the
    * answer shows (a step without a card in it, a note, a failure). */
   showWork: boolean
+  /** The run still says it runs, but its stream is gone (the connection dropped): nothing will move until a reload. */
+  stalled: boolean
 }
 
 const ownTools = new Set(['find_tools', showUITool, 'remember', 'forget', 'update_memory'])
@@ -67,17 +69,47 @@ const firstLine = (text: string, max = 80): string => {
   return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line
 }
 
-/** People, not persons: what a list of members counts. */
-const plurals: Record<string, [string, string]> = { member: ['person', 'people'], members: ['person', 'people'], person: ['person', 'people'], people: ['person', 'people'] }
+// What some lists count, by the last word of the tool's noun: people, not members; messages, not mails.
+const plurals: Record<string, [string, string]> = {
+  member: ['person', 'people'],
+  members: ['person', 'people'],
+  person: ['person', 'people'],
+  people: ['person', 'people'],
+  mail: ['message', 'messages'],
+  chat: ['message', 'messages'],
+  database: ['row', 'rows'],
+  activity: ['change', 'changes'],
+  outbound: ['outbound message', 'outbound messages'],
+}
+
+function singular(word: string): string {
+  if (word.endsWith('ies')) return `${word.slice(0, -3)}y`
+  if (/(ss|x|ch|sh|us)es$/.test(word)) return word.slice(0, -2)
+  return word.endsWith('s') ? word.slice(0, -1) : word
+}
+
+function plural(word: string): string {
+  if (word.endsWith('s')) return word
+  if (/[^aeiou]y$/.test(word)) return `${word.slice(0, -1)}ies`
+  return /(x|ch|sh)$/.test(word) ? `${word}es` : `${word}s`
+}
 
 function countOf(noun: string, n: number): string {
   const last = noun.split(' ').at(-1) ?? noun
   const known = plurals[last]
   const head = noun.slice(0, noun.length - last.length)
-  const one = known ? known[0] : last.endsWith('s') ? last.slice(0, -1) : last
-  const many = known ? known[1] : last.endsWith('s') ? last : `${last}s`
+  const [one, many] = known ?? [singular(last), plural(singular(last))]
   if (n === 0) return `No ${head}${many}`
   return `${n} ${head}${n === 1 ? one : many}`
+}
+
+// A result that found nothing: an empty list, or a breakdown that counted no tasks.
+function emptyResult(output: unknown): boolean {
+  if (Array.isArray(output)) return output.length === 0
+  if (!output || typeof output !== 'object') return false
+  const record = output as Record<string, unknown>
+  if (Array.isArray(record.items)) return record.items.length === 0
+  return Array.isArray(record.groups) && record.tasks === 0
 }
 
 /** What a call found, in a few words: a list by its count, an entity by its name, or null when it says nothing short. */
@@ -99,11 +131,15 @@ export function resultSummary(name: string, output: unknown): string | null {
   return firstLine(identifier + title, 60)
 }
 
-function stepOf(part: ToolPart, index: number, name: string): WorkStep {
-  const outcome = outcomeOf(part.state)
+function stepOf(part: ToolPart, index: number, name: string, ended: boolean): WorkStep {
+  // a call still working when its run ended never finished
+  const unfinished = ended && outcomeOf(part.state) === 'working'
+  const outcome = unfinished ? 'failed' : outcomeOf(part.state)
   const label = outcome === 'working' ? progressTitle(name) : stepTitle(name, outcome === 'done' ? 'ok' : outcome === 'failed' ? 'error' : 'denied')
   const detail =
-    outcome === 'failed'
+    unfinished
+      ? 'Not finished'
+      : outcome === 'failed'
       ? part.errorText
         ? firstLine(part.errorText)
         : null
@@ -120,10 +156,14 @@ const asking = (state: string) => state === 'approval-requested' || state === 'a
 
 const ending: Partial<Record<RunStatus, string>> = { failed: 'Failed', cancelled: 'Stopped', interrupted: 'Interrupted' }
 
-/** Splits a message into its work and its answer. */
-export function messageLayout(message: UIMessage): MessageLayout {
+/**
+ * Splits a message into its work and its answer. `live` says whether the client still follows the run's stream; a
+ * running message it does not follow has stalled.
+ */
+export function messageLayout(message: UIMessage, { live }: { live?: boolean } = {}): MessageLayout {
   const parts = message.parts
   const status = runStatus(message)
+  const stalled = status === 'running' && live === false
   // a call that is part of the work: not a question, not a view that worked, not an approval that waits
   const isWork = (part: Part): boolean => {
     const name = toolName(part)
@@ -146,15 +186,24 @@ export function messageLayout(message: UIMessage): MessageLayout {
     }
   }
 
+  // a done run that ended on a call after its words (it saved them to memory, say): the words are the answer
+  let lastWords = -1
+  if (status === 'done' && !parts.slice(lastWork + 1).some((part) => part.type === 'text' && part.text.trim())) {
+    lastWords = parts.findLastIndex((part, i) => i < lastWork && part.type === 'text' && !!part.text.trim())
+  }
+  const ended = status !== null && status !== 'running' && status !== 'awaiting_approval' && status !== 'awaiting_input'
+
   const work: (WorkStep | WorkNote)[] = []
   const answer: number[] = []
+  // the cards of the reads the answer was written from: after its words, as their sources
+  const sources: number[] = []
   let steps = 0
   let failed = 0
   const groups: { label: string; key: string }[] = []
   parts.forEach((part, i) => {
     if (part.type === 'text') {
       if (!part.text.trim()) return
-      if (i < lastWork) work.push({ type: 'note', index: i, text: part.text.trim() })
+      if (i < lastWork && i !== lastWords) work.push({ type: 'note', index: i, text: part.text.trim() })
       else answer.push(i)
       return
     }
@@ -165,7 +214,7 @@ export function messageLayout(message: UIMessage): MessageLayout {
       answer.push(i)
       return
     }
-    const step = stepOf(tool, i, name)
+    const step = stepOf(tool, i, name, ended)
     work.push(step)
     steps++
     if (step.outcome === 'failed') failed++
@@ -175,13 +224,16 @@ export function messageLayout(message: UIMessage): MessageLayout {
     }
     // a write's receipt (and its Undo) always shows; a read's card only when the answer was written from it
     const card = step.outcome === 'done' && !!toolInfo(part)?.renders
-    const source = status === 'done' && i >= batchStart && !/^No /.test(step.detail ?? '')
-    if (card && (step.kind !== 'read' || source)) answer.push(i)
+    if (!card) return
+    if (step.kind !== 'read') answer.push(i)
+    else if (status === 'done' && i >= batchStart && !emptyResult(tool.output)) sources.push(i)
   })
+  answer.push(...sources)
 
   let summary: string
   if (status === 'awaiting_approval') summary = 'Waiting for your approval'
   else if (status === 'awaiting_input') summary = 'Waiting for your answer'
+  else if (stalled) summary = 'Connection lost'
   else if (status === 'running') {
     const now = [...work].reverse().find((item): item is WorkStep => item.type === 'step' && item.outcome === 'working')
     summary = now ? now.label : 'Thinking'
@@ -190,15 +242,19 @@ export function messageLayout(message: UIMessage): MessageLayout {
     summary = steps ? `${word} after ${steps} ${steps === 1 ? 'step' : 'steps'}` : word
   } else if (groups.length === 1) summary = groups[0].label
   else if (groups.length === 2) summary = `${groups[0].label} and ${groups[1].label.charAt(0).toLowerCase()}${groups[1].label.slice(1)}`
-  else summary = `${steps} steps`
+  else summary = `${steps} ${steps === 1 ? 'step' : 'steps'}`
 
   const shown = new Set(answer)
-  const showWork = (status === 'running' && answer.length === 0) || work.some((item) => item.type === 'note' || !shown.has(item.index) || item.outcome !== 'done')
-  return { work, answer, steps, failed, summary, status, showWork }
+  // a run that failed or stopped shows how it ended, even with nothing else to show
+  const stopped = !!status && !!ending[status]
+  const showWork = (status === 'running' && answer.length === 0) || stopped || work.some((item) => item.type === 'note' || !shown.has(item.index) || item.outcome !== 'done')
+  return { work, answer, steps, failed, summary, status, showWork, stalled }
 }
 
-/** How long a run has worked, from milliseconds: "42s", "1m 05s". */
+/** How long a run has worked, from milliseconds: "42s", "1m 05s", "3h 03m". */
 export function elapsedText(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000))
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
+  if (s < 60) return `${s}s`
+  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
+  return `${Math.floor(s / 3600)}h ${String(Math.floor(s / 60) % 60).padStart(2, '0')}m`
 }

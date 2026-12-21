@@ -88,7 +88,26 @@ func ValidateAskUser(input json.RawMessage) error {
 	if err != nil {
 		return err
 	}
-	return askUserSchema.Validate(value)
+	if err := askUserSchema.Validate(value); err != nil {
+		return err
+	}
+	// each name keys one value of the answer: two fields of one name would share it (a JSON schema cannot say so)
+	var form struct {
+		Fields []struct {
+			Name string `json:"name"`
+		} `json:"fields"`
+	}
+	if err := json.Unmarshal(input, &form); err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for _, field := range form.Fields {
+		if seen[field.Name] {
+			return fmt.Errorf("two fields are named %q: each field needs its own name", field.Name)
+		}
+		seen[field.Name] = true
+	}
+	return nil
 }
 
 // AskUserSchema is the input schema of ask_user.

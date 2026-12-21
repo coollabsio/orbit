@@ -62,6 +62,8 @@ describe('ask_user', () => {
   test('the input schema accepts the fields', () => {
     expect(askUserInputSchema.safeParse(input).success).toBe(true)
     expect(askUserInputSchema.safeParse({ title: 'x', fields: [{ name: 'a', label: 'A', kind: 'colour' }] }).success).toBe(false)
+    // two fields of one name would give one answer for both
+    expect(askUserInputSchema.safeParse({ title: 'x', fields: [{ name: 'a', label: 'A', kind: 'text' }, { name: 'a', label: 'Again', kind: 'date' }] }).success).toBe(false)
   })
 
   test('validateAnswer accepts a complete answer', () => {

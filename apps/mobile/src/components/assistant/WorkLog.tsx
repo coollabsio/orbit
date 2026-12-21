@@ -63,7 +63,7 @@ function StepDetail({ step, part }: { step: WorkStep; part: UIMessage['parts'][n
   const Rendered = info?.renders ? renderers[info.renders] : undefined
   if (Rendered && step.outcome === 'done' && step.kind === 'read') return <Rendered name={step.name} input={call.input} output={call.output} />
   return (
-    <ScrollView className="max-h-60 rounded-md bg-muted/60 p-2">
+    <ScrollView nestedScrollEnabled className="max-h-60 rounded-md bg-muted/60 p-2">
       <Text selectable className="font-mono text-[11px] leading-[16px]">
         {JSON.stringify({ input: call.input, ...(call.output !== undefined ? { output: call.output } : {}), ...(call.errorText ? { error: call.errorText } : {}) }, null, 2)}
       </Text>
@@ -112,7 +112,8 @@ function StepRow({ step, part }: { step: WorkStep; part: UIMessage['parts'][numb
 export function WorkLog({ message, layout }: { message: UIMessage; layout: MessageLayout }) {
   const { colors } = useTheme()
   const [open, setOpen] = useState(false)
-  const running = layout.status === 'running'
+  // a stalled run moves no more: no clock, no breathing dot
+  const running = layout.status === 'running' && !layout.stalled
   const waiting = layout.status === 'awaiting_approval' || layout.status === 'awaiting_input'
   const clock = useElapsed(message.id, running, runStarted(message))
   const label = `${layout.summary}${running ? '…' : ''}`
@@ -135,7 +136,7 @@ export function WorkLog({ message, layout }: { message: UIMessage; layout: Messa
             </View>
           )}
         </View>
-        <Text numberOfLines={1} className={`shrink text-[13px] ${waiting ? 'font-noto-medium text-primary' : layout.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
+        <Text numberOfLines={1} className={`shrink text-[13px] ${waiting ? 'font-noto-medium text-primary' : layout.status === 'failed' || layout.stalled ? 'text-destructive' : 'text-muted-foreground'}`}>
           {label}
         </Text>
         {running && layout.steps ? <Text className="text-[13px] text-muted-foreground/70">{layout.steps} {layout.steps === 1 ? 'step' : 'steps'}</Text> : null}

@@ -25,12 +25,12 @@ test('the text before the last call is the work, and the text after it is the an
     'note:Now the tasks.',
     'step:Searched tasks',
   ])
-  expect(layout.answer).toEqual([3, 4])
+  expect(layout.answer).toEqual([4, 3])
 })
 
 test('the answer keeps the cards of the reads it was written from, but not an empty one', () => {
   const m = message(say('Looking.'), read('c1', 'list_docs', { items: [] }, 'DocList'), read('c2', 'list_tasks', tasks(2), 'TaskList'), say('Two tasks.'), run('done'))
-  expect(messageLayout(m).answer).toEqual([2, 3])
+  expect(messageLayout(m).answer).toEqual([3, 2])
 })
 
 test('the answer keeps only the cards of the last turn that read, when no note marks it', () => {
@@ -47,7 +47,7 @@ test('the answer keeps only the cards of the last turn that read, when no note m
     say('You finished GEN-1.'),
     run('done'),
   )
-  expect(messageLayout(m).answer).toEqual([6, 8])
+  expect(messageLayout(m).answer).toEqual([8, 6])
 })
 
 test('the answer keeps no read card while the run works or after it stopped', () => {
@@ -183,4 +183,60 @@ test('how long a run has worked', () => {
   expect(elapsedText(59_999)).toBe('59s')
   expect(elapsedText(65_000)).toBe('1m 05s')
   expect(elapsedText(-5)).toBe('0s')
+})
+
+test('the answer is the last words when the run ended on a call after them', () => {
+  const remember = tool('c1', 'remember', 'output-available', { output: { ok: true }, toolMetadata: { decision: 'run' } })
+  const layout = messageLayout(message(say('Your standup is at 10.'), remember, run('done')))
+  expect(layout.answer).toEqual([0])
+  expect(layout.work.map((item) => item.type)).toEqual(['step'])
+  // while it works, the words before a call are a note
+  expect(messageLayout(message(say('Let me look.'), read('c1', 'list_tasks', tasks(1)), run('running'))).answer).toEqual([])
+})
+
+test('a run that ended without a word or a step still shows how it ended', () => {
+  expect(messageLayout(message(run('cancelled'))).showWork).toBe(true)
+  expect(messageLayout(message(run('failed', 'The model is unavailable'))).showWork).toBe(true)
+  expect(messageLayout(message(say('Partial'), run('interrupted'))).showWork).toBe(true)
+})
+
+test('a call left running when the run ended did not finish', () => {
+  const layout = messageLayout(message(read('c1', 'list_tasks', tasks(1)), tool('c2', 'get_task', 'input-available'), run('interrupted')))
+  expect(layout.work[1]).toMatchObject({ outcome: 'failed', label: 'Could not get a task', detail: 'Not finished' })
+  expect(layout.summary).toBe('Interrupted after 2 steps')
+  // a message from before runs said their status
+  expect(messageLayout(message(tool('c1', 'get_task', 'input-available'))).summary).toBe('1 step')
+})
+
+test('an entity whose name starts with No is no empty result', () => {
+  const found = read('c1', 'get_task', { id: 't1', identifier: 'GEN-9', title: 'No more flaky tests' }, 'TaskCard')
+  expect(messageLayout(message(found, say('Here it is.'), run('done'))).answer).toEqual([1, 0])
+})
+
+test('a result summary counts in plain English', () => {
+  expect(resultSummary('search_mail', { items: [{}, {}] })).toBe('2 messages')
+  expect(resultSummary('search_chat', { items: [{}] })).toBe('1 message')
+  expect(resultSummary('list_task_activity', { items: [{}, {}] })).toBe('2 task changes')
+  expect(resultSummary('query_database', { items: [{}, {}, {}] })).toBe('3 rows')
+  expect(resultSummary('list_mail_from_addresses', [{}])).toBe('1 mail from address')
+  expect(resultSummary('list_mailboxes', [{}])).toBe('1 mailbox')
+  expect(resultSummary('list_task_statuses', [{}])).toBe('1 task status')
+  expect(resultSummary('list_time_entries', [{}])).toBe('1 time entry')
+  expect(resultSummary('list_time_entries', [])).toBe('No time entries')
+})
+
+test('a long run counts its hours', () => {
+  expect(elapsedText(3 * 3600_000 + 3 * 60_000 + 9_000)).toBe('3h 03m')
+  expect(elapsedText(3600_000)).toBe('1h 00m')
+})
+
+test('a run the panel no longer follows says the connection is lost', () => {
+  const m = message(read('c1', 'list_tasks', tasks(1)), tool('c2', 'get_task', 'input-available'), run('running'))
+  const lost = messageLayout(m, { live: false })
+  expect(lost.summary).toBe('Connection lost')
+  expect(lost.stalled).toBe(true)
+  expect(messageLayout(m, { live: true }).stalled).toBe(false)
+  expect(messageLayout(m).summary).toBe('Reading a task')
+  // a run that ended is not stalled, followed or not
+  expect(messageLayout(message(say('Hi'), run('done')), { live: false }).stalled).toBe(false)
 })

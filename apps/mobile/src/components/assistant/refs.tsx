@@ -4,6 +4,7 @@ import { type Href, router } from 'expo-router'
 import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 
+import { entityHref } from '../../data/entity-href'
 import { keys } from '../../data/keys'
 import * as api from '../../data/orbit'
 import { useThread } from '../../hooks/mail'
@@ -16,23 +17,7 @@ import { ProjectMark } from '../../ui/ProjectMark'
 // Entities the assistant names by id, shown live: the app loads the name, so a view never shows a stale or invented
 // one. Until the data arrives, a plain word stands in.
 
-/** Where an entity opens. The sheet closes on the way, as a pull request's task link does. */
-export function entityHref(kind: string, id: string): string | null {
-  const encoded = encodeURIComponent(id)
-  switch (kind) {
-    case 'task':
-      return `/tasks/${encoded}`
-    case 'doc':
-      return `/docs/${encoded}`
-    case 'mail_thread':
-    case 'mail':
-      return `/mail/${encoded}`
-    case 'project':
-      return `/tasks/project/${encoded}`
-    default:
-      return null
-  }
-}
+export { entityHref }
 
 export function openEntity(kind: string, id: string): void {
   const href = entityHref(kind, id)

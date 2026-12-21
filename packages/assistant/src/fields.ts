@@ -43,7 +43,12 @@ export type AskUserField = z.infer<typeof askUserFieldSchema>
 export const askUserInputSchema = z.object({
   title: z.string().min(1).max(120),
   message: z.string().max(2000).nullish(),
-  fields: z.array(askUserFieldSchema).min(1).max(12),
+  // each name keys one value of the answer: two fields of one name would share it
+  fields: z
+    .array(askUserFieldSchema)
+    .min(1)
+    .max(12)
+    .refine((fields) => new Set(fields.map((field) => field.name)).size === fields.length, { message: 'Each field needs its own name.' }),
 })
 
 export type AskUserInput = z.infer<typeof askUserInputSchema>

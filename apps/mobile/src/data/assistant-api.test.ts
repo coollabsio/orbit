@@ -64,7 +64,7 @@ test('the page context names the open task, doc or mail thread', () => {
 
 test('a refused send shows the server words, else a plain message', () => {
   expect(problemMessage(new Error(JSON.stringify({ title: 'Conflict', detail: 'A run is still going.' })))).toBe('A run is still going.')
-  expect(problemMessage(new Error('Network request failed'))).toBe('Network request failed')
+  expect(problemMessage(new Error('The stream ended'))).toBe('The stream ended')
   expect(problemMessage(undefined)).toBeNull()
 })
 
@@ -257,4 +257,11 @@ test('automation calls go to the member\'s own automations in the workspace', as
     'GET /automations/a1/runs',
     'DELETE /automations/a1',
   ])
+})
+
+test('a network failure reads as the connection, not as the platform words it', () => {
+  for (const message of ['Network request failed', 'Failed to fetch', 'Load failed']) {
+    expect(problemMessage(new TypeError(message))).toBe("Orbit can't be reached. Check your connection and try again.")
+  }
+  expect(problemMessage(new Error(JSON.stringify({ detail: 'The AI key was refused.' })))).toBe('The AI key was refused.')
 })

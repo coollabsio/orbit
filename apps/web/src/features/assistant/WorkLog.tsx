@@ -82,7 +82,8 @@ function StepRow({ step, part }: { step: WorkStep; part: UIMessage['parts'][numb
  */
 export function WorkLog({ message, layout }: { message: UIMessage; layout: MessageLayout }) {
   const [open, setOpen] = useState(false)
-  const running = layout.status === 'running'
+  // a stalled run moves no more: no clock, no shimmer
+  const running = layout.status === 'running' && !layout.stalled
   const waiting = layout.status === 'awaiting_approval' || layout.status === 'awaiting_input'
   const clock = useElapsed(message.id, running, runStarted(message))
   const items: ReactNode[] = layout.work.map((item) =>
@@ -113,7 +114,7 @@ export function WorkLog({ message, layout }: { message: UIMessage; layout: Messa
         <span
           key={layout.summary}
           data-work-label
-          className={cn('min-w-0 truncate', running && 'assistant-shimmer', waiting && 'font-medium text-primary', layout.status === 'failed' && 'text-destructive')}
+          className={cn('min-w-0 truncate', running && 'assistant-shimmer', waiting && 'font-medium text-primary', (layout.status === 'failed' || layout.stalled) && 'text-destructive')}
         >
           {layout.summary}
           {running ? '…' : null}

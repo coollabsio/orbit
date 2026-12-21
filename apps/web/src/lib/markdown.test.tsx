@@ -262,3 +262,11 @@ test('@Orbit in chat is the assistant: its own chip with its mark, and the text 
   const plain = render(<div>{renderMarkdownBlocks('@Orbit hi', 'plain', buildMentionTokens([], []))}</div>)
   expect(plain.container.querySelector('[data-mention="orbit"]')).toBeNull()
 })
+
+test('an address with @ in it is no mention: dev@orbit.test, ada@ada.dev', () => {
+  const tokens = buildMentionTokens([{ id: 'u1', name: 'Ada', handle: 'ada' }], [], { orbit: true })
+  const view = render(<div>{renderMarkdownBlocks('Write to dev@orbit.test or me@ada, then ask @Orbit.', 'mail', tokens)}</div>)
+  expect(view.container.querySelectorAll('[data-mention="orbit"]')).toHaveLength(1)
+  expect(view.container.textContent).toContain('dev@orbit.test')
+  expect(view.container.querySelectorAll('[data-mention]')).toHaveLength(1)
+})

@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { render, waitFor } from '@testing-library/react'
 import { QueryClient } from '@tanstack/react-query'
 import { queryKeys } from '@/api/queryKeys'
-import { useUndoCall } from './api'
+import { problemMessage, useUndoCall } from './api'
 import { stubFetch, Wrapper } from './testing'
 
 const originalFetch = globalThis.fetch
@@ -31,4 +31,11 @@ test('an undo refreshes the conversation and the workspace data it changed', asy
     expect(client.getQueryState(conversation)?.isInvalidated).toBe(true)
     expect(client.getQueryState(tasks)?.isInvalidated).toBe(true)
   })
+})
+
+test('a network failure reads as the connection, not as the browser words it', () => {
+  for (const message of ['Failed to fetch', 'NetworkError when attempting to fetch resource.', 'Load failed']) {
+    expect(problemMessage(new TypeError(message))).toBe("Orbit can't be reached. Check your connection and try again.")
+  }
+  expect(problemMessage(new Error(JSON.stringify({ detail: 'The AI key was refused.' })))).toBe('The AI key was refused.')
 })

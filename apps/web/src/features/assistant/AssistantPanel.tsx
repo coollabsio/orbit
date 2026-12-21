@@ -57,6 +57,8 @@ function ChatView({ workspaceId, conversationId, detail, onReload }: { workspace
     onFinish: () => {
       void client.invalidateQueries({ queryKey: queryKeys.assistant.conversations(workspaceId) })
       void client.invalidateQueries({ queryKey: queryKeys.assistant.status(workspaceId) })
+      // a draft the run changed: its reader opens it fresh next time (open, it keeps what the member types)
+      void client.invalidateQueries({ queryKey: ['mail', workspaceId, 'draft'], refetchType: 'none' })
     },
     onError: () => void client.invalidateQueries({ queryKey: queryKeys.assistant.status(workspaceId) }),
   })
@@ -109,7 +111,7 @@ function ChatView({ workspaceId, conversationId, detail, onReload }: { workspace
           pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
         }}
       >
-        <MessageList messages={chat.messages} actions={actions} />
+        <MessageList messages={chat.messages} actions={actions} live={busy} />
         {status === 'submitted' ? <Spinner className="mt-4 size-4 text-muted-foreground" /> : null}
         {chat.error && !showsRunError(chat.messages) ? <p role="alert" className="mt-4 text-xs text-destructive">{problemMessage(chat.error)}</p> : null}
       </div>

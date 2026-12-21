@@ -355,6 +355,10 @@ export function problemMessage(error: Error | undefined): string | null {
   } catch {
     // a network error or a plain-text message
   }
+  // fetch fails with the platform's own words when the server cannot be reached
+  if (/network request failed|failed to fetch|networkerror|load failed/i.test(error.message)) {
+    return "Orbit can't be reached. Check your connection and try again."
+  }
   return error.message || 'The assistant could not answer.'
 }
 

@@ -139,7 +139,9 @@ export function mentionParts(text: string, people: readonly Person[], conversati
   let cursor = 0
   while (cursor < text.length) {
     const char = text[cursor]
-    const label = char === '@' || char === '#' ? labels.find((item) => lower.startsWith(item.toLowerCase(), cursor) && mentionEnds(text[cursor + item.length])) : undefined
+    // an "@" inside a word is an address (dev@orbit.test), not a mention
+    const afterWord = cursor > 0 && /[\p{L}\p{N}_.+-]/u.test(text[cursor - 1])
+    const label = (char === '@' || char === '#') && !afterWord ? labels.find((item) => lower.startsWith(item.toLowerCase(), cursor) && mentionEnds(text[cursor + item.length])) : undefined
     if (!label) {
       cursor += 1
       continue

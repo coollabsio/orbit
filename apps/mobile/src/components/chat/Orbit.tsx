@@ -6,13 +6,13 @@ import { ScrollView, View } from 'react-native'
 
 import { chatQueryKeys } from '../../chat-cache'
 import * as assistant from '../../data/assistant-api'
+import { markdownToText } from '../../data/markdown'
 import type { MessageRecord } from '../../data/orbit'
 import { useAssistantReady } from '../../hooks/assistant'
 import { showError } from '../../hooks/chat'
 import { useOrbit } from '../../orbit-context'
 import { useTheme } from '../../theme'
 import { Button, Icon, Text } from '../../ui'
-import { selectConversation } from '../assistant/store'
 import { WorkDot } from '../assistant/WorkLog'
 
 /** Orbit, the assistant: its sparkle on the accent, as on the web. */
@@ -27,8 +27,7 @@ export function OrbitMark({ size = 30 }: { size?: number }) {
 
 /** Opens the assistant screen on a conversation. */
 export function openInAssistant(conversationId: string) {
-  selectConversation(conversationId)
-  router.push('/assistant')
+  router.push({ pathname: '/assistant', params: { conversation: conversationId } })
 }
 
 /** A call's arguments as label and value, as the web's approval lists them (ids stay ids on the phone). */
@@ -85,9 +84,10 @@ function PromptCard({ prompt }: { prompt: ChatPrompt }) {
       {prompt.kind === 'held' ? (
         <View className="gap-1 border-t border-border px-3 py-2">
           <Text className="text-[12px] leading-[16px] text-muted-foreground">{heldReason}</Text>
-          <Text numberOfLines={8} className="text-[14px] leading-[20px] text-foreground/85">
-            {prompt.text}
-          </Text>
+          {/* the whole answer, as text: the member decides on what it says, so none of it is cut */}
+          <ScrollView nestedScrollEnabled className="max-h-40">
+            <Text className="text-[14px] leading-[20px] text-foreground/85">{markdownToText(prompt.text)}</Text>
+          </ScrollView>
         </View>
       ) : null}
       {prompt.kind === 'input' ? <Text className="border-t border-border px-3 py-2 text-[12px] leading-[16px] text-muted-foreground">Answer it in the assistant, where Orbit shows the form.</Text> : null}

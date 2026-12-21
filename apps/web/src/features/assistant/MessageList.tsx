@@ -44,8 +44,8 @@ function ToolView({ part, actions, closed, undo }: { part: ToolPart; actions: Me
   return null
 }
 
-function AssistantMessage({ message, actions }: { message: UIMessage; actions: MessageActions }) {
-  const layout = messageLayout(message)
+function AssistantMessage({ message, actions, live }: { message: UIMessage; actions: MessageActions; live?: boolean }) {
+  const layout = messageLayout(message, { live })
   const closed = runEnded(message)
   const run = runIdOf(message)
   // Undo of a write the server can take back, once its run has ended (the run still writes the message before)
@@ -115,12 +115,17 @@ function UserMessage({ message }: { message: UIMessage }) {
   )
 }
 
-export function MessageList({ messages, actions }: { messages: UIMessage[]; actions: MessageActions }) {
+/** `live`: whether the panel still follows the stream of the last message's run. */
+export function MessageList({ messages, actions, live }: { messages: UIMessage[]; actions: MessageActions; live?: boolean }) {
   const last = messages.at(-1)
   return (
     <div className="flex min-w-0 flex-col gap-5">
       {messages.map((message) =>
-        message.role === 'user' ? <UserMessage key={message.id} message={message} /> : message.role === 'assistant' ? <AssistantMessage key={message.id} message={message} actions={actions} /> : null,
+        message.role === 'user' ? (
+          <UserMessage key={message.id} message={message} />
+        ) : message.role === 'assistant' ? (
+          <AssistantMessage key={message.id} message={message} actions={actions} live={message === last ? live : undefined} />
+        ) : null,
       )}
       {last ? <FollowUpRow message={last} actions={actions} /> : null}
     </div>

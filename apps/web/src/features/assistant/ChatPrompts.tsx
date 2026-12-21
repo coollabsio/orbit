@@ -113,12 +113,19 @@ function WorkingRow({ prompt, inChannel }: { prompt: ChatPrompt; inChannel: bool
   const since = useSince(prompt.started_at)
   const { openThreadPane } = useChatNavigation()
   return (
-    <div role="status" data-slot="assistant-working" className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-[13px] text-muted-foreground">
+    <div data-slot="assistant-working" className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-[13px] text-muted-foreground">
       <span className="assistant-orbit-working grid shrink-0 place-items-center rounded-full">
         <OrbitAvatar size={20} />
       </span>
-      <span className="assistant-shimmer min-w-0 truncate">{promptHeading(prompt, { inChannel })}…</span>
-      {since ? <span className="shrink-0 text-xs text-muted-foreground/70 tabular-nums">{since}</span> : null}
+      {/* the heading is announced once; the clock ticks every second, so a screen reader does not read it */}
+      <span role="status" className="assistant-shimmer min-w-0 truncate">
+        {promptHeading(prompt, { inChannel })}…
+      </span>
+      {since ? (
+        <span aria-hidden className="shrink-0 text-xs text-muted-foreground/70 tabular-nums">
+          {since}
+        </span>
+      ) : null}
       <span className="ml-auto flex shrink-0 items-center gap-1">
         {inChannel && prompt.thread_root_id ? (
           <Button size="sm" variant="ghost" className="assistant-press h-7 text-muted-foreground" onClick={() => openThreadPane(prompt.chat_conversation_id, prompt.thread_root_id!)}>

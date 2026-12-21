@@ -116,6 +116,11 @@ func TestAskUserAnswerValidation(t *testing.T) {
 	if err := ValidateAskUserInput(input); err != nil {
 		t.Fatalf("input: %v", err)
 	}
+	// two fields of one name would give one answer for both
+	if err := ValidateAskUserInput(json.RawMessage(`{"title":"x","fields":[{"name":"a","label":"A","kind":"text"},` +
+		`{"name":"a","label":"Again","kind":"date"}]}`)); err == nil {
+		t.Error("two fields named a passed")
+	}
 	if err := ValidateAskUserInput(json.RawMessage(`{"title":"x","fields":[{"name":"a","label":"A","kind":"colour"}]}`)); err == nil {
 		t.Error("an unknown kind is accepted")
 	}

@@ -436,6 +436,10 @@ describe('mentionParts', () => {
     ])
   })
 
+  it('leaves an address with @ in it alone: dev@orbit.test, me@ada', () => {
+    expect(mentionParts('dev@orbit.test or me@ada', people, channels)).toEqual([{ text: 'dev@orbit.test or me@ada', mention: false }])
+  })
+
   it('leaves unknown names, emails and partial words alone', () => {
     expect(mentionParts('mail ada@x.io or @Adam or @nobody', people, channels)).toEqual([{ text: 'mail ada@x.io or @Adam or @nobody', mention: false }])
   })
