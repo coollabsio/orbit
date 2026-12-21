@@ -1,7 +1,7 @@
 import { elapsedText, runStarted, toolInfo, type MessageLayout, type WorkStep } from '@orbit/assistant'
 import type { UIMessage } from 'ai'
 import { useEffect, useRef, useState } from 'react'
-import { Animated, Pressable, ScrollView, View } from 'react-native'
+import { Animated, Easing, Pressable, ScrollView, View } from 'react-native'
 
 import { useTheme } from '../../theme'
 import { Icon, Text, useReduceMotion } from '../../ui'
@@ -48,6 +48,49 @@ export function WorkDot({ running }: { running: boolean }) {
   return <Animated.View className={`size-1.5 rounded-full ${running ? 'bg-primary' : 'bg-muted-foreground'}`} style={{ opacity }} />
 }
 
+// the sweep of the web's shimmer: a soft band, made of slices of the label in the foreground colour
+const BAND = [0.25, 0.55, 0.9, 0.55, 0.25]
+const SLICE = 8
+
+/**
+ * The label of a step that is working: muted text with a lighter band sweeping across, every 1.8 s, as on the web.
+ * Copies of the label, each clipped to one slice of the band, move with it, so the text stays in place.
+ */
+function Shimmer({ text, className }: { text: string; className: string }) {
+  const { colors } = useTheme()
+  const reduce = useReduceMotion()
+  const [width, setWidth] = useState(0)
+  const x = useRef(new Animated.Value(-BAND.length * SLICE)).current
+  useEffect(() => {
+    if (reduce || !width) return
+    x.setValue(-BAND.length * SLICE)
+    const loop = Animated.loop(Animated.timing(x, { toValue: width, duration: 1800, easing: Easing.linear, useNativeDriver: true }))
+    loop.start()
+    return () => loop.stop()
+  }, [reduce, width, x])
+  return (
+    <View className="min-w-0 shrink" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      <Text numberOfLines={1} className={`${className} text-muted-foreground`}>
+        {text}
+      </Text>
+      {reduce || !width
+        ? null
+        : BAND.map((opacity, i) => {
+            const left = Animated.add(x, i * SLICE)
+            return (
+              <Animated.View key={i} pointerEvents="none" className="absolute top-0 bottom-0 overflow-hidden" style={{ width: SLICE, transform: [{ translateX: left }] }}>
+                <Animated.View style={{ width, transform: [{ translateX: Animated.multiply(left, -1) }] }}>
+                  <Text numberOfLines={1} className={className} style={{ color: colors.foreground, opacity }}>
+                    {text}
+                  </Text>
+                </Animated.View>
+              </Animated.View>
+            )
+          })}
+    </View>
+  )
+}
+
 function StepIcon({ step }: { step: WorkStep }) {
   const { colors } = useTheme()
   if (step.outcome === 'working') return <WorkDot running />
@@ -87,9 +130,13 @@ function StepRow({ step, part }: { step: WorkStep; part: UIMessage['parts'][numb
         <View className="size-4 items-center justify-center bg-background">
           <StepIcon step={step} />
         </View>
-        <Text numberOfLines={1} className={`shrink-0 text-[13px] ${step.outcome === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
-          {step.label}
-        </Text>
+        {step.outcome === 'working' ? (
+          <Shimmer text={step.label} className="text-[13px]" />
+        ) : (
+          <Text numberOfLines={1} className={`shrink-0 text-[13px] ${step.outcome === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>
+            {step.label}
+          </Text>
+        )}
         {step.detail ? (
           <Text numberOfLines={1} className="shrink text-[13px] text-muted-foreground/70">
             {step.detail}
@@ -136,9 +183,13 @@ export function WorkLog({ message, layout }: { message: UIMessage; layout: Messa
             </View>
           ) : null}
         </View>
-        <Text numberOfLines={1} className={`shrink text-[13px] ${waiting ? 'font-noto-medium text-primary' : layout.status === 'failed' || layout.stalled ? 'text-destructive' : 'text-muted-foreground'}`}>
-          {label}
-        </Text>
+        {running ? (
+          <Shimmer text={label} className="text-[13px]" />
+        ) : (
+          <Text numberOfLines={1} className={`shrink text-[13px] ${waiting ? 'font-noto-medium text-primary' : layout.status === 'failed' || layout.stalled ? 'text-destructive' : 'text-muted-foreground'}`}>
+            {label}
+          </Text>
+        )}
         {running && layout.steps ? <Text className="text-[13px] text-muted-foreground/70">{layout.steps} {layout.steps === 1 ? 'step' : 'steps'}</Text> : null}
         {!running && layout.failed ? <Text className="text-[13px] text-destructive">{layout.failed} failed</Text> : null}
         {clock ? <Text className="text-[13px] text-muted-foreground/70 tabular-nums">{clock}</Text> : null}
