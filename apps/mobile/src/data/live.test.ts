@@ -24,6 +24,7 @@ test('a workspace event refreshes the workspace data; a resync also the workspac
     ['milestones', 'w'],
     ['cycles', 'w'],
     ['members', 'w'],
+    ['workspace-profile', 'w'],
     ['notifications', 'w'],
     ['pages', 'w'],
     ['page', 'w'],

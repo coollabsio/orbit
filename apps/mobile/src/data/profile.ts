@@ -43,3 +43,28 @@ export function profileChanges(user: ProfileSource, form: ProfileForm): UpdateMe
   for (const part of changed) body[part] = next[part]
   return body
 }
+
+/** The parts of a separate workspace profile (#49), as the form edits them. */
+export interface WorkspaceProfileForm {
+  title: string
+  pronouns: string
+  phone: string
+  bio: string
+}
+
+type WorkspaceProfileSource = Partial<Record<keyof WorkspaceProfileForm, string | null | undefined>>
+
+export function workspaceProfileFormOf(source: WorkspaceProfileSource): WorkspaceProfileForm {
+  return { title: source.title ?? '', pronouns: source.pronouns ?? '', phone: source.phone ?? '', bio: source.bio ?? '' }
+}
+
+/**
+ * The trimmed parts to save, or `null` when the saved separate profile already has them. A profile that is not on yet
+ * always saves: saving turns it on.
+ */
+export function workspaceProfileToSave(saved: WorkspaceProfileSource & { enabled: boolean }, form: WorkspaceProfileForm): WorkspaceProfileForm | null {
+  const next = { title: form.title.trim(), pronouns: form.pronouns.trim(), phone: form.phone.trim(), bio: form.bio.trim() }
+  const before = workspaceProfileFormOf(saved)
+  const same = (Object.keys(next) as (keyof WorkspaceProfileForm)[]).every((part) => next[part] === before[part])
+  return saved.enabled && same ? null : next
+}
