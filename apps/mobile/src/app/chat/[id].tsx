@@ -6,6 +6,7 @@ import { View } from 'react-native'
 
 import { Composer, useComposer } from '../../components/chat/Composer'
 import { ChatPrompts, EphemeralNotices } from '../../components/chat/Orbit'
+import { TypingLine } from '../../components/chat/TypingLine'
 import { ConversationOptions } from '../../components/chat/ConversationOptions'
 import { type ListRow, MessageList, useMessageSheet } from '../../components/chat/MessageList'
 import { buildMessageRows, conversationTitle, hasGuests } from '../../data/chat'
@@ -147,6 +148,7 @@ export default function ConversationScreen() {
           <>
             <ChatPrompts conversationId={conversation.id} />
             <EphemeralNotices conversationId={conversation.id} />
+            <TypingLine conversationId={conversation.id} />
             <Composer state={composer} placeholder={placeholder} nameOf={handlers.nameOf} />
           </>
         ) : (

@@ -10,6 +10,7 @@ import { reconnectingSocket, type SocketLike } from './data/socket'
 import { applyChatEvents } from './chat-cache'
 import { assistantKeys } from './data/assistant-api'
 import { readPresenceFrame, resetPresence } from './data/chat-presence'
+import { readTypingEvent, setTypingSocket, typing } from './data/chat-typing'
 import { useOrbit } from './orbit-context'
 import { sessionHeaders } from './data/accounts'
 
@@ -25,7 +26,8 @@ const isChatEvent = (value: unknown): value is ChatEvent => typeof value === 'ob
  * In the background both close; back in the foreground they connect at once and resume where they stopped.
  */
 export function useLiveUpdates() {
-  const { session, workspaceId } = useOrbit()
+  const { session, workspaceId, user } = useOrbit()
+  const userId = user.id
   const queryClient = useQueryClient()
 
   useEffect(() => {
@@ -79,11 +81,14 @@ export function useLiveUpdates() {
         if (frame.type === 'event' && frame.topic === 'assistant') {
           void queryClient.invalidateQueries({ queryKey: assistantKeys.chatPrompts(workspaceId) })
         }
+        // who types (Orbit too, while it answers a mention); their message takes them off
+        if (frame.type === 'event' && frame.topic === 'chat') readTypingEvent(typing, frame.event, userId)
         if (frame.type === 'event' && frame.topic === 'chat' && isChatEvent(frame.event)) {
           applyChatEvents(queryClient, workspaceId, [frame.event])
         }
       },
     })
+    setTypingSocket(live.send)
 
     const appState = AppState.addEventListener('change', (next) => {
       if (next === 'active') {
@@ -92,6 +97,7 @@ export function useLiveUpdates() {
       } else if (next === 'background') {
         events.close()
         live.close()
+        typing.reset()
       }
     })
     return () => {
@@ -99,6 +105,8 @@ export function useLiveUpdates() {
       events.close()
       live.close()
       resetPresence()
+      setTypingSocket(null)
+      typing.reset()
     }
-  }, [queryClient, session, workspaceId])
+  }, [queryClient, session, workspaceId, userId])
 }

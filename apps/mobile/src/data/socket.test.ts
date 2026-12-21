@@ -5,13 +5,14 @@ import { reconnectingSocket, type SocketLike } from './socket'
 function fakes() {
   const opened: string[] = []
   const sockets: SocketLike[] = []
+  const sent: string[] = []
   const create = (url: string): SocketLike => {
     opened.push(url)
-    const socket: SocketLike = { onopen: null, onmessage: null, onclose: null, close: () => socket.onclose?.({ code: 1000 }) }
+    const socket: SocketLike = { onopen: null, onmessage: null, onclose: null, send: (data) => sent.push(data), close: () => socket.onclose?.({ code: 1000 }) }
     sockets.push(socket)
     return socket
   }
-  return { opened, sockets, create }
+  return { opened, sockets, sent, create }
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -42,5 +43,17 @@ test('close stops retries; reconnect starts again at once', async () => {
   expect(opened.length).toBe(1)
   live.reconnect()
   expect(opened.length).toBe(2)
+  live.close()
+})
+
+test('send goes out only while the socket is open, as JSON', async () => {
+  const { sockets, sent, create } = fakes()
+  const live = reconnectingSocket({ url: () => 'ws://x', create, onMessage: () => {}, retryMs: 1 })
+  live.send({ type: 'typing' })
+  sockets[0]!.onopen?.()
+  live.send({ type: 'typing', conversation_id: 'c' })
+  sockets[0]!.onclose?.({ code: 1006 })
+  live.send({ type: 'lost' })
+  expect(sent).toEqual(['{"type":"typing","conversation_id":"c"}'])
   live.close()
 })

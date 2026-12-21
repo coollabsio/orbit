@@ -68,7 +68,7 @@ export type LiveFrame =
   | { type: 'resync' }
   | { type: 'event'; seq: number | null; topic: string; event: unknown }
 
-/** `null` for frames the app has no use for (`ping`, typing, presence without a topic) and for garbage. */
+/** `null` for frames the app has no use for (`ping`, presence without a topic) and for garbage. Typing is a `chat` event. */
 export function parseLiveFrame(raw: unknown): LiveFrame | null {
   if (typeof raw !== 'string') return null
   let frame: { type?: unknown; epoch?: unknown; seq?: unknown; topic?: unknown; event?: unknown }

@@ -6,6 +6,7 @@ import { Platform, Pressable, Share, View } from 'react-native'
 
 import { Composer, useComposer } from '../../../components/chat/Composer'
 import { ChatPrompts, EphemeralNotices } from '../../../components/chat/Orbit'
+import { TypingLine } from '../../../components/chat/TypingLine'
 import { MessageItem } from '../../../components/chat/Message'
 import { type ListRow, MessageList, useMessageSheet } from '../../../components/chat/MessageList'
 import { ActionSheet } from '../../../components/chat/Sheet'
@@ -163,6 +164,7 @@ export default function ThreadScreen() {
           <>
             <ChatPrompts conversationId={root.conversation_id} threadRootId={root.id} />
             <EphemeralNotices conversationId={root.conversation_id} threadRootId={root.id} />
+            <TypingLine conversationId={root.conversation_id} threadRootId={root.id} />
             <Composer state={composer} placeholder="Reply…" nameOf={handlers.nameOf} alsoSendTo={conversation?.kind === 'dm' ? 'this conversation' : where} />
           </>
         ) : null}

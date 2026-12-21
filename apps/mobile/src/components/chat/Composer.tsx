@@ -10,6 +10,7 @@ import { TextInput } from '../../ui/scaled'
 import { decodeMentions, klipyMedia, newNonce, type ThreadPages, upsertThreadMessage } from '../../data/chat'
 import * as chat from '../../data/chat-api'
 import type { CustomStickerRecord } from '../../data/custom-emoji-api'
+import { ownTyping } from '../../data/chat-typing'
 import { encodeMentions, GLOBAL_MENTIONS, mentionSegments, ORBIT_MENTION, type MentionTarget } from '../../data/mentions'
 import { useAssistantReady } from '../../hooks/assistant'
 import type { MessageRecord } from '../../data/orbit'
@@ -142,6 +143,8 @@ export function useComposer(conversationId: string, threadRootId: string | null)
     }
     const item = { nonce: newNonce(), body, files: ready.length }
     const replyTo = mode.replyTo
+    // the typing signal ends with the message, so the next keystroke sends a new one
+    ownTyping.sent(conversationId, threadRootId)
     const fileIds = ready.flatMap((file) => (file.file ? [file.file.id] : []))
     setDraft('')
     setFiles([])
@@ -204,6 +207,11 @@ export function useComposer(conversationId: string, threadRootId: string | null)
     files,
     removeFile: (key: string) => setFiles((list) => list.filter((item) => item.key !== key)),
     addFiles,
+    /** The member changed the text: the others see them typing (not while they edit a sent message). */
+    type: (next: string) => {
+      setDraft(next)
+      if (next.trim() !== '' && mode.kind !== 'edit') ownTyping.typed(conversationId, threadRootId)
+    },
     mode,
     focusRequest,
     reply: (message: MessageRecord, focusDelay = 0) => {
@@ -326,7 +334,7 @@ export function Composer({ state, placeholder, nameOf, alsoSendTo }: { state: Co
         <PasteField onPaste={onPaste}>
           <TextInput
             {...mention.inputProps}
-            onChangeText={setDraft}
+            onChangeText={state.type}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             placeholder={placeholder}
@@ -395,7 +403,7 @@ export function Composer({ state, placeholder, nameOf, alsoSendTo }: { state: Co
         ]}
         onClose={() => setAttachOpen(false)}
       />
-      <EmojiPicker visible={emojiOpen} onPick={(emoji) => setDraft(`${draft}${emoji}`)} onClose={() => setEmojiOpen(false)} />
+      <EmojiPicker visible={emojiOpen} onPick={(emoji) => state.type(`${draft}${emoji}`)} onClose={() => setEmojiOpen(false)} />
       <StickerPicker visible={stickerOpen} klipy={klipy} stickers={stickers} onPick={state.sendPick} onClose={() => setStickerOpen(false)} />
     </View>
   )
