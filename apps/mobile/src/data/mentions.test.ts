@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { paragraphBlocks } from './docs'
-import { applyMention, encodeMentions, insertTrigger, looksLikeTaskId, mentionedUserIds, mentionQuery, mentionSuggestions, mixSuggestions, rankTaskSuggestions, taskSearchText } from './mentions'
+import { applyMention, encodeMentions, insertTrigger, looksLikeTaskId, mentionedUserIds, mentionQuery, mentionSegments, mentionSuggestions, mixSuggestions, rankTaskSuggestions, taskSearchText } from './mentions'
 
 const people = [
   { id: 'u1', name: 'Ada Lovelace', handle: 'ada' },
@@ -88,4 +88,19 @@ describe('task suggestions', () => {
     expect(mixSuggestions([channel], tasks, 'eng-12').map((item) => item.id)).toEqual(['a', 'b', 'c1'])
     expect(mixSuggestions([channel], tasks, 'gen').map((item) => item.id)).toEqual(['c1', 'a', 'b'])
   })
+})
+
+test('mentionSegments cuts typed text into plain runs and mentions, Orbit apart, joining back to the text', () => {
+  const people = [{ id: 'u1', name: 'Ada' }]
+  const segments = mentionSegments('@Orbit ask @Ada in #general, not `@Ada`', people, [{ id: 'c1', name: 'general' }])
+  expect(segments).toEqual([
+    { text: '@Orbit', mention: 'orbit' },
+    { text: ' ask ' },
+    { text: '@Ada', mention: 'other' },
+    { text: ' in ' },
+    { text: '#general', mention: 'other' },
+    { text: ', not `@Ada`' },
+  ])
+  expect(segments.map((s) => s.text).join('')).toBe('@Orbit ask @Ada in #general, not `@Ada`')
+  expect(mentionSegments('', people, [])).toEqual([])
 })

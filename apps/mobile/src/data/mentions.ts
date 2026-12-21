@@ -152,6 +152,25 @@ export function findMentions(text: string, people: readonly MentionTarget[], cha
   return matches
 }
 
+/** A run of typed text as the field shows it: plain, a mention, or a mention of Orbit. The runs join back to the text. */
+export interface MentionSegment {
+  text: string
+  mention?: 'orbit' | 'other'
+}
+
+/** Typed text cut at its mentions (`findMentions`), so the field can mark them as the web's box does. */
+export function mentionSegments(text: string, people: readonly MentionTarget[], channels: readonly MentionTarget[]): MentionSegment[] {
+  const out: MentionSegment[] = []
+  let cursor = 0
+  for (const match of findMentions(text, people, channels)) {
+    if (match.start > cursor) out.push({ text: text.slice(cursor, match.start) })
+    out.push({ text: text.slice(match.start, match.end), mention: match.target.kind === 'global' && match.target.name === 'orbit' ? 'orbit' : 'other' })
+    cursor = match.end
+  }
+  if (cursor < text.length) out.push({ text: text.slice(cursor) })
+  return out
+}
+
 const token = (target: MentionMatch['target']) => (target.kind === 'global' ? `<!${target.name}>` : target.kind === 'user' ? `<@${target.id}>` : `<#${target.id}>`)
 
 /** Composer text to a stored chat body: `@Ada Lovelace` becomes `<@u1>`, `#general` `<#c1>`, `@here` `<!here>`. */

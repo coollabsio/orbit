@@ -4,13 +4,13 @@ import * as DocumentPicker from 'expo-document-picker'
 import type { PasteEventPayload } from 'expo-paste-input'
 import * as ImagePicker from 'expo-image-picker'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Image, Platform, Pressable, ScrollView, type TextInputInstance, View } from 'react-native'
+import { Image, Platform, Pressable, ScrollView, Text as RNText, type TextInputInstance, View } from 'react-native'
 import { TextInput } from '../../ui/scaled'
 
 import { decodeMentions, klipyMedia, newNonce, type ThreadPages, upsertThreadMessage } from '../../data/chat'
 import * as chat from '../../data/chat-api'
 import type { CustomStickerRecord } from '../../data/custom-emoji-api'
-import { encodeMentions, GLOBAL_MENTIONS, ORBIT_MENTION, type MentionTarget } from '../../data/mentions'
+import { encodeMentions, GLOBAL_MENTIONS, mentionSegments, ORBIT_MENTION, type MentionTarget } from '../../data/mentions'
 import { useAssistantReady } from '../../hooks/assistant'
 import type { MessageRecord } from '../../data/orbit'
 import { showError, useKlipyEnabled } from '../../hooks/chat'
@@ -326,7 +326,6 @@ export function Composer({ state, placeholder, nameOf, alsoSendTo }: { state: Co
         <PasteField onPaste={onPaste}>
           <TextInput
             {...mention.inputProps}
-            value={draft}
             onChangeText={setDraft}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
@@ -338,7 +337,18 @@ export function Composer({ state, placeholder, nameOf, alsoSendTo }: { state: Co
             numberOfLines={1}
             accessibilityLabel={placeholder}
             className="min-h-10 max-h-40 px-3 py-2 text-[16px] leading-[24px] font-noto text-foreground"
-          />
+          >
+            {/* the text as children, so a mention shows as one, as in the web's box: Orbit's in its own weight */}
+            {mentionSegments(draft, state.mentionPeople, state.channels).map((segment, i) =>
+              segment.mention ? (
+                <RNText key={i} className={`bg-primary/10 text-primary ${segment.mention === 'orbit' ? 'font-noto-semibold' : ''}`}>
+                  {segment.text}
+                </RNText>
+              ) : (
+                segment.text
+              ),
+            )}
+          </TextInput>
         </PasteField>
         <View className="flex-row items-center gap-1 p-1.5">
           <IconButton icon="attach" label="Attach files" size={32} iconSize={20} disabled={mode.kind === 'edit'} onPress={() => setAttachOpen(true)} />
