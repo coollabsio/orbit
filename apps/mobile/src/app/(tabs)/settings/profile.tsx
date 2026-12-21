@@ -24,7 +24,7 @@ const BIO_COUNTER_FROM = 100
 
 /** The web's Profile page: the picture, the details other members see, the email, the password and deleting the account. */
 export default function ProfileScreen() {
-  const { client, user, setUser } = useOrbit()
+  const { client, user, setUser, workspace } = useOrbit()
   const saved = profileFormOf(user)
   const [form, setForm] = useState<ProfileForm>(saved)
   const set = (part: Partial<ProfileForm>) => setForm((current) => ({ ...current, ...part }))
@@ -74,7 +74,7 @@ export default function ProfileScreen() {
         ) : null}
       </SettingsCard>
 
-      <WorkspaceProfileCard />
+      <WorkspaceProfileCard key={workspace.id} />
       <PasswordCard />
       <DeleteAccountCard />
     </SettingsShell>
