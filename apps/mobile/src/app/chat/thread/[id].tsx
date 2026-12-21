@@ -11,6 +11,7 @@ import { type ListRow, MessageList, useMessageSheet } from '../../../components/
 import { ActionSheet } from '../../../components/chat/Sheet'
 import { buildMessageRows, conversationTitle, firstLine } from '../../../data/chat'
 import * as chat from '../../../data/chat-api'
+import { openAssistant, useAssistantReady } from '../../../hooks/assistant'
 import { useChatWrite, useFollowedThreads, useThread, useThreadFollowsRoot } from '../../../hooks/chat'
 import { useOrbit } from '../../../orbit-context'
 import { useConversations, usePeople } from '../../../queries'
@@ -26,6 +27,7 @@ export default function ThreadScreen() {
   const { id: rootId, message: target } = useLocalSearchParams<{ id: string; message?: string }>()
   const { client, workspaceId, user, session } = useOrbit()
   const [actions, setActions] = useState(false)
+  const assistant = useAssistantReady()
   const queryClient = useQueryClient()
   const { colors } = useTheme()
   const people = usePeople()
@@ -111,6 +113,9 @@ export default function ThreadScreen() {
             {rootLine ? <Text className="font-noto text-[13px] text-muted-foreground"> · “{rootLine}”</Text> : null}
           </Text>
         </View>
+        {assistant ? (
+          <IconButton icon="magicStar" label="Assistant" size={32} iconSize={20} color={colors.mutedForeground} onPress={() => openAssistant(`/chat/thread/${rootId}`)} />
+        ) : null}
         <IconButton
           icon={following ? 'bell' : 'bellOff'}
           label={following ? 'Unfollow thread' : 'Follow thread'}

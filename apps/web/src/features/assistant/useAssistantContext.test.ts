@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 import { act, renderHook } from '@testing-library/react'
-import { openAssistant, resetAssistantPanel, useAssistantPanel, useRememberedPanel } from './useAssistantContext'
+import { openAssistant, resetAssistantPanel, tasksPageEntity, useAssistantPanel, useRememberedPanel } from './useAssistantContext'
 
 afterEach(() => {
   resetAssistantPanel()
@@ -44,4 +44,10 @@ test('a link that opened a conversation wins over the remembered one', () => {
     return useAssistantPanel()
   })
   expect(again.result.current).toEqual({ open: true, conversationId: 'c2' })
+})
+
+test('a task list tells the assistant the saved view or the project it shows', () => {
+  expect(tasksPageEntity('v1', null)).toEqual({ type: 'view', id: 'v1' })
+  expect(tasksPageEntity(undefined, 'p1')).toEqual({ type: 'project', id: 'p1' })
+  expect(tasksPageEntity(undefined, null)).toBeNull()
 })

@@ -91,6 +91,12 @@ export function useAssistantContext(entity: AssistantEntity | null): void {
   }, [type, id])
 }
 
+/** What a task list shows: its saved view (`/views/:viewId`), else the project it filters by (`?project=`). */
+export function tasksPageEntity(viewId: string | undefined, projectId: string | null): AssistantEntity | null {
+  if (viewId) return { type: 'view', id: viewId }
+  return projectId ? { type: 'project', id: projectId } : null
+}
+
 /** For tests: closes the panel and forgets the conversation and the entities. */
 export function resetAssistantPanel(): void {
   entities.length = 0

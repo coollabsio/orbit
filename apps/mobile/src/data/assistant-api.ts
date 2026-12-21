@@ -337,12 +337,32 @@ const NOT_ENTITIES: Record<string, readonly string[]> = {
 }
 const ENTITY_TYPE: Record<string, string> = { tasks: 'task', docs: 'doc', mail: 'mail_thread' }
 
-/** What the assistant is told about the open screen: its path, and the task, doc or mail thread it shows. */
-export function pageContext(pathname: string): AssistantPageContext {
+// the query keys of a screen that say what it lists (the task list's project and preset)
+const LIST_PARAMS = ['project', 'view'] as const
+
+/** The screen the assistant opens from: its path, with the list it shows (`/tasks?project=…`). */
+export function assistantFrom(pathname: string, params: Record<string, string | string[] | undefined>): string {
+  const query = LIST_PARAMS.flatMap((key) => {
+    const value = params[key]
+    return typeof value === 'string' && value ? [`${key}=${encodeURIComponent(value)}`] : []
+  })
+  return query.length ? `${pathname}?${query.join('&')}` : pathname
+}
+
+/**
+ * What the assistant is told about the open screen: its path, and the task, doc or mail thread it shows, or the
+ * saved view or project its task list shows.
+ */
+export function pageContext(from: string): AssistantPageContext {
+  const [pathname = '', query = ''] = from.split('?')
   const [area, id, ...rest] = pathname.split('/').filter(Boolean)
+  if (area === 'tasks' && id === 'view' && rest.length === 1) return { route: from, entity: { type: 'view', id: decodeURIComponent(rest[0]!) } }
+  // React Native's URLSearchParams cannot read: the one key is read by hand
+  const project = /(?:^|&)project=([^&]+)/.exec(query)?.[1]
+  if (area === 'tasks' && !id && project) return { route: from, entity: { type: 'project', id: decodeURIComponent(project) } }
   const type = area ? ENTITY_TYPE[area] : undefined
-  if (!type || !id || rest.length || NOT_ENTITIES[area].includes(id)) return { route: pathname, entity: null }
-  return { route: pathname, entity: { type, id: decodeURIComponent(id) } }
+  if (!type || !id || rest.length || NOT_ENTITIES[area].includes(id)) return { route: from, entity: null }
+  return { route: from, entity: { type, id: decodeURIComponent(id) } }
 }
 
 /** The server's words for a refused request. The transport puts the response body in the error's message. */

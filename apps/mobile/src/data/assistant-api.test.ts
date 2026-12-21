@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { CONTRACT_ID } from '@orbit/api/generated/contract'
 import type { UIMessage } from 'ai'
 
-import { addMemory, automationRuns, automations, createAutomation, deleteAutomation, runAutomation, updateAutomation, answerApprovals, assistantFileUrl, chatPrompts, replyHeld, assistantPaths, assistantTransport, clearMemories, connectedText, deleteMemory, editMemory, memories, memorySource, modelBody, pageContext, problemMessage, savedOverride, refreshAfterUndo, savePreferences, saveWorkspaceLimit, uploadAssistantFile, usage, workspaceLimits } from './assistant-api'
+import { addMemory, automationRuns, automations, createAutomation, deleteAutomation, runAutomation, updateAutomation, answerApprovals, assistantFileUrl, chatPrompts, replyHeld, assistantPaths, assistantTransport, clearMemories, connectedText, deleteMemory, editMemory, memories, memorySource, modelBody, assistantFrom, pageContext, problemMessage, savedOverride, refreshAfterUndo, savePreferences, saveWorkspaceLimit, uploadAssistantFile, usage, workspaceLimits } from './assistant-api'
 import { sessionHeaders } from './accounts'
 
 type Call = { url: string; method: string; headers: Headers; body: unknown }
@@ -60,6 +60,16 @@ test('the page context names the open task, doc or mail thread', () => {
   expect(pageContext('/mail/th1')).toEqual({ route: '/mail/th1', entity: { type: 'mail_thread', id: 'th1' } })
   expect(pageContext('/tasks')).toEqual({ route: '/tasks', entity: null })
   expect(pageContext('/tasks/views')).toEqual({ route: '/tasks/views', entity: null })
+  // a project's tasks and a saved view are what the list shows
+  expect(pageContext('/tasks?project=p1')).toEqual({ route: '/tasks?project=p1', entity: { type: 'project', id: 'p1' } })
+  expect(pageContext('/tasks/view/v1')).toEqual({ route: '/tasks/view/v1', entity: { type: 'view', id: 'v1' } })
+  expect(pageContext('/tasks?view=mine')).toEqual({ route: '/tasks?view=mine', entity: null })
+})
+
+test('the screen the assistant opens from keeps the list it shows', () => {
+  expect(assistantFrom('/tasks', { project: 'p1', view: 'mine', id: 'x' })).toBe('/tasks?project=p1&view=mine')
+  expect(assistantFrom('/tasks/t1', { id: 't1' })).toBe('/tasks/t1')
+  expect(assistantFrom('/tasks', { project: ['a', 'b'] })).toBe('/tasks')
 })
 
 test('a refused send shows the server words, else a plain message', () => {

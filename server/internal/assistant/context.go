@@ -135,6 +135,21 @@ func pageSummary(ctx context.Context, box *mcp.Toolbox, p *apitokens.Principal, 
 		if doc := read("get_doc", map[string]any{"page_id": page.EntityID}); doc != nil {
 			return fmt.Sprintf("The member is looking at the doc %q (id %s).", text(doc, "title"), text(doc, "id"))
 		}
+	case "project":
+		if projects := read("list_projects", map[string]any{}); projects != nil {
+			items, _ := projects["items"].([]any)
+			for _, item := range items {
+				if project, _ := item.(map[string]any); project != nil && text(project, "id") == page.EntityID {
+					return fmt.Sprintf("The member is looking at the tasks of the project %q (key %s, id %s).",
+						text(project, "name"), text(project, "key"), page.EntityID)
+				}
+			}
+		}
+	case "view":
+		if view := read("get_view", map[string]any{"view_id": page.EntityID}); view != nil {
+			return fmt.Sprintf("The member is looking at the tasks of the saved view %q (id %s).", text(view, "name"),
+				text(view, "id"))
+		}
 	}
 	return route
 }

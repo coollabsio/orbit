@@ -1,11 +1,12 @@
-import { router, usePathname } from 'expo-router'
+import { router, useGlobalSearchParams, usePathname } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SvgXml } from 'react-native-svg'
 
 import { isGuestRole } from '../data/guest'
-import { useAssistantReady } from '../hooks/assistant'
+import { assistantFrom } from '../data/assistant-api'
+import { openAssistant, useAssistantReady } from '../hooks/assistant'
 import { useOrbit } from '../orbit-context'
 import { useUnreadNotifications } from '../queries'
 import { alpha, useTheme } from '../theme'
@@ -25,6 +26,7 @@ export function TopBar() {
   const openDrawer = useOpenDrawer()
   const { user, workspace } = useOrbit()
   const pathname = usePathname()
+  const params = useGlobalSearchParams()
   // a guest has Chat and its account settings only: no Activity
   const guest = isGuestRole(workspace.role)
   const unread = (useUnreadNotifications(!guest).data?.length ?? 0) > 0
@@ -69,8 +71,8 @@ export function TopBar() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Assistant"
-            // the screen it opens from is its context: the open task, doc or mail thread
-            onPress={() => router.push({ pathname: '/assistant', params: { from: pathname } })}
+            // the screen it opens from is its context: the open task, doc or mail thread, or the listed project or view
+            onPress={() => openAssistant(assistantFrom(pathname, params))}
             className="size-9 items-center justify-center rounded-lg active:bg-muted"
           >
             <Icon name="magicStar" size={20} color={colors.mutedForeground} />

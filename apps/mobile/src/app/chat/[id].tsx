@@ -12,6 +12,7 @@ import { buildMessageRows, conversationTitle, hasGuests } from '../../data/chat'
 import * as chat from '../../data/chat-api'
 import { fullDate, timeOfDay } from '../../data/format'
 import type { ConversationRecord } from '../../data/orbit'
+import { openAssistant, useAssistantReady } from '../../hooks/assistant'
 import { useChatWrite, useMessages } from '../../hooks/chat'
 import { useItemVisit } from '../../hooks/search'
 import { useIsGuest, useOrbit } from '../../orbit-context'
@@ -38,6 +39,7 @@ export default function ConversationScreen() {
   const states = useChatStates()
   const run = useChatWrite()
   const [options, setOptions] = useState(false)
+  const assistant = useAssistantReady()
   /** After "Mark as unread" the open conversation stops reading itself until a new message arrives. */
   const [readPausedAt, setReadPausedAt] = useState<string | null>(null)
 
@@ -98,6 +100,10 @@ export default function ConversationScreen() {
         </View>
         <View className="flex-row gap-0.5">
           {/* the web's `size={20}` loses to the button's svg `size-4`: 16px */}
+          {/* the top bar's assistant, which chat screens do not have; in the DM with Orbit every message asks it */}
+          {assistant && !conversation?.assistant ? (
+            <IconButton icon="magicStar" label="Assistant" size={32} iconSize={16} color={colors.mutedForeground} onPress={() => openAssistant(`/chat/${id}`)} />
+          ) : null}
           <IconButton icon="search" label="Search" size={32} iconSize={16} color={colors.mutedForeground} onPress={() => router.push(`/chat/${id}/search`)} />
           <IconButton icon="people" label="Members" size={32} iconSize={16} color={colors.mutedForeground} onPress={() => router.push(`/chat/${id}/members`)} />
           <IconButton icon="more" label={`Options for ${name}`} size={32} iconSize={16} color={colors.mutedForeground} disabled={!conversation} onPress={() => setOptions(true)} />

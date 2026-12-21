@@ -1,5 +1,6 @@
 /** The assistant's queries and writes, over `data/assistant-api.ts`, with the web's keys and refreshes. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { router } from 'expo-router'
 
 import * as assistant from '../data/assistant-api'
 import { isGuestRole } from '../data/guest'
@@ -13,6 +14,11 @@ export function useAssistantStatus(enabled = true) {
 }
 
 /** Whether the assistant can run here for this member: its button and screen exist only then. */
+/** Opens the assistant screen; `from` (a path, with the list it shows) is its page context. */
+export function openAssistant(from: string): void {
+  router.push({ pathname: '/assistant', params: { from } })
+}
+
 export function useAssistantReady(): boolean {
   const { workspace } = useOrbit()
   const guest = isGuestRole(workspace.role)

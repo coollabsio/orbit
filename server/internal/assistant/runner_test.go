@@ -790,6 +790,31 @@ func TestPageContextResolvedIntoPrompt(t *testing.T) {
 	})
 }
 
+// A project or a saved view the member has open is named in the prompt, as a task or a doc is.
+func TestPageContextNamesAProjectOrAView(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0)
+		project, _ := createProject(t, h.store, h.box, h.f.ws, h.f.owner, "Release train", "REL")
+		var state map[string]any
+		_ = json.Unmarshal([]byte(`{"filter":{"op":"and","children":[]},"display":{"layout":"list","group_by":"status",`+
+			`"sub_group_by":"none","order_by":"manual","order_direction":"asc","properties":["id","status"],`+
+			`"show_completed":"all","show_empty_groups":false,"sub_issues":"nested"}}`), &state)
+		view := callTool(t, h.box, principalOf(t, h.store, h.f.ws, h.f.owner), "create_view",
+			map[string]any{"name": "Launch blockers", "visibility": "personal", "state": state})
+		h.fake.Steps = []model.FakeStep{{Text: "A project."}, {Text: "A view."}}
+		h.start("What is this?", &PageContext{Route: "/tasks/project/" + project, EntityType: "project", EntityID: project})
+		if system := h.stepRequests()[0].System; !strings.Contains(system, `the project "Release train"`) ||
+			!strings.Contains(system, "REL") {
+			t.Errorf("the prompt lacks the project: %s", system)
+		}
+		h.start("And this?", &PageContext{Route: "/tasks/view/x", EntityType: "view", EntityID: view["id"].(string)})
+		requests := h.stepRequests()
+		if system := requests[len(requests)-1].System; !strings.Contains(system, `the saved view "Launch blockers"`) {
+			t.Errorf("the prompt lacks the view: %s", system)
+		}
+	})
+}
+
 func TestTitleNamesTheConversationFromItsFirstMessage(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		h := newHarness(t, database, 0, model.FakeStep{Text: "Hello! How can I help?"})
