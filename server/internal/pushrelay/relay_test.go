@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -244,6 +245,41 @@ func TestPushSendsOrbitPayloadAndHeaders(t *testing.T) {
 		t.Error("provider token was not made again after 40 minutes")
 	}
 	verifyJWT(t, &c.key.PublicKey, strings.TrimPrefix(auth(0), "bearer "))
+}
+
+func TestPushSendsACallAsAVoipPushThatExpiresSoon(t *testing.T) {
+	srv, sealer, fake := newTestServer(t)
+	h := srv.Handler()
+	blob, _ := sealer.Seal(Device{Token: testToken, Environment: Production})
+	soon := time.Now().Add(30 * time.Second).Unix()
+	call := `{"kind":"ring","call_id":"c1","title":"Dana"}`
+	for _, body := range []string{
+		`{"device":"` + blob + `","call":` + call + `,"expires_at":` + fmt.Sprint(soon) + `}`,
+		// A day is too long for a ring: APNs keeps it for maxCallKeep at most.
+		`{"device":"` + blob + `","call":` + call + `,"expires_at":` + fmt.Sprint(time.Now().Add(24*time.Hour).Unix()) + `}`,
+	} {
+		if rec := do(h, "/push/v1/push", body); rec.Code != 204 {
+			t.Fatalf("status %d %s", rec.Code, rec.Body)
+		}
+	}
+	r := fake.requests[0]
+	if r.Header.Get("apns-topic") != "io.coollabs.orbit.voip" || r.Header.Get("apns-push-type") != "voip" ||
+		r.Header.Get("apns-collapse-id") != "" || r.Header.Get("apns-expiration") != fmt.Sprint(soon) {
+		t.Errorf("headers %v", r.Header)
+	}
+	if got := string(fake.bodies[0]); got != `{"aps":{},"orbit":`+call+`}` {
+		t.Errorf("payload %s", got)
+	}
+	expiration, _ := strconv.ParseInt(fake.requests[1].Header.Get("apns-expiration"), 10, 64)
+	if limit := time.Now().Add(maxCallKeep).Unix(); expiration > limit {
+		t.Errorf("expiration %d after %d", expiration, limit)
+	}
+	// A call that is no object, or too large for a VoIP push, is refused.
+	for _, bad := range []string{`"ring"`, `[1]`, `{"title":"` + strings.Repeat("a", voipMaxPayload) + `"}`} {
+		if rec := do(h, "/push/v1/push", `{"device":"`+blob+`","call":`+bad+`}`); rec.Code != 400 {
+			t.Errorf("call %.20s: %d", bad, rec.Code)
+		}
+	}
 }
 
 func verifyJWT(t *testing.T, pub *ecdsa.PublicKey, jwt string) {

@@ -126,6 +126,18 @@ func (c *Cluster) Others() int {
 	return n
 }
 
+// Alive is whether server is this one, or another one heard from within ServerTimeout. A call whose SFU node is not
+// alive moves to the SFU of this server.
+func (c *Cluster) Alive(server string) bool {
+	if server == c.server {
+		return true
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	heard, ok := c.heard[server]
+	return ok && time.Since(heard) <= ServerTimeout
+}
+
 // Running is whether other servers can hear this one (Member.Run runs).
 func (c *Cluster) Running() bool {
 	c.mu.Lock()

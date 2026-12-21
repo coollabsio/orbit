@@ -62,7 +62,7 @@ if (!unsupported()) {
 }
 
 /** `iPhone 16 Pro · iOS 26.1` or `Pixel 9 · Android 16`, as the Devices list names it. */
-const deviceLabel = () =>
+export const deviceLabel = () =>
   Platform.OS === 'android'
     ? `${Device.modelName ?? 'Android phone'} · Android ${Device.osVersion ?? Platform.Version}`
     : `${Device.modelName ?? (Device.deviceType === Device.DeviceType.TABLET ? 'iPad' : 'iPhone')} · iOS ${Device.osVersion ?? Platform.Version}`
@@ -74,7 +74,7 @@ async function prepareChannel() {
 }
 
 /** The APNs environment of this build's provisioning profile: development for a dev build, production for TestFlight. */
-async function environment(): Promise<ApnsEnvironment> {
+export async function apnsEnvironment(): Promise<ApnsEnvironment> {
   const fromProfile = await Application.getIosPushNotificationServiceEnvironmentAsync().catch(() => null)
   if (fromProfile) return fromProfile === 'production' ? 'production' : 'sandbox'
   return __DEV__ ? 'sandbox' : 'production'
@@ -86,7 +86,8 @@ const PUSH_RELAY_URL: string = Constants.expoConfig?.extra?.pushRelayUrl ?? 'htt
 /** The relay's answer per `environment:token` for this launch, so a workspace change does not call the relay again. */
 const relayDevices = new Map<string, Promise<RelayDevice>>()
 
-function relayDevice(token: string, environment: ApnsEnvironment): Promise<RelayDevice> {
+/** The relay's sealed device for an APNs token: the alert token here, the VoIP token for call rings (`calls/CallProvider.tsx`). */
+export function relayDevice(token: string, environment: ApnsEnvironment): Promise<RelayDevice> {
   const key = `${environment}:${token}`
   let pending = relayDevices.get(key)
   if (!pending) {
@@ -112,7 +113,7 @@ async function register(client: OrbitClient): Promise<ThisDevice> {
     const device =
       Platform.OS === 'android'
         ? await account.registerFcmDevice(client, { token: String(token), label })
-        : await account.registerApnsDevice(client, { ...(await relayDevice(String(token), await environment())), label })
+        : await account.registerApnsDevice(client, { ...(await relayDevice(String(token), await apnsEnvironment())), label })
     return { state: 'on', deviceId: device.id }
   } catch (error) {
     if (account.pushNotConfigured(error)) return { state: 'not_configured' }

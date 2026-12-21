@@ -42,14 +42,16 @@ type sent struct {
 // fakeSender records what it is asked to send. An endpoint with "gone" in it answers as an ended one, one with
 // "refused" is refused every time, and one with "busy" is busy the first time.
 type fakeSender struct {
-	mu    sync.Mutex
-	sent  []sent
-	tried []string
+	mu        sync.Mutex
+	sent      []sent
+	tried     []string
+	delivered []Delivery
 }
 
-func (f *fakeSender) Send(_ context.Context, _ Vapid, subscription Subscription, payload []byte) error {
+func (f *fakeSender) Send(_ context.Context, _ Vapid, subscription Subscription, payload []byte, delivery Delivery) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.delivered = append(f.delivered, delivery)
 	endpoint := subscription.Endpoint
 	f.tried = append(f.tried, endpoint)
 	earlier := 0
@@ -79,6 +81,15 @@ func (f *fakeSender) take() []sent {
 	defer f.mu.Unlock()
 	taken := f.sent
 	f.sent = nil
+	return taken
+}
+
+// deliveries is how each push since the last call was to be delivered.
+func (f *fakeSender) deliveries() []Delivery {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	taken := f.delivered
+	f.delivered = nil
 	return taken
 }
 
@@ -393,8 +404,8 @@ func TestANoticeGoesToTheActiveTabOrElseToEveryBrowserAndRespectsTheUser(t *test
 		}
 		hub.Disconnect(f.ws, tab.ID, owner)
 
-		// A kind the user turned off, and "do not disturb". An app from before GitHub notices sends no github:
-		// it stays on.
+		// A kind the user turned off, and "do not disturb". An app from before GitHub notices and calls sends
+		// neither: both stay as stored (on).
 		prefs := map[string]any{"direct_messages": false, "chat_mentions": true, "thread_replies": true,
 			"channel_messages": true, "task_assigned": true, "mentions": true}
 		if status, body := f.call("PUT", "/api/v1/notification-preferences", f.ownerTok, prefs); status != 200 ||
@@ -402,7 +413,7 @@ func TestANoticeGoesToTheActiveTabOrElseToEveryBrowserAndRespectsTheUser(t *test
 			t.Fatalf("put prefs: %d %v", status, body)
 		}
 		_, stored := f.call("GET", "/api/v1/notification-preferences", f.ownerTok, nil)
-		if jsonText(stored) != `{"channel_messages":true,"chat_mentions":true,"direct_messages":false,"github":true,"mentions":true,"task_assigned":true,"thread_replies":true}` {
+		if jsonText(stored) != `{"calls":true,"channel_messages":true,"chat_mentions":true,"direct_messages":false,"github":true,"mentions":true,"task_assigned":true,"thread_replies":true}` {
 			t.Fatalf("stored prefs %v", stored)
 		}
 		notify(DirectMessages)
@@ -437,14 +448,14 @@ func TestNotificationPreferencesRefuseBadBodies(t *testing.T) {
 	eachBackend(t, func(t *testing.T, database *db.Database) {
 		f := newFixture(t, database)
 		if _, body := f.call("GET", "/api/v1/notification-preferences", f.ownerTok, nil); jsonText(body) !=
-			`{"channel_messages":true,"chat_mentions":true,"direct_messages":true,"github":true,"mentions":true,"task_assigned":true,"thread_replies":true}` {
+			`{"calls":true,"channel_messages":true,"chat_mentions":true,"direct_messages":true,"github":true,"mentions":true,"task_assigned":true,"thread_replies":true}` {
 			t.Fatalf("defaults %v", body)
 		}
 		all := map[string]any{"direct_messages": true, "chat_mentions": true, "thread_replies": true,
 			"channel_messages": true, "task_assigned": true, "mentions": true}
 		for name, bad := range map[string]map[string]any{
 			"missing": {"direct_messages": true},
-			"null":    withField(all, "github", nil),
+			"null":    withField(all, "mentions", nil),
 			"unknown": withField(all, "extra", true),
 			"type":    withField(all, "mentions", 1),
 		} {

@@ -1,6 +1,6 @@
 package pushrelay
 
-// apns.go: sends alerts to Apple's push service over HTTP/2 (ported from server/internal/push/apns.go).
+// apns.go: sends alerts and call rings (VoIP pushes) to Apple's push service over HTTP/2 (ported from server/internal/push/apns.go).
 //
 // The provider token is an ES256 JWT signed with the .p8 key. APNs takes one for an hour and refuses tokens that
 // change more often than every 20 minutes, so one is kept for tokenLifetime and made again early only when APNs
@@ -29,6 +29,8 @@ const (
 	apnsSendTimeout = 10 * time.Second
 	// The largest payload APNs takes for an alert.
 	apnsMaxPayload = 4096
+	// The largest payload APNs takes for a VoIP push.
+	voipMaxPayload = 5120
 	// The longest apns-collapse-id APNs takes.
 	collapseIDBytes = 64
 )
@@ -44,6 +46,16 @@ type Notification struct {
 	UserID string
 }
 
+// Message is one push to one device.
+type Message struct {
+	Payload    []byte
+	CollapseID string
+	// Voip: a call ring for CallKit (topic <topic>.voip), not an alert.
+	Voip bool
+	// When APNs drops the push for a device it cannot reach; zero: in a day.
+	Expiration time.Time
+}
+
 // APNsError is a push that APNs refused, or that did not reach APNs (Status 0).
 type APNsError struct {
 	Status int
@@ -54,7 +66,7 @@ func (e *APNsError) Error() string {
 	return fmt.Sprintf("apns: status %d reason %q", e.Status, e.Reason)
 }
 
-// APNsClient sends alerts with one provider key. It shares its HTTP/2 connections and its token, and is safe for
+// APNsClient sends alerts and VoIP pushes with one provider key. It shares its HTTP/2 connections and its token, and is safe for
 // concurrent use.
 type APNsClient struct {
 	http   *http.Client
@@ -92,32 +104,40 @@ func NewAPNsClient(key *ecdsa.PrivateKey, keyID, teamID, topic string) *APNsClie
 	}
 }
 
-// Send sends payload to d. A non-nil error is always an *APNsError. When APNs says the provider token expired, Send
-// makes a new one and tries once more.
-func (c *APNsClient) Send(ctx context.Context, d Device, payload []byte, collapseID string) error {
-	err := c.send(ctx, d, payload, collapseID)
+// Send sends m to d. A non-nil error is always an *APNsError. When APNs says the provider token expired, Send makes
+// a new one and tries once more.
+func (c *APNsClient) Send(ctx context.Context, d Device, m Message) error {
+	err := c.send(ctx, d, m)
 	if e, ok := err.(*APNsError); ok && e.Status == http.StatusForbidden && e.Reason == "ExpiredProviderToken" {
-		err = c.send(ctx, d, payload, collapseID)
+		err = c.send(ctx, d, m)
 	}
 	return err
 }
 
-func (c *APNsClient) send(ctx context.Context, d Device, payload []byte, collapseID string) error {
+func (c *APNsClient) send(ctx context.Context, d Device, m Message) error {
 	ctx, cancel := context.WithTimeout(ctx, apnsSendTimeout)
 	defer cancel()
 	jwt := c.providerToken()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.hosts[d.Environment]+"/3/device/"+d.Token, bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.hosts[d.Environment]+"/3/device/"+d.Token, bytes.NewReader(m.Payload))
 	if err != nil {
 		return &APNsError{Reason: "build request"}
 	}
 	req.Header.Set("authorization", "bearer "+jwt)
-	req.Header.Set("apns-topic", c.topic)
-	req.Header.Set("apns-push-type", "alert")
+	topic, pushType := c.topic, "alert"
+	if m.Voip {
+		topic, pushType = c.topic+".voip", "voip"
+	}
+	expiration := m.Expiration
+	if expiration.IsZero() {
+		expiration = c.now().Add(apnsExpiration)
+	}
+	req.Header.Set("apns-topic", topic)
+	req.Header.Set("apns-push-type", pushType)
 	req.Header.Set("apns-priority", "10")
-	req.Header.Set("apns-expiration", strconv.FormatInt(c.now().Add(apnsExpiration).Unix(), 10))
+	req.Header.Set("apns-expiration", strconv.FormatInt(expiration.Unix(), 10))
 	req.Header.Set("content-type", "application/json")
-	if collapseID != "" {
-		req.Header.Set("apns-collapse-id", truncateBytes(collapseID, collapseIDBytes))
+	if m.CollapseID != "" {
+		req.Header.Set("apns-collapse-id", truncateBytes(m.CollapseID, collapseIDBytes))
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -205,6 +225,13 @@ func buildPayload(n Notification) ([]byte, bool) {
 		}
 	}
 	return fits(lo)
+}
+
+// voipPayload is the APNs JSON of a call ring or its end: the app reads call (an object) under "orbit" and reports it
+// to CallKit. ok is false when it does not fit voipMaxPayload.
+func voipPayload(call json.RawMessage) ([]byte, bool) {
+	payload, err := json.Marshal(map[string]any{"aps": map[string]any{}, "orbit": call})
+	return payload, err == nil && len(payload) <= voipMaxPayload
 }
 
 func marshalPayload(n Notification) []byte {

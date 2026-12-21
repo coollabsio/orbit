@@ -1,6 +1,7 @@
 import { useContext } from 'react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router'
 import { ArrowLeft, ChevronRight } from 'reicon-react'
+import { BetaBadge } from '@/components/common/BetaBadge'
 import { Pane, PaneHeader, PaneTitle } from '@/components/common/Pane'
 import { useIsPhone } from '@/features/chat/pages/useChatViewport'
 import { useIsInstallationAdmin } from '@/features/workspaces/permissions'
@@ -60,6 +61,7 @@ function SettingsShell({ area }: { area: SettingsAreaName }) {
             <>
               <span aria-hidden>/</span>
               <PaneTitle render={<h1 />}>{page.label}</PaneTitle>
+              {page.beta ? <BetaBadge /> : null}
             </>
           ) : null}
         </PaneHeader>
@@ -86,6 +88,7 @@ function SettingsMenu({ sections }: { sections: SettingsNavSection[] }) {
             <Link to={phonePath(item)} className="flex min-h-12 items-center gap-3 px-4 text-sm font-medium text-foreground active:bg-muted">
               <item.icon className="size-[18px] shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              {item.beta ? <BetaBadge className="text-muted-foreground" /> : null}
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
             </Link>
           </li>

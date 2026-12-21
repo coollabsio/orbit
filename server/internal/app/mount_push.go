@@ -12,11 +12,15 @@ import (
 	"github.com/coollabsio/orbit/server/internal/push"
 )
 
-// Push notifications (D6): the push routes, the chat hook, the push relay and FCM senders and the inbox loop.
+// Push notifications (D6): the push routes, the chat hooks (messages, held notices and call rings), the push relay
+// and FCM senders and the inbox loop.
 func init() {
 	register(func(m *Mount) error {
 		service := push.Of(m.DB)
 		service.SetOrigin(m.Config.HTTP.PublicOrigin)
+		if m.Config.AppKey != nil {
+			service.SetCallDecline(m.Config.HTTP.PublicOrigin, [32]byte(*m.Config.AppKey))
+		}
 		if m.Config.PushRelayURL != "" {
 			service.SetApnsSender(push.NewRelayClient(m.Config.PushRelayURL))
 		}
@@ -31,6 +35,7 @@ func init() {
 		chat.PushChatMessage = func(database *db.Database, message *chat.MessageRecord) {
 			push.Of(database).ChatMessage(message)
 		}
+		push.HookCalls()
 		chat.PushHeld = func(database *db.Database, userID, sessionID id.ID, events []json.RawMessage) {
 			go func() {
 				if err := push.Of(database).Held(context.Background(), userID, sessionID, events); err != nil {

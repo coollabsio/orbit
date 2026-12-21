@@ -1,7 +1,8 @@
 package push
 
-// apns.go: native iOS pushes. The phone registers with the push relay, which holds the APNs key, and gives this
-// server a sealed device blob; the server sends each notice with the blob to the relay (relay.go).
+// apns.go: native iOS pushes. The phone registers its alert token and its VoIP token with the push relay, which
+// holds the APNs key, and gives this server a sealed device blob of each; the server sends each notice or ring with
+// the blob to the relay (relay.go).
 
 import (
 	"context"
@@ -17,15 +18,20 @@ type ApnsDevice struct {
 	Device string
 }
 
-// ApnsMessage is what goes to every phone of a notice. The relay makes the APNs payload of it.
+// ApnsMessage is what goes to every phone of a notice, or of a ring. The relay makes the APNs payload of it.
 type ApnsMessage struct {
-	Title string `json:"title"`
+	Title string `json:"title,omitempty"`
 	Body  string `json:"body,omitempty"`
 	// Notices with the same thread id replace each other on the phone and group in one thread.
 	ThreadID string `json:"thread_id,omitempty"`
 	URL      string `json:"url,omitempty"`
 	// The recipient: a phone with several accounts opens the one it is for.
 	UserID string `json:"user_id,omitempty"`
+	// A ring of a DM call or its end: the relay sends it as a VoIP push (CallKit) to the phone's VoIP token, in place
+	// of an alert.
+	Call *CallPush `json:"call,omitempty"`
+	// When APNs drops the call push for a phone it cannot reach (seconds since the epoch).
+	ExpiresAt int64 `json:"expires_at,omitempty"`
 }
 
 // ApnsSender sends one push to one phone.

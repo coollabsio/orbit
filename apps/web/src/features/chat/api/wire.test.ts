@@ -16,6 +16,7 @@ const message: MessageRecord = {
   media: null,
   bot: null,
   blocks: null,
+  call: null,
   kind: 'message',
   author_id: 'u2',
   body: '<@u1> done',
@@ -87,6 +88,7 @@ test('a wire message becomes a chat message with millisecond times', () => {
       lastReply: { authorId: 'u1', body: 'Thanks', sticker: false, gif: false, createdAt: Date.UTC(2026, 9, 2, 8, 2), botName: null },
       bot: null,
       blocks: null,
+      call: null,
     },
   })
 })
@@ -95,7 +97,7 @@ test('membership of a conversation depends on who reads the event', () => {
   const event: WireEvent = { type: 'conversation.changed', conversation }
   const seenBy = (userId: string) => {
     const mapped = toEvent(event, userId)
-    return mapped.type === 'conversation.changed' && mapped.conversation.isMember
+    return mapped?.type === 'conversation.changed' && mapped.conversation.isMember
   }
   expect(seenBy('u1')).toBe(true)
   expect(seenBy('u3')).toBe(false)
@@ -170,4 +172,13 @@ test('a message carries its GIF from KLIPY, and its quote and newest reply say t
 
 test('stickers.changed has no payload', () => {
   expect(toEvent({ type: 'stickers.changed' }, 'u1')).toEqual({ type: 'stickers.changed' })
+})
+
+test('call events are not chat events', () => {
+  expect(toEvent({ type: 'call.ended', call_id: 'k1', conversation_id: 'c1' }, 'u1')).toBeNull()
+})
+
+test('the call of a call row comes through', () => {
+  const call = { call_id: 'k1', started_at: 1000, ended_at: 61_000, participant_count: 2, missed: false }
+  expect(toEvent({ type: 'message.created', message: { ...message, call } }, 'u1')).toMatchObject({ message: { call } })
 })

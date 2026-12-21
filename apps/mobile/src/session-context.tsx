@@ -6,6 +6,7 @@ import { createClient, currentUser, type OrbitClient, signOut as endSession, typ
 import { retryQuery } from './data/query-retry'
 import { launchErrorEndsSession } from './data/session-launch'
 import { loadAccounts, saveAccounts } from './session'
+import { runBeforeSignOut } from './sign-out'
 
 export type SessionState =
   | { status: 'loading' }
@@ -117,12 +118,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const switchAccount = async (key: string) => {
     const target = saved.current.list.find((account) => accountKey(account) === key)
     if (!target) return
+    // a call of the open account ends, and its phone stops ringing for it
+    if (state.status === 'signed_in') await runBeforeSignOut()
     setState({ status: 'loading' })
     await change((accounts) => ({ ...accounts, active: key })).catch(() => undefined)
     await resume(target)
   }
 
   const signOut = async () => {
+    if (state.status === 'signed_in') await runBeforeSignOut()
     current.current = null
     if (state.status === 'signed_in') await endSession(state.client).catch(() => undefined)
     const key = saved.current.active

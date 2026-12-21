@@ -77,6 +77,7 @@ Both servers create ids, times and tokens at random. Before comparing, each side
 | Token that differs from the recording at the same JSON place (session, ticket, invitation) | `<val:N>` |
 | `x-request-id` value, also inside bodies | `<request-id>` |
 | Page cursor: lowercase hex of a JSON object with a `fingerprint` key (`next_cursor`) | `<cursor:JSON>`, the decoded JSON normalized |
+| JSON of a WebRTC session description (`{"type": "offer"/"answer", "sdp": …}`, a call signal's `payload`) | `<sdp:TYPE mids=0,1>`: each SFU answers with its own ICE credentials, fingerprint and ports |
 | `set-cookie` | name, `<set>`/`<empty>`, attributes; `Expires` dropped |
 | argon2 PHC string | parameters kept, salt and hash hidden |
 | Yjs client id of a server document (learned from sync frames) | `<client:N>` in frames and blobs |
@@ -205,6 +206,7 @@ DIFFH_SELFTEST_RUST=$PWD/target/debug/orbit /tmp/diffh replay --b-bin /tmp/diffh
 | `d6-chat-live.json` | `d6-prep.sh` | Hand-written: the live socket: handshake errors and refusals, hello, replay or resync, event recipients, typing, activity, bad frames (131 steps) |
 | `d6-push.json` | `d6-push-prep.sh`, `$(d6-push-prep.sh env)` | Hand-written: push key, browser subscriptions, APNs and FCM phones, test push, notification preferences, with every error (179 steps) |
 | `d6-push-off.json` | `d6-push-prep.sh`, no `ORBIT_APNS_*`/`ORBIT_FCM_*` | Hand-written: APNs and FCM registration on a server without their keys (17 steps) |
+| `calls-admin.json`, `calls-p2p.json`, `calls-sfu.json`, `calls-voip.json` | `calls-prep.sh sqlite` or `pg`, `$(calls-prep.sh env)`, `$(calls-prep.sh bins RUST GO)`, `--config scenarios/calls-config.json --env-port 0 --frame-wait 5s`; voip also `$(d6-push-prep.sh env)` | Hand-written: Admin → Calls and the ICE test; peer-to-peer calls (join, rejoin, flags, heartbeat, signals, leave, decline, rings, the ring decline token); Relay calls and the SFU's answers on the live sockets; VoIP phones and the calls preference, with every error and role (82, 159, 76, 40 steps) |
 | `d8b-webhooks.json` | `d8b-webhooks-prep.sh`, `--frame-wait 1.5s`, receiver on 24225 | Hand-written: outgoing webhook routes, every error and role, task events, deliveries, retry and cancel (137 steps) |
 | `d8b-mcp-transport.json` | `d8b-mcp-prep.sh` (pass its `--var` flags) | Hand-written: /mcp transport: initialize, discover, tools/list, headers, sessions, origins, credentials (247 steps) |
 | `d8b-mcp-tools.json` | `d8b-mcp-prep.sh` with its `--attachments` folder, `ORBIT_RATE_LIMIT_GENERAL_PER_MINUTE=100000` in the shell; filter the report with `scenarios/d8b-revision-filter.py` | Hand-written: tools/call of every ported tool (the 37 mail tools included) with valid and invalid input, scopes and grant, then each of the 175 listed tools with an unknown argument (1121 steps). Made by `scenarios/d8b-mcp-tools.py` |
@@ -240,6 +242,19 @@ The `d2-*` scenarios need `scenarios/d2-prep.sh sqlite` (writes `/tmp/d2/base.sq
 and those flags. `scenarios/d2-scenarios.py DIR` writes the files again.
 
 The `d4-*` scenarios need `scenarios/d4-prep.sh sqlite` (writes `/tmp/d4/base.sqlite`) or `d4-prep.sh pg` (template `go_d4_template`); each prints the `--var` flags (save them as `/tmp/d4/vars`, which `d4-export-compare.py` reads). Replay with `--snapshot /tmp/d4/base.sqlite` or `--pg-template go_d4_template` and those flags. `scenarios/d4-scenarios.py DIR` writes the hand-written files again. `scenarios/d4-export-compare.py --b-bin BIN` compares the export ZIPs of the two servers entry by entry.
+
+The `calls-*` scenarios run a Rust and a Go server with an SFU and a TURN server each, on one host: `calls-prep.sh bins
+RUST GO` writes wrappers that give each side its own UDP ports. `eval "$(calls-prep.sh env)"` exports a throwaway
+`ORBIT_APP_KEY` (kept in `~/.cache/orbit-diffh-calls/app.key`; the seed runs with it, so replay with `--env-port 0`)
+and the call variables. `calls-prep.sh sqlite` (writes `~/.cache/orbit-diffh-calls/base.sqlite`) or `calls-prep.sh pg`
+(template `go_calls_tpl`) migrate and seed a base with the Rust binary (`CALLS_DIFFH_RUST`, default
+`target/debug/orbit`) and print the `--var` flags. `calls-config.json` hides the per-side ports, the TURN credentials
+and the ICE URLs (the built-in TURN server of each side has its own port), the sealed TURN secret column, the two
+tables of migrations newer than the Rust build, and `message_count` / `read_count`: Go counts the call row as unread for
+the others (a missed call shows), which the Rust build forgot. A valid
+ring decline token is made under each side's own call id, so the scenario sends only refused tokens; the Go tests
+cover a valid one. `scenarios/calls-scenarios.py DIR` writes the files again (`calls-offer.json` is the WebRTC offer
+the scenarios send to the SFU).
 
 The `d6-push*` scenarios need `scenarios/d6-push-prep.sh sqlite` (writes `/tmp/d6push/base.sqlite`) or `d6-push-prep.sh pg`
 (template `go_d6_push_template`); each prints the `--var` flags. The base has a fixed VAPID key and no unpushed
