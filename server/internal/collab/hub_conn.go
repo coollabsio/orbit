@@ -202,14 +202,7 @@ func (h *Hub) handle(ctx context.Context, r *room, connection uint64, p peer, da
 				goto done
 			}
 			applied := applyUpdate(st.doc, update)
-			missing := 0
-			if ygo.HasPending(st.doc) {
-				missing = len(ygo.PendingUpdate(st.doc))
-			}
-			if missing != st.missingBytes {
-				st.missingBytes = missing
-				h.setBytes(r, st)
-			}
+			h.syncMissing(r, st)
 			if applied != nil {
 				st.takeCaptured()
 				out.close = &closing{CloseBadMessage, "malformed update"}
