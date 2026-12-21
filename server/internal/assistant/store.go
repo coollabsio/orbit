@@ -518,6 +518,12 @@ func (s *Store) CreateRun(ctx context.Context, tx *sql.Tx, r RunRow) error {
 		"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)", r.ID, r.ConversationID, r.WorkspaceID,
 		r.UserID, r.Origin, r.Status, r.ServerID, r.Steps, nullJSON(r.Pending), r.KeySource, r.Provider, r.Model,
 		nullString(r.Error), r.StartedAt, nullMillis(r.EndedAt))
+	if err != nil {
+		return err
+	}
+	// the quota's count, which outlives the run
+	_, err = tx.ExecContext(ctx, "INSERT INTO assistant_quota_runs (run_id, workspace_id, user_id, key_source, started_at) "+
+		"VALUES ($1, $2, $3, $4, $5)", r.ID, r.WorkspaceID, r.UserID, r.KeySource, r.StartedAt)
 	return err
 }
 

@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/coollabsio/orbit/server/internal/identity"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
@@ -59,6 +60,28 @@ func assistantRows(t *testing.T, database *db.Database, ws, user id.ID) int64 {
 	return total
 }
 
+// leftOnlyMarked checks that user's assistant data in ws is gone but for its conversations, hidden and waiting for the
+// purge (the leave or the deletion does not cascade through the history under the write lock), then purges them.
+func leftOnlyMarked(t *testing.T, database *db.Database, ws, user id.ID) {
+	t.Helper()
+	ctx := context.Background()
+	var conversations, shown int64
+	if err := database.Pool().QueryRowContext(ctx, "SELECT COUNT(*), COUNT(*) - COUNT(deleted_at) FROM "+
+		"assistant_conversations WHERE workspace_id = $1 AND user_id = $2", ws, user).Scan(&conversations, &shown); err != nil {
+		t.Fatal(err)
+	}
+	if n := assistantRows(t, database, ws, user); conversations != 1 || shown != 0 || n != 1 {
+		t.Fatalf("conversations = %d (%d shown), rows = %d; want 1 hidden conversation only", conversations, shown, n)
+	}
+	before := timestamp.Millis(time.Now().Add(-30 * 24 * time.Hour).UnixMilli())
+	if _, err := NewStore(database).PurgeDeleted(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	if n := assistantRows(t, database, ws, user); n != 0 {
+		t.Fatalf("rows after the purge = %d", n)
+	}
+}
+
 func TestDeleteAccountRemovesAssistantData(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		f := setup(t, database)
@@ -67,9 +90,7 @@ func TestDeleteAccountRemovesAssistantData(t *testing.T) {
 		if err := identity.NewStore(database).DeleteAccount(context.Background(), f.member, "req", timestamp.Now()); err != nil {
 			t.Fatal(err)
 		}
-		if n := assistantRows(t, database, f.ws, f.member); n != 0 {
-			t.Fatalf("member rows after account deletion = %d", n)
-		}
+		leftOnlyMarked(t, database, f.ws, f.member)
 		if n := assistantRows(t, database, f.ws, f.owner); n != 6 {
 			t.Fatalf("owner rows = %d, want 6", n)
 		}
@@ -95,9 +116,7 @@ func TestRemoveMemberRemovesAssistantDataOfThatWorkspace(t *testing.T) {
 			"req", timestamp.Now()); err != nil {
 			t.Fatal(err)
 		}
-		if n := assistantRows(t, database, f.ws, f.member); n != 0 {
-			t.Fatalf("rows in the left workspace = %d", n)
-		}
+		leftOnlyMarked(t, database, f.ws, f.member)
 		if n := assistantRows(t, database, other, f.member); n != 6 {
 			t.Fatalf("rows in the other workspace = %d, want 6", n)
 		}

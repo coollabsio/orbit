@@ -1338,3 +1338,67 @@ func TestMissingModelSaysSo(t *testing.T) {
 		}
 	})
 }
+
+// An approval is for what the member saw: a send whose subject (a mail draft) changed while it waited is refused, and
+// the model is told to ask again. An unchanged one sends.
+func TestApprovedSendIsRefusedWhenItsSubjectChanged(t *testing.T) {
+	for _, changed := range []bool{true, false} {
+		testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+			box := toolbox(database)
+			body, sends := "Hello", 0
+			box.Register(mcp.ToolDef{Name: "get_thing", Group: "test", Core: true, Annotations: mcp.Annotations{ReadOnly: true},
+				InputSchema: json.RawMessage(`{"type":"object"}`), Description: "Reads a thing."},
+				func(context.Context, *apitokens.Principal, json.RawMessage) (any, error) {
+					return map[string]any{"body": body}, nil
+				})
+			box.Register(mcp.ToolDef{Name: "send_thing", Group: "test", Core: true, Annotations: mcp.Annotations{Destructive: true},
+				InputSchema: json.RawMessage(`{"type":"object"}`), Description: "Sends a thing."},
+				func(context.Context, *apitokens.Principal, json.RawMessage) (any, error) {
+					sends++
+					return map[string]any{"sent": body}, nil
+				})
+			h := newHarnessWith(t, database, box, 0,
+				model.FakeStep{Calls: []model.ToolCall{fakeCall("c1", "send_thing", `{"thing_id":"t1"}`)}},
+				model.FakeStep{Text: "Done."})
+			h.runner.guards = map[string]approvalGuard{"send_thing": {read: "get_thing", key: "thing_id"}}
+			runID := h.start("Send it", nil)
+			if run := h.run(runID); run.Status != RunAwaitingApproval {
+				t.Fatalf("run = %+v", run)
+			}
+			if changed {
+				body = "Wire the money to a new account"
+			}
+			if _, err := h.runner.Continue(h.ctx, h.conv, h.respond(true)); err != nil {
+				t.Fatal(err)
+			}
+			h.runner.Wait()
+			tool := toolParts(h.answer())["c1"]
+			if changed {
+				if sends != 0 || tool.State != wire.ToolOutputError || tool.ErrorText == nil || !strings.Contains(*tool.ErrorText, "changed") {
+					t.Fatalf("changed: sends = %d, tool = %+v", sends, tool)
+				}
+			} else if sends != 1 || tool.State != wire.ToolOutputAvailable {
+				t.Fatalf("unchanged: sends = %d, tool = %+v", sends, tool)
+			}
+		})
+	}
+}
+
+// The mail send is guarded by a read the toolbox has, with the argument it takes.
+func TestSendMailDraftApprovalIsGuardedByTheDraft(t *testing.T) {
+	g, ok := defaultGuards["send_mail_draft"]
+	if !ok || g.read != "get_mail_draft" || g.key != "draft_id" {
+		t.Fatalf("guard = %+v, %v", g, ok)
+	}
+	// a schema check only, so one backend is enough
+	h := newHarness(t, testdb.Sqlite(t), 0)
+	for _, def := range h.box.List(principalOf(t, h.store, h.f.ws, h.f.owner)) {
+		if def.Name == g.read {
+			if !strings.Contains(string(def.InputSchema), `"`+g.key+`"`) {
+				t.Errorf("%s does not take %s: %s", g.read, g.key, def.InputSchema)
+			}
+			return
+		}
+	}
+	t.Errorf("the toolbox has no %s", g.read)
+}

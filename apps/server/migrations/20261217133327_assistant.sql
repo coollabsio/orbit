@@ -116,8 +116,19 @@ CREATE TABLE assistant_runs (
 );
 CREATE INDEX assistant_runs_conversation ON assistant_runs(conversation_id, status);
 CREATE INDEX assistant_runs_status ON assistant_runs(status, server_id);
-CREATE INDEX assistant_runs_quota ON assistant_runs(workspace_id, started_at);
-CREATE INDEX assistant_runs_user_quota ON assistant_runs(workspace_id, user_id, started_at);
+
+-- The monthly quota's count: one row per run, kept when its conversation (and so the run) is deleted or its member
+-- leaves, so neither gives messages back. No reference to users: a deleted account's runs still count for the
+-- workspace.
+CREATE TABLE assistant_quota_runs (
+    run_id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    key_source TEXT NOT NULL CHECK (key_source IN ('instance', 'workspace')),
+    started_at INTEGER NOT NULL
+);
+CREATE INDEX assistant_quota_runs_workspace ON assistant_quota_runs(workspace_id, started_at);
+CREATE INDEX assistant_quota_runs_user ON assistant_quota_runs(workspace_id, user_id, started_at);
 
 -- One row per model call.
 CREATE TABLE assistant_usage (

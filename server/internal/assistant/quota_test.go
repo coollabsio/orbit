@@ -158,8 +158,8 @@ func TestUsageThisMonth(t *testing.T) {
 			}
 		}
 		// last month's run does not count
-		if _, err := database.Pool().ExecContext(h.ctx, "UPDATE assistant_runs SET started_at = $1 WHERE id = (SELECT id "+
-			"FROM assistant_runs WHERE user_id = $2 ORDER BY started_at LIMIT 1)",
+		if _, err := database.Pool().ExecContext(h.ctx, "UPDATE assistant_quota_runs SET started_at = $1 WHERE run_id = (SELECT run_id "+
+			"FROM assistant_quota_runs WHERE user_id = $2 ORDER BY started_at LIMIT 1)",
 			time.Date(2026, time.November, 30, 23, 0, 0, 0, time.UTC).UnixMilli(), h.f.owner); err != nil {
 			t.Fatal(err)
 		}
@@ -307,6 +307,31 @@ func TestQuotaHoldsWhenRunsStartTogether(t *testing.T) {
 		h.runner.Wait()
 		if started != 2 {
 			t.Fatalf("%d runs started past a limit of 2", started)
+		}
+	})
+}
+
+// A run counts for the month even after its conversation is gone: deleting conversations (or a member removed and
+// invited again) does not give the messages back.
+func TestQuotaCountsRunsOfDeletedConversations(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := quotaHarness(t, database, ptr(int64(1)), nil)
+		if err := h.startAs(h.f.owner); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := database.Pool().ExecContext(h.ctx, "DELETE FROM assistant_conversations WHERE user_id = $1", h.f.owner); err != nil {
+			t.Fatal(err)
+		}
+		var refused *QuotaError
+		if err := h.startAs(h.f.owner); !errors.As(err, &refused) || refused.Quota.Scope != QuotaUser {
+			t.Fatalf("second run after the delete: %v", err)
+		}
+		usage, err := h.runner.settings.Usage(h.ctx, h.f.ws, december)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if usage.Runs != 1 {
+			t.Errorf("usage runs = %d, want 1", usage.Runs)
 		}
 	})
 }

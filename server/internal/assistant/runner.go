@@ -109,6 +109,8 @@ type Runner struct {
 	settled []func(row RunRow)
 	// chatContext, when set, is the chat a chat conversation answers in, for the system prompt.
 	chatContext func(ctx context.Context, conv Conversation) string
+	// guards are the calls whose approval holds only while what they act on stays the same (defaultGuards).
+	guards map[string]approvalGuard
 
 	wg       sync.WaitGroup
 	mu       sync.Mutex
@@ -125,7 +127,7 @@ func NewRunner(store *Store, settings *Settings, toolbox *mcp.Toolbox, hub *Hub,
 	registerAutomationTools(toolbox, store)
 	r := &Runner{store: store, settings: settings, toolbox: toolbox, hub: hub, open: open, serverID: serverID,
 		backoff: []time.Duration{time.Second, 4 * time.Second}, now: time.Now, outputLimit: maxToolOutput,
-		active: map[id.ID]context.CancelCauseFunc{}, naming: map[id.ID]context.CancelFunc{}}
+		active: map[id.ID]context.CancelCauseFunc{}, naming: map[id.ID]context.CancelFunc{}, guards: defaultGuards}
 	r.alive = func(server string) bool { return server == r.serverID || hub.Alive(server) }
 	r.settled = append(r.settled, r.automationSettled)
 	hub.OnCancel(r.stop)
@@ -174,6 +176,8 @@ type pendingCall struct {
 	Hash       string          `json:"hash"` // SHA-256 of the canonical input
 	ApprovalID string          `json:"approval_id,omitempty"`
 	Input      json.RawMessage `json:"input"`
+	// Guard is the fingerprint of what an approval is about (approvalGuard), checked again when it is approved.
+	Guard string `json:"guard,omitempty"`
 }
 
 // pending is assistant_runs.pending while a run waits.
@@ -671,10 +675,15 @@ func (r *Runner) execute(ctx context.Context, st *runState, p *apitokens.Princip
 			toolError(emit, c.ID, err.Error())
 			return nil
 		}
+		guard, refused := r.fingerprint(withConversation(ctx, st.row.ConversationID), p, c.Name, c.Input)
+		if refused != "" {
+			toolError(emit, c.ID, refused)
+			return nil
+		}
 		approval := id.New().String()
 		emit(wire.Chunk{Type: wire.ChunkToolApprovalRequest, ToolCallID: c.ID, ApprovalID: approval})
 		return &pendingCall{ID: c.ID, Name: c.Name, Kind: kindApproval, Hash: inputHash(c.Input), ApprovalID: approval,
-			Input: c.Input}
+			Input: c.Input, Guard: guard}
 	}
 	r.run(ctx, st, p, def, c.ID, c.Input, emit)
 	return nil
@@ -1133,6 +1142,12 @@ func (r *Runner) Continue(ctx context.Context, conv id.ID, answers wire.Message)
 				if err != nil || !found {
 					toolError(emit, a.call.ID, "You can no longer call "+a.call.Name+".")
 					continue
+				}
+				if a.call.Guard != "" {
+					if now, _ := r.fingerprint(withConversation(ctx, st.row.ConversationID), p, a.call.Name, a.call.Input); now != a.call.Guard {
+						toolError(emit, a.call.ID, msgGuardChanged)
+						continue
+					}
 				}
 				r.run(ctx, st, p, def, a.call.ID, a.call.Input, emit)
 			}

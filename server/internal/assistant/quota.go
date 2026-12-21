@@ -121,7 +121,7 @@ func (l quotaLimits) quota(ctx context.Context, q db.Querier, ws, user id.ID, no
 		}
 		return nil
 	}
-	const runs = "SELECT COUNT(*) FROM assistant_runs WHERE workspace_id = $1 AND key_source = 'instance' AND started_at >= $2"
+	const runs = "SELECT COUNT(*) FROM assistant_quota_runs WHERE workspace_id = $1 AND key_source = 'instance' AND started_at >= $2"
 	if err := consider(l.user, QuotaUser, runs+" AND user_id = $3", ws, start, user); err != nil {
 		return nil, err
 	}
@@ -201,9 +201,10 @@ func (s *Settings) Usage(ctx context.Context, ws id.ID, now time.Time) (Usage, e
 	if out.UserLimit, out.WorkspaceLimit, out.Override, err = s.limits(ctx, ws); err != nil {
 		return out, err
 	}
-	rows, err := s.db.Pool().QueryContext(ctx, "SELECT r.user_id, u.display_name, COUNT(*) FROM assistant_runs r "+
-		"JOIN users u ON u.id = r.user_id WHERE r.workspace_id = $1 AND r.started_at >= $2 GROUP BY r.user_id, "+
-		"u.display_name ORDER BY COUNT(*) DESC, u.display_name", ws, start)
+	// a deleted account's runs still count, under no name
+	rows, err := s.db.Pool().QueryContext(ctx, "SELECT r.user_id, COALESCE(u.display_name, 'Deleted account'), COUNT(*) "+
+		"FROM assistant_quota_runs r LEFT JOIN users u ON u.id = r.user_id WHERE r.workspace_id = $1 AND r.started_at >= $2 "+
+		"GROUP BY r.user_id, u.display_name ORDER BY COUNT(*) DESC, COALESCE(u.display_name, 'Deleted account')", ws, start)
 	if err != nil {
 		return out, err
 	}
@@ -259,7 +260,7 @@ const maxWorkspaceLimits = 500
 func (s *Settings) WorkspaceLimits(ctx context.Context) ([]WorkspaceLimit, error) {
 	start, _ := month(s.now())
 	rows, err := s.db.Pool().QueryContext(ctx, "SELECT w.id, w.name, COALESCE(r.used, 0), o.runs_per_month_override "+
-		"FROM workspaces w LEFT JOIN (SELECT workspace_id, COUNT(*) AS used FROM assistant_runs WHERE key_source = "+
+		"FROM workspaces w LEFT JOIN (SELECT workspace_id, COUNT(*) AS used FROM assistant_quota_runs WHERE key_source = "+
 		"'instance' AND started_at >= $1 GROUP BY workspace_id) r ON r.workspace_id = w.id "+
 		"LEFT JOIN assistant_workspace_settings o ON o.workspace_id = w.id WHERE w.deleted_at IS NULL "+
 		"ORDER BY COALESCE(r.used, 0) DESC, lower(w.name), w.id LIMIT $2", start, maxWorkspaceLimits)
