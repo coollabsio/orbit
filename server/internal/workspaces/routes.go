@@ -60,6 +60,9 @@ func Register(r *httpx.Router, h *Routes) {
 	r.Handle("PUT "+w+"/task-properties", h.setTaskProperties)
 	r.Handle("POST "+w+"/restore", h.restore)
 	r.Handle("GET "+w+"/members", h.members)
+	r.Handle("GET "+w+"/profile", h.ownProfile)
+	r.Handle("PUT "+w+"/profile", h.putOwnProfile)
+	r.Handle("DELETE "+w+"/profile", h.removeOwnProfile)
 	r.Handle("GET "+w+"/profiles/{user_id}", h.profile)
 	r.Handle("PUT "+w+"/profiles/{user_id}/note", h.putNote)
 	r.Handle("PATCH "+w+"/members/{membership_id}", h.changeRole)
@@ -112,6 +115,14 @@ type mutationQuery struct {
 
 type restoreBody struct {
 	ExpectedVersion uint64 `json:"expected_version"`
+}
+
+type workspaceProfileBody struct {
+	// Each part is optional; an empty or absent part stays empty in this workspace.
+	Title    string `json:"title" default:""`
+	Pronouns string `json:"pronouns" default:""`
+	Bio      string `json:"bio" default:""`
+	Phone    string `json:"phone" default:""`
 }
 
 type noteBody struct {
@@ -391,6 +402,67 @@ func (h *Routes) profile(c *httpx.Ctx) error {
 		return h.problem(c, err)
 	}
 	return c.OK(profile)
+}
+
+func (h *Routes) ownProfile(c *httpx.Ctx) error {
+	workspaceID, actorID, err := h.scope(c)
+	if err != nil {
+		return err
+	}
+	profile, err := h.Store.OwnProfile(c.Context(), workspaceID, actorID)
+	if err != nil {
+		return h.problem(c, err)
+	}
+	return c.OK(profile)
+}
+
+func (h *Routes) putOwnProfile(c *httpx.Ctx) error {
+	var body workspaceProfileBody
+	if err := c.DecodeJSON(&body); err != nil {
+		return err
+	}
+	workspaceID, actorID, err := h.scope(c)
+	if err != nil {
+		return err
+	}
+	// The same rules as the account profile.
+	anything := func(string) bool { return true }
+	profile := WorkspaceProfile{Enabled: true}
+	ok := true
+	for _, part := range []struct {
+		dst    **string
+		sent   string
+		max    int
+		shaped func(string) bool
+	}{
+		{&profile.Title, body.Title, identity.MaxTitleChars, anything},
+		{&profile.Pronouns, body.Pronouns, identity.MaxPronounsChars, anything},
+		{&profile.Bio, body.Bio, identity.MaxBioChars, anything},
+		{&profile.Phone, body.Phone, identity.MaxPhoneChars, identity.PhoneShaped},
+	} {
+		change, valid := identity.ProfilePart(&part.sent, part.max, part.shaped)
+		ok = ok && valid
+		*part.dst = change.Value
+	}
+	if !ok {
+		return httpx.NewError(http.StatusUnprocessableEntity, "invalid_profile", "Invalid profile",
+			"The title may have 80 characters, the pronouns 40, the bio 500 and the phone number 32 (digits, spaces and + - ( ) . only).")
+	}
+	if err := h.Store.SetOwnProfile(c.Context(), workspaceID, actorID, profile, c.RequestID(), timestamp.Now()); err != nil {
+		return h.problem(c, err)
+	}
+	return c.OK(profile)
+}
+
+func (h *Routes) removeOwnProfile(c *httpx.Ctx) error {
+	workspaceID, actorID, err := h.scope(c)
+	if err != nil {
+		return err
+	}
+	if err := h.Store.RemoveOwnProfile(c.Context(), workspaceID, actorID, c.RequestID(), timestamp.Now()); err != nil {
+		return h.problem(c, err)
+	}
+	return c.NoContent()
 }
 
 // maxNoteChars is MAX_NOTE_CHARS.

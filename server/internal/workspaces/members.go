@@ -195,9 +195,17 @@ func (s *Store) Profile(ctx context.Context, workspaceID, actorID, userID id.ID)
 		return Profile{}, err
 	}
 	p := Profile{UserID: userID}
-	err = conn.QueryRowContext(ctx, "SELECT users.title, users.pronouns, users.timezone, users.bio, users.phone, "+
+	// A separate workspace profile replaces the account's parts as a whole; the time zone stays the account's.
+	err = conn.QueryRowContext(ctx, "SELECT "+
+		"CASE WHEN member_profiles.user_id IS NULL THEN users.title ELSE member_profiles.title END, "+
+		"CASE WHEN member_profiles.user_id IS NULL THEN users.pronouns ELSE member_profiles.pronouns END, "+
+		"users.timezone, "+
+		"CASE WHEN member_profiles.user_id IS NULL THEN users.bio ELSE member_profiles.bio END, "+
+		"CASE WHEN member_profiles.user_id IS NULL THEN users.phone ELSE member_profiles.phone END, "+
 		"user_notes.body AS note "+
 		"FROM memberships JOIN users ON users.id = memberships.user_id "+
+		"LEFT JOIN member_profiles ON member_profiles.workspace_id = memberships.workspace_id "+
+		"AND member_profiles.user_id = memberships.user_id "+
 		"LEFT JOIN user_notes ON user_notes.subject_id = users.id AND user_notes.author_id = $1 "+
 		"WHERE memberships.workspace_id = $2 AND memberships.user_id = $3", actorID, workspaceID, userID).
 		Scan(&p.Title, &p.Pronouns, &p.Timezone, &p.Bio, &p.Phone, &p.Note)
@@ -205,6 +213,73 @@ func (s *Store) Profile(ctx context.Context, workspaceID, actorID, userID id.ID)
 		return Profile{}, ErrNotFound
 	}
 	return p, err
+}
+
+// WorkspaceProfile is the caller's separate profile for one workspace (WorkspaceProfile). While it is on, the
+// people of the workspace see its parts in place of the account's; an empty part stays empty.
+type WorkspaceProfile struct {
+	// Whether the caller uses a separate profile in this workspace; false shows the account profile.
+	Enabled  bool    `json:"enabled"`
+	Title    *string `json:"title"`
+	Pronouns *string `json:"pronouns"`
+	Bio      *string `json:"bio"`
+	Phone    *string `json:"phone"`
+}
+
+// OwnProfile is the caller's separate profile for the workspace; Enabled is false while it has none.
+func (s *Store) OwnProfile(ctx context.Context, workspaceID, actorID id.ID) (WorkspaceProfile, error) {
+	if _, err := requireChatActor(ctx, s.db.Pool(), workspaceID, actorID); err != nil {
+		return WorkspaceProfile{}, err
+	}
+	p := WorkspaceProfile{Enabled: true}
+	err := s.db.Pool().QueryRowContext(ctx, "SELECT title, pronouns, bio, phone FROM member_profiles "+
+		"WHERE workspace_id = $1 AND user_id = $2", workspaceID, actorID).Scan(&p.Title, &p.Pronouns, &p.Bio, &p.Phone)
+	if errors.Is(err, sql.ErrNoRows) {
+		return WorkspaceProfile{}, nil
+	}
+	return p, err
+}
+
+// SetOwnProfile turns on the caller's separate profile for the workspace, or replaces it. The parts are checked.
+func (s *Store) SetOwnProfile(ctx context.Context, workspaceID, actorID id.ID, p WorkspaceProfile, requestID string,
+	now timestamp.Millis) error {
+	return s.inWorkspaceTx(ctx, workspaceID, func(tx *sql.Tx) error {
+		if _, err := requireChatActor(ctx, tx, workspaceID, actorID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "INSERT INTO member_profiles "+
+			"(workspace_id, user_id, title, pronouns, bio, phone, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7) "+
+			"ON CONFLICT (workspace_id, user_id) DO UPDATE SET title = excluded.title, pronouns = excluded.pronouns, "+
+			"bio = excluded.bio, phone = excluded.phone, updated_at = excluded.updated_at",
+			workspaceID, actorID, p.Title, p.Pronouns, p.Bio, p.Phone, now)
+		if err != nil {
+			return err
+		}
+		return recordOwnProfileUpdate(ctx, tx, workspaceID, actorID, requestID, now)
+	})
+}
+
+// RemoveOwnProfile turns off the caller's separate profile: the workspace shows the account profile again.
+func (s *Store) RemoveOwnProfile(ctx context.Context, workspaceID, actorID id.ID, requestID string, now timestamp.Millis) error {
+	return s.inWorkspaceTx(ctx, workspaceID, func(tx *sql.Tx) error {
+		if _, err := requireChatActor(ctx, tx, workspaceID, actorID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "DELETE FROM member_profiles WHERE workspace_id = $1 AND user_id = $2",
+			workspaceID, actorID)
+		if err != nil {
+			return err
+		}
+		return recordOwnProfileUpdate(ctx, tx, workspaceID, actorID, requestID, now)
+	})
+}
+
+// recordOwnProfileUpdate audits a change of the caller's workspace profile, as an account profile change is; the row
+// also makes the workspace's clients reload the members and the profile.
+func recordOwnProfileUpdate(ctx context.Context, tx *sql.Tx, workspaceID, actorID id.ID, requestID string,
+	now timestamp.Millis) error {
+	return record(ctx, tx, workspaceID, &actorID, "member.profile_updated", audit.Success, "user", &actorID, requestID,
+		map[string]any{"fields": []string{"workspace_profile"}}, now)
 }
 
 // SetNote replaces the caller's private note about a member; an empty note removes it.
