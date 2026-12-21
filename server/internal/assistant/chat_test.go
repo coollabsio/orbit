@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/coollabsio/orbit/server/internal/assistant/model"
 	"github.com/coollabsio/orbit/server/internal/assistant/wire"
@@ -27,6 +28,13 @@ type chatHarness struct {
 	mu      sync.Mutex
 	notices []string
 	signals int
+	// typing is each "Orbit is typing" signal: the chat conversation, the thread root
+	typing []typed
+}
+
+type typed struct {
+	conversation id.ID
+	root         *id.ID
 }
 
 func newChatHarness(t *testing.T, database *db.Database, steps ...model.FakeStep) *chatHarness {
@@ -43,7 +51,20 @@ func newChatHarness(t *testing.T, database *db.Database, steps ...model.FakeStep
 		defer h.mu.Unlock()
 		h.signals++
 	}
+	h.answers.typingEvery = 10 * time.Millisecond
+	h.answers.typing = func(_ id.ID, conversation id.ID, root *id.ID, _ id.ID) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.typing = append(h.typing, typed{conversation, root})
+	}
 	return h
+}
+
+// typed is how many "Orbit is typing" signals went out.
+func (h *chatHarness) typed() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.typing)
 }
 
 // say sends body as user in conversation (in the thread of root when set), asks the assistant the way the chat
@@ -780,6 +801,43 @@ func TestChatAnswerSendsAPush(t *testing.T) {
 		defer mu.Unlock()
 		if len(pushed) != 1 || pushed[0] != "Two tasks are due." {
 			t.Fatalf("pushed = %q", pushed)
+		}
+	})
+}
+
+// While Orbit answers a mention, the channel sees Orbit typing in the thread; the signal stops with the run.
+func TestChannelSeesOrbitTypingWhileItWorks(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		block := make(chan struct{})
+		h := newChatHarness(t, database, model.FakeStep{Block: block, Text: "Two tasks are due."})
+		channel := channelOf(t, database, h.f.ws, h.f.owner, "private", h.f.member)
+		written, err := h.chat.SendMessage(h.ctx, h.f.ws, h.f.owner, chat.SendInput{ConversationID: channel,
+			Body: chat.OrbitMention + " what is due?", Nonce: id.New().String()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		asked := written.Value
+		h.answers.Asked(h.ctx, h.f.ws, &asked, false)
+		deadline := time.Now().Add(5 * time.Second)
+		for h.typed() < 3 && time.Now().Before(deadline) {
+			time.Sleep(5 * time.Millisecond)
+		}
+		h.mu.Lock()
+		got := append([]typed(nil), h.typing...)
+		h.mu.Unlock()
+		if len(got) < 3 {
+			t.Fatalf("typing signals while it works: %d", len(got))
+		}
+		if got[0].conversation != channel || got[0].root == nil || *got[0].root != asked.ID {
+			t.Fatalf("typing in %+v, want the thread of %s", got[0], asked.ID)
+		}
+		close(block)
+		h.runner.Wait()
+		time.Sleep(50 * time.Millisecond) // a tick that saw the run end
+		after := h.typed()
+		time.Sleep(60 * time.Millisecond)
+		if more := h.typed(); more != after {
+			t.Fatalf("typing went on after the answer: %d, then %d", after, more)
 		}
 	})
 }

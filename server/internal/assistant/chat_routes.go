@@ -86,6 +86,7 @@ func (h *chatRoutes) approval(c *httpx.Ctx) error {
 	if err != nil {
 		return runError(err)
 	}
+	h.answers.typeWhile(ws, user, conv, run) // the run goes on: the channel sees Orbit type again
 	return c.OK(approvalResponse{RunID: run})
 }
 

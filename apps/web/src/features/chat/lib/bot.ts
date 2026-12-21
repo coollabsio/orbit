@@ -1,5 +1,8 @@
 import type { Message } from '../api/types'
 
+/** The id Orbit types and answers under in chat (the server's AssistantSenderID): no member has it. */
+export const ORBIT_SENDER_ID = '00000000-0000-7000-8000-00000000a551'
+
 /**
  * A message that the current user wrote as themself. An integration's message is nobody's own, also not of the member
  * who set the integration up (its `authorId`): it counts as unread for them, and they cannot edit it.

@@ -1,6 +1,6 @@
 import { useChatContext } from '../../api/chatContext'
 import { useConnectionStatus, useTyping } from '../../api/liveStore'
-import { typingLabel } from '../messages/messageText'
+import { typingLabel, typingNames } from '../messages/messageText'
 import { useChatPeople } from '../messages/people'
 
 /**
@@ -11,8 +11,7 @@ export function TypingLine({ conversationId, threadRootId = null }: { conversati
   const { currentUserId } = useChatContext()
   const people = useChatPeople()
   const typing = useTyping(conversationId, threadRootId)
-  const names = typing.filter((id) => id !== currentUserId).map((id) => people.byId.get(id)?.name ?? 'Someone')
-  const label = typingLabel(names)
+  const label = typingLabel(typingNames(typing, currentUserId, (id) => people.byId.get(id)?.name))
   return (
     <div
       data-slot="typing-line"

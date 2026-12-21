@@ -1,7 +1,7 @@
 import { customEmojiName } from '@/lib/customEmoji'
 import { splitEmoji } from '@/lib/twemoji'
 import type { Message, MessageMedia } from '../../api/types'
-import { isOwnMessage } from '../../lib/bot'
+import { isOwnMessage, ORBIT_SENDER_ID } from '../../lib/bot'
 
 /** A message longer than this many lines collapses behind "Show more". */
 export const COLLAPSE_AFTER_LINES = 20
@@ -101,6 +101,11 @@ export function quickReactions(messages: readonly Message[], userId: string | nu
   }
   const used = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([emoji]) => emoji)
   return [...new Set([...used, ...DEFAULT_QUICK_REACTIONS])].slice(0, 3)
+}
+
+/** The names of who types, without the reader: Orbit by its name, someone the reader does not know as Someone. */
+export function typingNames(ids: readonly string[], currentUserId: string | null, nameOf: (id: string) => string | undefined): string[] {
+  return ids.filter((id) => id !== currentUserId).map((id) => (id === ORBIT_SENDER_ID ? 'Orbit' : (nameOf(id) ?? 'Someone')))
 }
 
 /** "Ada is typing", "Ada and Grace are typing", then "Several people are typing". Empty when nobody types. */

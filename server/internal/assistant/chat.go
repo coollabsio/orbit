@@ -58,6 +58,10 @@ type Chat struct {
 	notice func(ws, conversation id.ID, root *id.ID, asker id.ID, text string)
 	// signal tells the asker's clients that their chat prompts changed.
 	signal func(ws, user id.ID)
+	// typing tells the members of conversation that Orbit types in the thread of root (root nil: the DM).
+	typing func(ws, conversation id.ID, root *id.ID, asker id.ID)
+	// typingEvery is how often typing repeats while a run works; clients forget a typist after 10 s.
+	typingEvery time.Duration
 }
 
 // NewChat makes the assistant in chat over runner and hooks it to the runs it starts.
@@ -74,9 +78,42 @@ func NewChat(runner *Runner, store *chat.Store) *Chat {
 	c.signal = func(ws, user id.ID) {
 		live.Of(runner.store.db).Signal(ws, live.Users(user), "assistant", map[string]string{"type": "prompts"})
 	}
+	c.typingEvery = 8 * time.Second
+	c.typing = func(ws, conversation id.ID, root *id.ID, asker id.ID) {
+		// the asker is a member: whoever may see them type in the conversation sees Orbit type
+		recipients, err := store.TypingRecipients(context.Background(), ws, asker, conversation)
+		if err != nil {
+			return
+		}
+		event := map[string]any{"type": "typing", "conversation_id": conversation, "thread_root_id": root,
+			"user_id": chat.AssistantSenderID}
+		live.Of(runner.store.db).Signal(ws, recipients, chat.LiveTopic, event)
+	}
 	runner.settled = append(runner.settled, c.settled)
 	runner.chatContext = c.context
 	return c
+}
+
+// typeWhile shows Orbit typing where the chat conversation conv answers, until run stops working: it ends,
+// parks for the asker, or its row cannot be read.
+func (c *Chat) typeWhile(ws, user, conv, run id.ID) {
+	ctx := context.Background()
+	linked, err := c.runner.store.conversation(ctx, c.runner.store.db.Pool(), ws, user, conv)
+	if err != nil || linked.ChatConversationID == nil {
+		return
+	}
+	go func() {
+		ticker := time.NewTicker(c.typingEvery)
+		defer ticker.Stop()
+		for {
+			row, err := c.runner.store.GetRun(ctx, run)
+			if err != nil || row.Status != RunRunning {
+				return
+			}
+			c.typing(ws, *linked.ChatConversationID, linked.ChatThreadRootID, user)
+			<-ticker.C
+		}
+	}()
 }
 
 // noticeFor is the sentence the asker reads when a chat run cannot start.
@@ -124,10 +161,12 @@ func (c *Chat) Asked(ctx context.Context, ws id.ID, message *chat.MessageRecord,
 	}
 	conv, created, err := c.runner.store.chatConversation(ctx, ws, asker, message.ConversationID, root, DefaultTitle)
 	if err == nil {
-		_, err = c.runner.Start(ctx, StartInput{WorkspaceID: ws, UserID: asker, ConversationID: conv, Trigger: OriginChat,
+		var run id.ID
+		run, err = c.runner.Start(ctx, StartInput{WorkspaceID: ws, UserID: asker, ConversationID: conv, Trigger: OriginChat,
 			Message: wire.Message{Parts: []wire.Part{wire.TextPart{Text: question}}}})
-		if err == nil { // the asker sees Orbit work where they asked
+		if err == nil { // the asker sees Orbit work where they asked, and the channel sees it type
 			c.signal(ws, asker)
+			c.typeWhile(ws, asker, conv, run)
 		}
 		if err != nil && created { // a refused first mention leaves no empty conversation in the asker's list
 			if drop := c.runner.store.dropEmptyConversation(context.WithoutCancel(ctx), ws, conv); drop != nil {

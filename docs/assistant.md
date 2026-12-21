@@ -136,6 +136,8 @@ with the access of the member who asked, never more, and its message shows who a
 - A mention in a channel is answered in the thread of that message, and a mention in a thread in that thread. Each
   member's questions in one thread are one assistant conversation, so a follow-up mention continues it. Orbit reads the
   thread and up to 30 channel messages before it as context.
+- While Orbit works on an answer, the member who asked sees **Orbit is answering…** above the composer, and everyone
+  in the conversation sees **Orbit is typing** on the web.
 - Each answer has **Open in assistant** for the member who asked, which opens the conversation in the assistant panel
   (or the assistant screen on mobile) to go on there.
 - In a channel or thread, anyone there wrote the messages Orbit reads, so every change Orbit makes waits for the
