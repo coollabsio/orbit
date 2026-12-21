@@ -7,6 +7,8 @@ import { z } from 'zod'
 
 const tone = z.enum(['neutral', 'info', 'success', 'warning', 'danger']).nullish()
 const cell = z.union([z.string().max(500), z.number(), z.boolean(), z.null()])
+// a figure may come straight from a tool result as a number: 4, not "4"
+const figure = (max: number) => z.union([z.string().max(max), z.number()])
 
 export const entityKinds = ['task', 'doc', 'project', 'person', 'mail_thread'] as const
 
@@ -41,14 +43,14 @@ export const components = {
   Badge: { props: z.object({ label: z.string().max(40), tone }), description: 'A short label, such as a state.' },
   KeyValue: {
     props: z.object({
-      items: z.array(z.object({ label: z.string().max(80), value: z.string().max(300) })).min(1).max(30),
+      items: z.array(z.object({ label: z.string().max(80), value: figure(300) })).min(1).max(30),
     }),
     description: 'Label and value pairs, such as the fields of a record.',
   },
   Stat: {
     props: z.object({
       label: z.string().max(80),
-      value: z.string().max(40),
+      value: figure(40),
       change: z.string().max(40).nullish(),
       tone,
     }),

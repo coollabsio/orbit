@@ -151,6 +151,8 @@ function nounPhrase(noun: string, count: number): string {
   if (!noun) return ''
   if (personal[noun]) return personal[noun]
   const last = noun.split(' ').at(-1) ?? noun
+  // there is one trash: list_task_trash → "Searched the task trash"
+  if (last === 'trash') return `the ${noun}`
   if (massNouns.has(last) || noun.endsWith('s')) return noun
   if (count > 1) return `${count} ${noun}s`
   return `${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun}`

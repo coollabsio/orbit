@@ -430,8 +430,15 @@
                     "maxLength": 80
                   },
                   "value": {
-                    "type": "string",
-                    "maxLength": 40
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
                   },
                   "change": {
                     "anyOf": [
@@ -1136,8 +1143,15 @@
           "maxLength": 80
         },
         "value": {
-          "type": "string",
-          "maxLength": 300
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 300
+            },
+            {
+              "type": "number"
+            }
+          ]
         }
       },
       "required": [

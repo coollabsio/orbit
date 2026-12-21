@@ -83,9 +83,16 @@ function countOf(noun: string, n: number): string {
 /** What a call found, in a few words: a list by its count, an entity by its name, or null when it says nothing short. */
 export function resultSummary(name: string, output: unknown): string | null {
   const items = Array.isArray(output) ? output : output && typeof output === 'object' && Array.isArray((output as { items?: unknown }).items) ? (output as { items: unknown[] }).items : null
-  if (items) return countOf(toolNoun(name) || 'result', items.length)
+  // a trash holds tasks: list_task_trash counts tasks
+  const noun = (toolNoun(name) || 'result').replace(/ trash$/, '')
+  if (items) return countOf(noun, items.length)
   if (!output || typeof output !== 'object') return null
   const record = output as Record<string, unknown>
+  // a breakdown (aggregate_tasks): how many it counted, in how many groups
+  if (Array.isArray(record.groups) && typeof record.tasks === 'number') {
+    if (record.tasks === 0) return 'No tasks'
+    return `${countOf('task', record.tasks)} in ${countOf('group', record.groups.length)}`
+  }
   const title = [record.title, record.name, record.subject].find((value): value is string => typeof value === 'string' && value !== '')
   if (!title) return null
   const identifier = typeof record.identifier === 'string' && record.identifier ? `${record.identifier} ` : ''
@@ -129,11 +136,11 @@ export function messageLayout(message: UIMessage): MessageLayout {
   parts.forEach((part, i) => {
     if (isWork(part)) lastWork = i
   })
-  // the reads the answer was written from: the calls after the last note before it
+  // the reads the answer was written from: the calls of the model's last turn that worked, after the last note
   let batchStart = 0
   for (let i = lastWork - 1; i >= 0; i--) {
     const part = parts[i]
-    if (part.type === 'text' && part.text.trim()) {
+    if (part.type === 'step-start' || (part.type === 'text' && part.text.trim())) {
       batchStart = i + 1
       break
     }

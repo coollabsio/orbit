@@ -93,6 +93,16 @@ func TestShowUIChecksCharts(t *testing.T) {
 	}
 }
 
+// A count from a tool result can go into a Stat or a KeyValue as a number; the free models do that.
+func TestShowUITakesFiguresAsNumbers(t *testing.T) {
+	spec := `{"root":"c","elements":{"c":{"type":"Card","props":{"title":"Tasks"},"children":["s","k"]},` +
+		`"s":{"type":"Stat","props":{"label":"Total tasks","value":4}},` +
+		`"k":{"type":"KeyValue","props":{"items":[{"label":"Done","value":1}]}}}}`
+	if err := catalog.Validate(json.RawMessage(spec)); err != nil {
+		t.Fatalf("numeric figures: %v", err)
+	}
+}
+
 const askInput = `{"title":"New task","fields":[
 	{"name":"title","label":"Title","kind":"text","required":true},
 	{"name":"priority","label":"Priority","kind":"priority"},

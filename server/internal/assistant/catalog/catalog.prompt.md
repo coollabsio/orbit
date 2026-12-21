@@ -48,8 +48,8 @@ AVAILABLE COMPONENTS (19):
 - Text: { content: string, muted?: boolean } - One paragraph of plain text.
 - Markdown: { content: string } - Formatted text: emphasis, lists, links and code.
 - Badge: { label: string, tone?: "neutral" | "info" | "success" | "warning" | "danger" } - A short label, such as a state.
-- KeyValue: { items: Array<{ label: string, value: string }> } - Label and value pairs, such as the fields of a record.
-- Stat: { label: string, value: string, change?: string, tone?: "neutral" | "info" | "success" | "warning" | "danger" } - One figure with its label, such as "Open tasks: 12". The value comes from tool output.
+- KeyValue: { items: Array<{ label: string, value: string | number }> } - Label and value pairs, such as the fields of a record.
+- Stat: { label: string, value: string | number, change?: string, tone?: "neutral" | "info" | "success" | "warning" | "danger" } - One figure with its label, such as "Open tasks: 12". The value comes from tool output.
 - Progress: { label?: string, value: number } - A bar from 0 to 100 percent.
 - Table: { columns: Array<{ key: string, label: string }>, rows: Array<Record<string, string | number | boolean | unknown>> } - Rows of values under column headers; at most 200 rows.
 - Chart: { kind: "bar" | "line" | "area" | "donut", title?: string, x: string, series: Array<{ key: string, label: string }>, rows: Array<Record<string, string | number | unknown>> } - A bar, line, area or donut chart of rows, at most 200. x names the row field along the axis (for a donut, the slice names); each series names a numeric field and its label (a donut shows the first). Colors come from the theme. Every number comes from a tool result, such as the groups of aggregate_tasks.

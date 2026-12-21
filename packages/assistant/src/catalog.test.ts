@@ -22,6 +22,18 @@ describe('catalog', () => {
     expect(result.success).toBe(true)
   })
 
+  test('takes a count as a number in a stat and a key-value pair', () => {
+    const spec = {
+      root: 'card',
+      elements: {
+        card: { type: 'Card', props: { title: 'Tasks', description: null }, children: ['stat', 'pairs'] },
+        stat: { type: 'Stat', props: { label: 'Total tasks', value: 4, change: null, tone: null }, children: [] },
+        pairs: { type: 'KeyValue', props: { items: [{ label: 'Done', value: 1 }] }, children: [] },
+      },
+    }
+    expect(catalog.validate(spec).error?.issues ?? []).toEqual([])
+  })
+
   test('rejects an unknown component', () => {
     const spec = structuredClone(card)
     spec.elements.task.type = 'Iframe'

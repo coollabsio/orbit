@@ -33,6 +33,23 @@ test('the answer keeps the cards of the reads it was written from, but not an em
   expect(messageLayout(m).answer).toEqual([2, 3])
 })
 
+test('the answer keeps only the cards of the last turn that read, when no note marks it', () => {
+  const step = { type: 'step-start' } as Part
+  const m = message(
+    step,
+    read('c1', 'list_members', [{ id: 'u1' }], 'MemberList'),
+    read('c2', 'list_tasks', tasks(4), 'TaskList'),
+    step,
+    read('c3', 'list_tasks', tasks(4), 'TaskList'),
+    step,
+    read('c4', 'get_task', { id: 't1', identifier: 'GEN-1', title: 'Review the foundation' }, 'TaskCard'),
+    step,
+    say('You finished GEN-1.'),
+    run('done'),
+  )
+  expect(messageLayout(m).answer).toEqual([6, 8])
+})
+
 test('the answer keeps no read card while the run works or after it stopped', () => {
   const parts = [read('c1', 'list_tasks', tasks(2), 'TaskList'), say('Two tasks.')]
   expect(messageLayout(message(...parts, run('running'))).answer).toEqual([1])
@@ -126,6 +143,22 @@ test('a result summary reads lists, entities and errors', () => {
   expect(resultSummary('get_doc', { id: 'd1', title: 'Roadmap' })).toBe('Roadmap')
   expect(resultSummary('get_me', { id: 'u1', name: 'Ada' })).toBe('Ada')
   expect(resultSummary('aggregate_tasks', { groups: [] })).toBe(null)
+})
+
+test('a result summary counts what a trash holds, not trashes', () => {
+  expect(resultSummary('list_task_trash', { items: [] })).toBe('No tasks')
+  expect(resultSummary('list_task_trash', { items: [{}] })).toBe('1 task')
+})
+
+test('a result summary reads a breakdown by its tasks and groups', () => {
+  expect(resultSummary('aggregate_tasks', { groups: [{ label: 'Done', value: 1 }], tasks: 1 })).toBe('1 task in 1 group')
+  expect(resultSummary('aggregate_tasks', { groups: [{}, {}, {}], tasks: 7 })).toBe('7 tasks in 3 groups')
+  expect(resultSummary('aggregate_tasks', { groups: [], tasks: 0 })).toBe('No tasks')
+})
+
+test('a step on a trash names the trash', () => {
+  const layout = messageLayout(message(read('c1', 'list_task_trash', { items: [] }), say('Empty.'), run('done')))
+  expect(layout.work[0]).toMatchObject({ label: 'Searched the task trash', detail: 'No tasks' })
 })
 
 test('a message with no calls has no work', () => {
