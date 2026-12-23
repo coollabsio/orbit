@@ -242,10 +242,9 @@ type roomState struct {
 	lastChange       time.Time
 	lastEditor       *id.ID
 	stateBytes       int
-	// missingBytes is the size of the client updates that left something waiting for a missing dependency
-	// (waiting): they produce no delta, so stateBytes does not count them.
+	// missingBytes is the size of what the document holds back for a missing dependency
+	// (ygo.PendingUpdate): it produces no delta, so stateBytes does not count it.
 	missingBytes int
-	waiting      [][]byte
 	connections  int
 	// awarenessOwners maps an awareness client id to its owning connection.
 	awarenessOwners map[uint64]uint64
@@ -278,7 +277,6 @@ func (st *roomState) resetDoc() {
 	st.aw = awareness{}
 	st.captured = nil
 	st.missingBytes = 0
-	st.waiting = nil
 }
 
 // emptyUpdate: no structs and no deletes (the update observer does not fire for such a transaction, as in yrs).
@@ -573,6 +571,7 @@ func (h *Hub) catchUp(ctx context.Context, q db.Querier, r *room, st *roomState)
 			st.lastEditor = editor
 		}
 	}
+	h.syncMissing(r, st)
 	deltas := st.takeCaptured()
 	for _, delta := range deltas {
 		st.stateBytes += len(delta)
@@ -782,6 +781,19 @@ func (h *Hub) rebuild(ctx context.Context, r *room, st *roomState) error {
 	r.send(outbound{kind: outClose, code: CloseReset, reason: "document reset"})
 	h.tell(clusterClose(r.key, CloseReset))
 	return nil
+}
+
+// syncMissing stores the size of what the document holds back (ygo.PendingUpdate). Call it after each apply:
+// a later update can integrate what was held back, and the size check of client updates counts it.
+func (h *Hub) syncMissing(r *room, st *roomState) {
+	missing := 0
+	if ygo.HasPending(st.doc) {
+		missing = len(ygo.PendingUpdate(st.doc))
+	}
+	if missing != st.missingBytes {
+		st.missingBytes = missing
+		h.setBytes(r, st)
+	}
 }
 
 func (h *Hub) setBytes(r *room, st *roomState) {
@@ -1046,19 +1058,20 @@ func tooDeep(st *roomState) bool {
 	return doc.TooDeep(fragment)
 }
 
-// updateTooDeep reports whether applying update could nest the document too deeply (doc.UpdateTooDeep),
-// together with the updates the document holds back for missing dependencies: they integrate at once when
-// those arrive. A document that is shallow enough before plus such an update stays within twice the limit,
-// which the library handles; the check after applying refuses it.
+// updateTooDeep reports whether applying update could nest the document too deeply (doc.UpdateTooDeep).
+// While the document holds structs back for missing dependencies, they integrate at once when those
+// arrive, so the check reads the full state (which includes them) merged with update: a waiting part can
+// land under an ancestor that is already integrated. A document that is shallow enough before plus such an
+// update stays within twice the limit, which the library handles; the check after applying refuses it.
 func updateTooDeep(st *roomState, update []byte) (bool, error) {
 	deep, err := doc.UpdateTooDeep(update)
 	if err != nil || deep {
 		return deep, err
 	}
-	if len(st.waiting) == 0 {
+	if !ygo.HasPending(st.doc) {
 		return false, nil
 	}
-	merged, err := ygo.MergeUpdates(append(append([][]byte{}, st.waiting...), update))
+	merged, err := ygo.MergeUpdates([][]byte{ygo.EncodeStateAsUpdate(st.doc), update})
 	if err != nil {
 		return false, err
 	}

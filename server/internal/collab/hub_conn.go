@@ -192,9 +192,6 @@ func (h *Hub) handle(ctx context.Context, r *room, connection uint64, p peer, da
 				out.close = &closing{CloseTooLarge, "document too large"}
 				goto done
 			}
-			if !ygo.HasPending(st.doc) {
-				st.waiting = nil
-			}
 			deep, err := updateTooDeep(st, update)
 			if err != nil {
 				out.close = &closing{CloseBadMessage, "malformed update"}
@@ -205,19 +202,7 @@ func (h *Hub) handle(ctx context.Context, r *room, connection uint64, p peer, da
 				goto done
 			}
 			applied := applyUpdate(st.doc, update)
-			missing := 0
-			if ygo.HasPending(st.doc) {
-				st.waiting = append(st.waiting, update)
-				for _, waiting := range st.waiting {
-					missing += len(waiting)
-				}
-			} else {
-				st.waiting = nil
-			}
-			if missing != st.missingBytes {
-				st.missingBytes = missing
-				h.setBytes(r, st)
-			}
+			h.syncMissing(r, st)
 			if applied != nil {
 				st.takeCaptured()
 				out.close = &closing{CloseBadMessage, "malformed update"}

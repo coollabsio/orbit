@@ -3,7 +3,7 @@ module github.com/coollabsio/orbit
 go 1.27
 
 require (
-	github.com/Deln0r/ygo v1.61.0
+	github.com/Deln0r/ygo v1.71.1
 	github.com/deepteams/webp v1.2.9
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/google/uuid v1.6.0
@@ -49,5 +49,3 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )
-
-replace github.com/Deln0r/ygo => ./server/third_party/ygo
