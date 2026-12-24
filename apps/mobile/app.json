@@ -8,6 +8,10 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon-dark.png"
+      },
       "supportsTablet": false,
       "backgroundColor": "#0a0a0a",
       "bundleIdentifier": "io.coollabs.orbit",
@@ -85,7 +89,7 @@
     "android": {
       "package": "io.coollabs.orbit",
       "adaptiveIcon": {
-        "backgroundColor": "#000000",
+        "backgroundColor": "#171717",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
