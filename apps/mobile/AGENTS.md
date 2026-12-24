@@ -44,7 +44,8 @@ Run lint and typecheck before declaring any task done.
 The project does not use EAS. The GitHub workflow `.github/workflows/testflight.yml` (manual run) builds the iOS app on a
 macOS runner with `expo prebuild` and `xcodebuild`, signs it with the certificate and profile in GitHub secrets, and
 uploads it to TestFlight with the App Store Connect API key. The certificate and the profile expire each year: renew
-them at developer.apple.com and update the `IOS_*` secrets. Do not add `eas.json`, `eas-cli` or an EAS project link.
+them at developer.apple.com and update the `IOS_*` secrets. The workflow `.github/workflows/android.yml` builds a
+release APK with `expo prebuild` and Gradle, and uploads it as a run artifact (README, Android test build). Do not add `eas.json`, `eas-cli` or an EAS project link.
 App icons and the splash image are in `assets/` and configured in `app.json`.
 
 ## Rules
