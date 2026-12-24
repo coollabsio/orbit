@@ -1,5 +1,6 @@
+import { settingsSections } from '@orbit/api/settingsNavigation'
 import { useContext, type ComponentType } from 'react'
-import { ArchiveBox, Flag, Message as MessageSquare, UserBlock, Brush, Card, Chart, ClipboardText, CloudConnection, Cpu, SecurityUser, Driver, Key, Keyboard, Link2, Lock, Login, Notification as Bell, Setting2 as Settings, ShieldTick as ShieldCheck, SmileCircle, Sms as Mail, Sticker, Danger as TriangleAlert, DocumentDownload, Import, User, People as Users, Global, Routing, DirectInbox, Tag, SmsTracking, Send2, ShieldCross, UserTag, TaskSquare, Monitor } from 'reicon-react'
+import { ArchiveBox, Flag, Message as MessageSquare, UserBlock, Brush, Card, Chart, ClipboardText, CloudConnection, Code, Cpu, SecurityUser, Driver, Key, Keyboard, Link2, Lock, Login, Notification as Bell, Setting2 as Settings, ShieldTick as ShieldCheck, SmileCircle, Sms as Mail, Sticker, Danger as TriangleAlert, DocumentDownload, Import, User, People as Users, Global, Routing, DirectInbox, Tag, SmsTracking, Send2, ShieldCross, UserTag, TaskSquare, Monitor } from 'reicon-react'
 import type { Permission } from '@orbit/api/generated/types.gen'
 import { RobotIcon } from '@/components/common/icons/RobotIcon'
 import { WorkspaceContext } from '@/features/workspaces/workspaceContext'
@@ -12,6 +13,7 @@ export interface SettingsNavItem {
   label: string
   icon: ComponentType<{ className?: string }>
   end?: boolean
+  pages?: SettingsNavItem[]
   /** Shown only to roles that hold this permission. */
   permission?: Permission
   /** Shown only in Orbit Cloud (billing on). */
@@ -38,62 +40,34 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
   settings: {
     title: 'Settings',
     icon: Settings,
-    sections: [
-      {
-        label: 'Workspace',
-        items: [
-          { to: '/settings', label: 'General', icon: Settings, end: true },
-          { to: '/settings/members', label: 'Members', icon: Users },
-          { to: '/settings/roles', label: 'Roles', icon: UserTag, permission: 'roles.manage' },
-          { to: '/settings/billing', label: 'Billing', icon: Card, cloud: true },
-        ],
-      },
-      {
-        label: 'Tasks',
-        items: [{ to: '/settings/task-fields', label: 'Task fields', icon: TaskSquare }],
-      },
-      {
-        label: 'Chat',
-        items: [
-          { to: '/settings/emoji', label: 'Emoji', icon: SmileCircle, permission: 'chat.manage' },
-          { to: '/settings/stickers', label: 'Stickers', icon: Sticker, permission: 'chat.manage' },
-          { to: '/settings/reports', label: 'Reports', icon: Flag, permission: 'chat.manage' },
-        ],
-      },
-      {
-        label: 'Mail',
-        items: [
-          { to: '/settings/mail/domains', label: 'Domains', icon: Global, permission: 'mail.manage', mail: true },
-          { to: '/settings/mail/providers', label: 'Providers', icon: Routing, permission: 'mail.manage', mail: true },
-          { to: '/settings/mail/mailboxes', label: 'Mailboxes', icon: DirectInbox, permission: 'mail.manage', mail: true },
-          { to: '/settings/mail/labels', label: 'Mail labels', icon: Tag, permission: 'mail.manage', mail: true },
-          { to: '/settings/mail/sending', label: 'Sending', icon: Send2, permission: 'mail.manage', mail: true },
-          { to: '/settings/mail/suppressions', label: 'Suppressions', icon: ShieldCross, permission: 'mail.manage', mail: true },
-          { to: '/settings/mail/failed', label: 'Failed messages', icon: SmsTracking, permission: 'mail.manage', mail: true },
-          // every member's own: signatures, undo send, snippets, vacation reply
-          { to: '/settings/mail/me', label: 'Mail preferences', icon: Mail, mail: true },
-        ],
-      },
-      {
-        label: 'Integrations',
-        items: [
-          { to: '/settings/file-storage', label: 'File storage', icon: CloudConnection },
-          { to: '/settings/github', label: 'GitHub', icon: Link2 },
-          // MCP setup, API tokens (every member but a guest may create a personal export token) and connected apps
-          { to: '/settings/api', label: 'API & MCP', icon: Key },
-          { to: '/settings/webhooks', label: 'Webhooks', icon: Global, permission: 'integrations.manage' },
-          { to: '/settings/custom-pages', label: 'Custom pages', icon: Monitor, permission: 'workspace.update' },
-        ],
-      },
-      {
-        label: 'Advanced',
-        items: [
-          { to: '/settings/import', label: 'Import', icon: Import },
-          { to: '/settings/export', label: 'Export', icon: DocumentDownload, permission: 'workspace.export' },
-          { to: '/settings/danger-zone', label: 'Danger zone', icon: TriangleAlert, permission: 'workspace.delete' },
-        ],
-      },
-    ],
+    sections: [{ label: 'Workspace', items: [
+      { to: '/settings', label: 'General', icon: Settings, end: true },
+      { to: '/settings/members', label: 'Members', icon: Users },
+      { to: '/settings/roles', label: 'Roles', icon: UserTag, permission: 'roles.manage' },
+      { to: '/settings/billing', label: 'Billing', icon: Card, cloud: true },
+      { to: '/settings/task-fields', label: 'Task fields', icon: TaskSquare },
+      { to: '/settings/emoji', label: 'Emoji', icon: SmileCircle, permission: 'chat.manage' },
+      { to: '/settings/stickers', label: 'Stickers', icon: Sticker, permission: 'chat.manage' },
+      { to: '/settings/reports', label: 'Reports', icon: Flag, permission: 'chat.manage' },
+      { to: '/settings/mail/domains', label: 'Domains', icon: Global, permission: 'mail.manage', mail: true },
+      { to: '/settings/mail/providers', label: 'Providers', icon: Routing, permission: 'mail.manage', mail: true },
+      { to: '/settings/mail/mailboxes', label: 'Mailboxes', icon: DirectInbox, permission: 'mail.manage', mail: true },
+      { to: '/settings/mail/labels', label: 'Mail labels', icon: Tag, permission: 'mail.manage', mail: true },
+      { to: '/settings/mail/sending', label: 'Sending', icon: Send2, permission: 'mail.manage', mail: true },
+      { to: '/settings/mail/suppressions', label: 'Suppressions', icon: ShieldCross, permission: 'mail.manage', mail: true },
+      { to: '/settings/mail/failed', label: 'Failed messages', icon: SmsTracking, permission: 'mail.manage', mail: true },
+      { to: '/settings/mail/me', label: 'Mail preferences', icon: Mail, mail: true },
+      { to: '/settings/file-storage', label: 'File storage', icon: CloudConnection },
+      { to: '/settings/github', label: 'GitHub', icon: Link2 },
+      { to: '/settings/agents', label: 'Agents', icon: RobotIcon, permission: 'members.manage' },
+      { to: '/settings/api', label: 'API & MCP', icon: Code },
+      { to: '/settings/tokens', label: 'Tokens', icon: Key },
+      { to: '/settings/webhooks', label: 'Webhooks', icon: Global, permission: 'integrations.manage' },
+      { to: '/settings/custom-pages', label: 'Custom pages', icon: Monitor, permission: 'workspace.update' },
+      { to: '/settings/import', label: 'Import', icon: Import },
+      { to: '/settings/export', label: 'Export', icon: DocumentDownload, permission: 'workspace.export' },
+      { to: '/settings/danger-zone', label: 'Danger zone', icon: TriangleAlert, permission: 'workspace.delete' },
+    ] }],
   },
   /** What belongs to the signed-in person, in every workspace. */
   profile: {
@@ -131,42 +105,22 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
   admin: {
     title: 'Admin',
     icon: SecurityUser,
-    sections: [
-      {
-        label: 'Instance',
-        items: [
-          { to: '/admin', label: 'General', icon: Settings, end: true },
-          { to: '/admin/alerts', label: 'Alerts', icon: TriangleAlert },
-          { to: '/admin/users', label: 'Users', icon: Users },
-          { to: '/admin/sign-in-providers', label: 'Sign-in providers', icon: Login },
-          { to: '/admin/limits', label: 'Limits', icon: Chart },
-        ],
-      },
-      {
-        // the Mail app's server settings, and the SMTP server of Orbit's own messages
-        label: 'Mail',
-        items: [
-          { to: '/admin/chat', label: 'Chat', icon: MessageSquare },
-          { to: '/admin/mail/server', label: 'Server', icon: DirectInbox },
-          { to: '/admin/mail/providers', label: 'Providers', icon: Routing },
-          { to: '/admin/email', label: 'System email', icon: Mail },
-        ],
-      },
-      {
-        label: 'Data',
-        items: [
-          { to: '/admin/storage', label: 'Storage', icon: CloudConnection },
-          { to: '/admin/backups', label: 'Backups', icon: ArchiveBox },
-        ],
-      },
-      {
-        label: 'Monitoring',
-        items: [
-          { to: '/admin/audit', label: 'Audit log', icon: ClipboardText },
-          { to: '/admin/jobs', label: 'Background jobs', icon: Cpu },
-        ],
-      },
-    ],
+    sections: [{ label: 'Instance', items: [
+      { to: '/admin', label: 'General', icon: Settings, end: true },
+      { to: '/admin/alerts', label: 'Alerts', icon: TriangleAlert },
+      { to: '/admin/users', label: 'Users', icon: Users },
+      { to: '/admin/sign-in-providers', label: 'Sign-in providers', icon: Login },
+      { to: '/admin/limits/workspaces', label: 'Workspaces', icon: Users },
+      { to: '/admin/limits/email', label: 'Email', icon: Mail, mail: true },
+      { to: '/admin/chat', label: 'Chat', icon: MessageSquare },
+      { to: '/admin/mail/server', label: 'Server', icon: DirectInbox },
+      { to: '/admin/mail/providers', label: 'Providers', icon: Routing },
+      { to: '/admin/email', label: 'System email', icon: Mail },
+      { to: '/admin/storage', label: 'Storage', icon: CloudConnection },
+      { to: '/admin/backups', label: 'Backups', icon: ArchiveBox },
+      { to: '/admin/audit', label: 'Audit log', icon: ClipboardText },
+      { to: '/admin/jobs', label: 'Background jobs', icon: Cpu },
+    ] }],
   },
 }
 
@@ -177,21 +131,6 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
 export const phonePath = (item: SettingsNavItem) => (item.end ? `${item.to}/general` : item.to)
 
 const under = (pathname: string, root: string) => pathname === root || pathname.startsWith(`${root}/`)
-
-/** Admin → Limits has its own sidebar menu: one page for each kind of limit. */
-export const ADMIN_LIMITS_ITEMS: SettingsNavItem[] = [
-  { to: '/admin/limits/workspaces', label: 'Workspaces', icon: Users },
-  { to: '/admin/limits/email', label: 'Email', icon: Mail, mail: true },
-]
-
-/** The path opens a page of Admin → Limits. */
-export const isAdminLimitsPath = (pathname: string) => under(pathname, '/admin/limits')
-
-/** The Limits pages this server has: Email only while Mail is on. */
-export function useAdminLimitsItems(): SettingsNavItem[] {
-  const mail = useMailEnabled()
-  return ADMIN_LIMITS_ITEMS.filter((item) => !item.mail || mail)
-}
 
 /** The settings area a route belongs to; the sidebar shows that area's links instead of the app links. */
 export function settingsAreaOf(pathname: string): SettingsAreaName | null {
@@ -218,4 +157,22 @@ export function useSettingsArea(name: SettingsAreaName, profileOnly = false): Se
     }))
     .filter((section) => section.items.length > 0)
   return { ...area, sections }
+}
+
+
+const categoryIcons: Record<string, SettingsNavItem['icon']> = {
+  Limits: Chart,
+  Monitoring: Cpu,
+  Chat: MessageSquare,
+  Mail,
+  Integrations: Link2,
+  'Data management': Driver,
+}
+
+export function settingsMenu(area: SettingsAreaName, sections: SettingsNavSection[], query = ''): SettingsNavSection[] {
+  if (area === 'profile') return sections
+  return settingsSections(area === 'admin' ? 'admin' : 'workspace', sections.flatMap((section) => section.items), query).map((section) => ({
+    ...section,
+    items: section.items.map(({ link, label, pages }) => ({ ...link, label, pages, icon: categoryIcons[label] ?? link.icon })),
+  }))
 }

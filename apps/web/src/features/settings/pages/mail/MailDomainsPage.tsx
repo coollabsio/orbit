@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ArrowRight, ChevronRight, Copy, Danger, DocumentDownload, Global, More, Refresh, Refresh2, Trash } from 'reicon-react'
@@ -22,7 +22,7 @@ import { useCheckDomain, useCreateDomain, useDeleteDomain, useRotateDkim, useSet
 import { useMailboxes, useMailDomain, useMailDomains, useMailProviders, useSendRoutes } from '@/features/mail/api/queries'
 import { SettingsRow } from '@/features/settings/components/SettingsParts'
 import { saveBlob } from '@/features/docs/pageExport'
-import { useCan } from '@/features/workspaces/permissions'
+import { useCan, useIsInstallationAdmin } from '@/features/workspaces/permissions'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { writeClipboard } from '@/lib/clipboard'
 import { shortDate } from '@/lib/format'
@@ -158,6 +158,7 @@ function DomainCard({
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const workspaceId = useWorkspace().workspace.id
+  const isAdmin = useIsInstallationAdmin()
   const check = useCheckDomain()
   const setCatchAll = useSetCatchAll()
   const setEnabled = useSetDomainEnabled()
@@ -308,7 +309,10 @@ function DomainCard({
   const blocked: Partial<Record<StepKey, ReactNode>> = {
     receive: (
       <StepNote>
-        This Orbit server has no mail host name, so Orbit cannot say which MX record to publish. An instance administrator sets it in Admin → Mail
+        This Orbit server has no mail host name, so Orbit cannot say which MX record to publish. An instance administrator sets it in{' '}
+        {isAdmin ? (
+          <Link to="/admin/mail/server" className="text-primary underline underline-offset-2">Admin → Mail</Link>
+        ) : 'Admin → Mail'}
         {providers.length > 0 ? ', or you can receive through a provider above.' : '.'}
       </StepNote>
     ),

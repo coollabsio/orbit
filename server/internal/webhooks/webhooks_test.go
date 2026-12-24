@@ -15,11 +15,13 @@ import (
 	"testing"
 
 	"github.com/coollabsio/orbit/server/internal/apitokens"
+	"github.com/coollabsio/orbit/server/internal/chat"
 	"github.com/coollabsio/orbit/server/internal/hooks"
 	"github.com/coollabsio/orbit/server/internal/httpx"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/jobs"
+	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 	"github.com/coollabsio/orbit/server/internal/session"
 	"github.com/coollabsio/orbit/server/internal/tasks"
 	"github.com/coollabsio/orbit/server/internal/testdb"
@@ -659,6 +661,80 @@ func TestTheParentIsShownWhenItsProjectIsCovered(t *testing.T) {
 		}
 		if len(seen) != 2 || seen[nil] != 1 || seen[parent["id"]] != 1 {
 			t.Fatalf("parents: %v", seen)
+		}
+	})
+}
+
+func TestAgentSubscriptions(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database, true)
+		previous := hooks.CaptureAgentEvent
+		hooks.CaptureAgentEvent = webhooks.CaptureAgentEvent
+		t.Cleanup(func() { hooks.CaptureAgentEvent = previous })
+		workspace := id.MustParse(f.workspaceID)
+		agent := testdb.User(t, database, "agent@example.com")
+		testdb.Member(t, database, workspace, agent, "member")
+		receiver := newReceiver(t, 503, 204)
+		body := map[string]any{"name": "Agent", "url": receiver.URL, "project_ids": []string{f.projectID}, "agent_id": agent, "event_types": []string{"agent.assigned", "agent.unassigned", "agent.comment", "agent.mentioned", "agent.dm", "agent.chat_mention"}}
+		f.must(422, "POST", "/webhooks", body)
+		if _, err := database.Pool().Exec("UPDATE users SET agent=1 WHERE id=$1", agent); err != nil {
+			t.Fatal(err)
+		}
+		f.createWebhook(body)
+		f.createTask(f.projectID, f.statusID, "unassigned")
+		task := f.must(201, "POST", "/tasks", map[string]any{"title": "private content", "project_id": f.projectID, "status_id": f.statusID, "assignee_ids": []string{agent.String()}})
+		taskID := id.MustParse(task["id"].(string))
+		if len(f.deliveries()) != 1 {
+			t.Fatalf("expected one assignment")
+		}
+		deliveryID := f.scalar("SELECT id FROM webhook_deliveries")
+		deliverer := webhooks.NewDeliverer(database, appKey, true)
+		if err := f.deliver(deliverer, deliveryID, 1, 8); err == nil {
+			t.Fatal("expected retry")
+		}
+		if err := f.deliver(deliverer, deliveryID, 2, 8); err != nil {
+			t.Fatal(err)
+		}
+		if len(receiver.bodies) != 2 || receiver.bodies[0] != receiver.bodies[1] || strings.Contains(receiver.bodies[0], "private content") {
+			t.Fatal("unsafe or unstable retry payload")
+		}
+		store := tasks.NewStore(database)
+		for _, author := range []id.ID{agent, f.ownerID} {
+			if _, err := store.CreateComment(context.Background(), workspace, taskID, author, nil, tasks.MarkdownContent("comment", nil), "test", timestamp.Now()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := store.CreateComment(context.Background(), workspace, taskID, f.ownerID, nil, tasks.MarkdownContent("hello", []id.ID{agent}), "test", timestamp.Now()); err != nil {
+			t.Fatal(err)
+		}
+		task = f.must(200, "PATCH", "/tasks/"+taskID.String(), map[string]any{"expected_version": task["version"], "assignee_ids": []string{}})
+		f.must(200, "PATCH", "/tasks/"+taskID.String(), map[string]any{"expected_version": task["version"], "assignee_ids": []string{agent.String()}})
+		chatStore := chat.NewStore(database)
+		ctx := context.Background()
+		general := id.MustParse(f.scalar("SELECT id FROM chat_conversations WHERE workspace_id=$1 AND is_default=1", workspace))
+		if _, err := chatStore.SendMessage(ctx, workspace, f.ownerID, chat.SendInput{ConversationID: general, Body: "<@" + agent.String() + "> hello", Nonce: "mention"}); err != nil {
+			t.Fatal(err)
+		}
+		dm, err := chatStore.OpenDm(ctx, workspace, f.ownerID, []id.ID{agent})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = chatStore.SendMessage(ctx, workspace, f.ownerID, chat.SendInput{ConversationID: dm.Value.ID, Body: "private message", Nonce: "dm"}); err != nil {
+			t.Fatal(err)
+		}
+		dmDelivery := f.scalar("SELECT id FROM webhook_deliveries WHERE event_type='agent.dm'")
+		if err = f.deliver(deliverer, dmDelivery, 1, 8); err != nil {
+			t.Fatal(err)
+		}
+		if len(receiver.bodies) != 3 || strings.Contains(receiver.bodies[2], "private message") {
+			t.Fatal("unexpected DM delivery")
+		}
+		var got []string
+		for _, d := range f.deliveries() {
+			got = append(got, d.eventType)
+		}
+		if strings.Join(got, ",") != "agent.assigned,agent.comment,agent.mentioned,agent.unassigned,agent.assigned,agent.chat_mention,agent.dm" {
+			t.Fatalf("events: %v", got)
 		}
 	})
 }

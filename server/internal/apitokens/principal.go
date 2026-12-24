@@ -8,6 +8,7 @@ import (
 
 // Principal is ApiTokenPrincipal: an authenticated credential.
 type Principal struct {
+	Agent       bool
 	TokenID     id.ID
 	WorkspaceID id.ID
 	// ProjectIDs are the approved projects, read again on each request, so an all-projects credential also
@@ -37,6 +38,8 @@ func (p *Principal) Allows(scope Scope) bool {
 		write = TasksWrite
 	case DocsRead:
 		write = DocsWrite
+	case ChatRead:
+		write = ChatWrite
 	case MailRead:
 		write = MailWrite
 	}

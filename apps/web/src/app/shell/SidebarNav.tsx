@@ -1,3 +1,6 @@
+import { sidebarSearchClass } from '@/components/common/sidebarSearch'
+import { matchesSettingsPage } from '@orbit/api/settingsNavigation'
+import { SettingsSearch } from '@/features/settings/SettingsSearch'
 import { Kbd } from '@/components/ui/kbd'
 import { shortcutText } from '@/shortcuts/shortcutText'
 import { useBindings } from '@/shortcuts/useCommand'
@@ -24,7 +27,7 @@ import { useCustomPages } from '@/features/pages/api'
 import { useIsGuest } from '@/features/workspaces/permissions'
 import { useAdminAlerts, useUpdateStatus } from '@/features/admin/api'
 import { useAuthOptions } from '@/features/auth/api'
-import { isAdminLimitsPath, phonePath, settingsAreaOf, useAdminLimitsItems, useSettingsArea, type SettingsAreaName } from '@/features/settings/settingsNav'
+import { phonePath, settingsMenu, settingsAreaOf, useSettingsArea, type SettingsAreaName } from '@/features/settings/settingsNav'
 import { useIsPhone } from '@/features/chat/pages/useChatViewport'
 import { chatEnabled, docsHidden } from './productNavigation'
 import { hostsPageList } from './sidebarSlot'
@@ -243,10 +246,10 @@ const isTasksPath = (pathname: string) => /^\/(tasks|tasks-trash|tasks-import|vi
 
 /** The area whose links or list replace the app links: a settings area, Tasks, or a page with its own list. */
 function areaOf(pathname: string): string | null {
-  return (isAdminLimitsPath(pathname) ? 'admin-limits' : null) ?? settingsAreaOf(pathname) ?? linkArea(pathname) ?? (hostsPageList(pathname) ? pathname.split('/')[1] : null)
+  return settingsAreaOf(pathname) ?? linkArea(pathname) ?? (hostsPageList(pathname) ? pathname.split('/')[1] : null)
 }
 
-type SidebarArea = SettingsAreaName | 'tasks' | 'project-settings' | 'admin-limits'
+type SidebarArea = SettingsAreaName | 'tasks' | 'project-settings'
 
 /** A project's settings sit inside Tasks but have their own links, so Back from them returns to Tasks. */
 const linkArea = (pathname: string): 'tasks' | 'project-settings' | null =>
@@ -546,19 +549,6 @@ function ProjectSettingsAreaNav({ onNavigate, onBack }: { onNavigate?: () => voi
   )
 }
 
-/** Admin → Limits: Back to Admin, then a page for each kind of limit. */
-function AdminLimitsAreaNav({ onNavigate }: { onNavigate?: () => void }) {
-  return (
-    <>
-      {/* Back always opens Admin, also in the drawer: Admin is the menu above this one */}
-      <BackToApp label="Limits" fallback="/admin" onNavigate={onNavigate} />
-      {useAdminLimitsItems().map((item) => (
-        <SidebarNavItem key={item.to} to={item.to} icon={item.icon} label={item.label} onClick={onNavigate} />
-      ))}
-    </>
-  )
-}
-
 /** Coolify's content-aware sidebar: inside Settings, Account settings or Admin, the area's links replace the app links. */
 function SettingsAreaNav({ area, onNavigate, onBack }: { area: SettingsAreaName; onNavigate?: () => void; onBack?: () => void }) {
   const { title } = useSettingsArea(area)
@@ -574,14 +564,31 @@ function SettingsAreaNav({ area, onNavigate, onBack }: { area: SettingsAreaName;
 export function SettingsAreaLinks({ area, profileOnly, onNavigate }: { area: SettingsAreaName; profileOnly?: boolean; onNavigate?: () => void }) {
   const collapsed = useContext(SidebarNavCollapsed)
   const phone = useIsPhone()
-  return useSettingsArea(area, profileOnly).sections.map((section) => (
-    <Fragment key={section.label}>
-      <SidebarSection label={section.label} collapsed={collapsed} />
-      {section.items.map((item) => (
-        <SidebarNavItem key={item.to} to={phone ? phonePath(item) : item.to} end={item.end} icon={item.icon} label={item.label} onClick={onNavigate} />
-      ))}
-    </Fragment>
-  ))
+  const { pathname } = useLocation()
+  const [query, setQuery] = useState('')
+  const { sections } = useSettingsArea(area, profileOnly)
+  const searchable = (area === 'settings' || area === 'admin') && !collapsed
+  const menu = settingsMenu(area, sections, searchable ? query : '')
+  return <>
+    {searchable && <div className="mt-2 px-1"><SettingsSearch value={query} onChange={setQuery} /></div>}
+    {!menu.length && searchable && <p role="status" className="p-3 text-xs text-muted-foreground">No matching settings</p>}
+    {menu.map((section) => (
+      <Fragment key={section.label}>
+        <SidebarSection label={section.label} collapsed={collapsed} />
+        {section.items.map((item) => (
+          <SidebarNavItem
+            key={item.to}
+            to={phone ? phonePath(item) : item.to}
+            end={item.end}
+            icon={item.icon}
+            label={item.label}
+            active={item.pages?.some((page) => matchesSettingsPage(pathname, page.to))}
+            onClick={() => { setQuery(''); onNavigate?.() }}
+          />
+        ))}
+      </Fragment>
+    ))}
+  </>
 }
 
 /** Grouped sidebar navigation — shared by the desktop sidebar and the mobile drawer. */
@@ -623,7 +630,10 @@ export function SidebarNav({
   // inside Tasks, Settings, Account settings or Admin the area's links and Back replace the app links;
   // a guest has Chat and its account settings only (`GuestWorkspaceGate`)
   const guest = useIsGuest()
-  const pageArea: SidebarArea | null = (isAdminLimitsPath(location.pathname) ? 'admin-limits' : null) ?? settingsAreaOf(location.pathname) ?? (guest ? null : linkArea(location.pathname))
+  const settingsArea = settingsAreaOf(location.pathname)
+  // AdminLayout redirects non-admins to Tasks. Do not show the denied menu or send Back to it.
+  const deniedAdmin = settingsArea === 'admin' && !isRoot
+  const pageArea: SidebarArea | null = deniedAdmin ? null : settingsArea ?? (guest ? null : linkArea(location.pathname))
   // the area whose Back was pressed in the drawer: the main menu shows until the page moves to another area
   const [mainMenuFor, setMainMenuFor] = useState<string | null>(null)
   const area = pageArea && pageArea === mainMenuFor ? null : pageArea
@@ -641,10 +651,11 @@ export function SidebarNav({
     backPressed = false
   }, [content])
   useEffect(() => {
+    if (deniedAdmin) return
     const path = location.pathname + location.search
     if (recentPaths.at(-1) !== path) recentPaths.push(path)
     if (recentPaths.length > 50) recentPaths.shift()
-  }, [location.pathname, location.search])
+  }, [deniedAdmin, location.pathname, location.search])
   const currentParams = new URLSearchParams(location.search)
   const view = currentParams.get('view')
   const selectedProject = currentParams.get('project')
@@ -664,7 +675,7 @@ export function SidebarNav({
   return (
     <SidebarNavCollapsed.Provider value={collapsed}>
       <div data-slot="sidebar-nav" data-collapsed={collapsed} className="group/sidebar-nav flex min-h-0 flex-1 flex-col">
-        {guest ? null : (
+        {guest || ((area === 'settings' || area === 'admin') && !collapsed) ? null : (
         <div className="px-1 pb-3">
         <Tip label={collapsed ? 'Search' : undefined} side="right">
           {collapsed ? (
@@ -675,7 +686,7 @@ export function SidebarNav({
             // the expanded sidebar shows Search as an input, not a tile
             <button
               type="button"
-              className="flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md bg-neutral-100 pr-1.5 pl-2.5 text-[0.8125rem] font-medium text-muted-foreground transition-colors outline-none hover:bg-neutral-200 focus-visible:outline-1 focus-visible:outline-primary dark:bg-sidebar-tint/6 dark:inset-ring dark:inset-ring-sidebar-tint/10 dark:hover:bg-sidebar-tint/10"
+              className={sidebarSearchClass}
               aria-label="Search"
               onClick={openSearch}
             >
@@ -705,7 +716,7 @@ export function SidebarNav({
             </>
           ) : (
             <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-1 pb-2">
-              {area === 'tasks' ? <TasksAreaNav onNavigate={onNavigate} onBack={backShowsMenu ? () => setMainMenuFor(area) : undefined} /> : area === 'project-settings' ? <ProjectSettingsAreaNav onNavigate={onNavigate} onBack={backShowsMenu ? () => setMainMenuFor(area) : undefined} /> : area === 'admin-limits' ? <AdminLimitsAreaNav onNavigate={onNavigate} /> : area ? <SettingsAreaNav area={area} onNavigate={onNavigate} onBack={backShowsMenu ? () => setMainMenuFor(area) : undefined} /> : guest ? (
+              {area === 'tasks' ? <TasksAreaNav onNavigate={onNavigate} onBack={backShowsMenu ? () => setMainMenuFor(area) : undefined} /> : area === 'project-settings' ? <ProjectSettingsAreaNav onNavigate={onNavigate} onBack={backShowsMenu ? () => setMainMenuFor(area) : undefined} /> : area ? <SettingsAreaNav area={area} onNavigate={onNavigate} onBack={backShowsMenu ? () => setMainMenuFor(area) : undefined} /> : guest ? (
                 <>
                   <SidebarNavItem to="/chat" icon={MessageSquare} label="Chat" badge={chatBadge} unread={chatUnread} onClick={onNavigate} />
                   {isRoot ? (

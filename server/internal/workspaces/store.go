@@ -94,6 +94,7 @@ var (
 	ErrRegistrationRequiresSignIn = errors.New("an existing global account must sign in to accept this invitation")
 	ErrConflict                   = errors.New("workspace operation conflicts with current state")
 	ErrRoleNameTaken              = errors.New("a role with that name exists")
+	ErrAgentNameTaken             = errors.New("a service account has that name")
 	ErrGuestChannels              = errors.New("the invitation's channels are invalid")
 )
 

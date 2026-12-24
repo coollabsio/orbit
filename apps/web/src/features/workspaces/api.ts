@@ -78,6 +78,7 @@ export function memberFromRecord(member: MemberRecord): User {
     can: { changeRole: member.can_change_role, remove: member.can_remove, transferOwnership: member.can_transfer_ownership },
     suspended: Boolean(member.suspended_at),
     customRole: member.custom_role ?? null,
+    agent: member.agent,
   }
 }
 

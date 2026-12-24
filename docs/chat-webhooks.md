@@ -3,7 +3,11 @@
 An incoming webhook lets an external tool (CI, monitoring, ticketing, a bot) post a message into one
 chat channel. The tool sends JSON to a secret URL. It needs no account and no API token.
 
-Orbit's webhooks take the payload of Slack incoming webhooks. A tool that posts to Slack can post
+To [turn an alert into a task](apps.md#send-an-owlee-issue-to-orbit) or ask a person to review it,
+use an integration webhook. To assign work to a bot or send it a direct message,
+[set up an agent](apps.md#set-up-an-agent).
+
+Orbit's chat webhooks take the payload of Slack incoming webhooks. A tool that posts to Slack can post
 to Orbit when you replace the URL. See [Slack compatibility](#slack-compatibility) for the few
 differences.
 

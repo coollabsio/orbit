@@ -474,7 +474,7 @@ const messageSelect = "SELECT m.id, m.conversation_id, m.thread_root_id, m.kind,
 	"m.reply_to_id, q.author_id AS quoted_author_id, substr(q.body, 1, 200) AS quoted_body, " +
 	"m.forward_of_id, m.forward_conversation_id, m.forward_author_id, m.forward_created_at, " +
 	"m.forward_bot_name, q.bot_name AS quoted_bot_name, m.webhook_id, m.bot_name, m.bot_icon_url, m.bot_icon_emoji, " +
-	"CAST(CASE WHEN wh.request_url IS NOT NULL AND wh.revoked_at IS NULL THEN 1 ELSE 0 END AS BIGINT) " +
+	"CAST(CASE WHEN (wh.request_url IS NOT NULL OR EXISTS (SELECT 1 FROM app_incoming ai WHERE ai.id=wh.id AND ai.enabled=1)) AND wh.revoked_at IS NULL THEN 1 ELSE 0 END AS BIGINT) " +
 	"AS bot_interactive, " +
 	"m.blocks, " +
 	"m.sticker_id, s.workspace_id AS sticker_workspace_id, s.name AS sticker_name, " +

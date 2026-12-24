@@ -74,10 +74,12 @@ just dev   # http://127.0.0.1:8888
 - [Self-hosting with Docker and Postgres](docs/self-hosting-postgres.md)
 - [Self-hosting with Docker Compose and Caddy](docs/self-hosting.md)
 - [Deployment and operations](docs/operations.md)
+- [Agents, integrations and incoming alerts](docs/apps.md)
+- [Public REST API](docs/public-api.md)
 - [MCP server and client setup](docs/mcp.md)
 - [GitHub integration](docs/github.md)
 - [Chat incoming webhooks](docs/chat-webhooks.md)
-- [Outgoing task webhooks](docs/webhooks.md)
+- [Outgoing task and agent webhooks](docs/webhooks.md)
 
 ## License
 

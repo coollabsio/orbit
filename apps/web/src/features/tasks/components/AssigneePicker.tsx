@@ -1,6 +1,7 @@
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { UserAvatar, UserAvatarStack } from '@/components/common/UserAvatar'
+import { AgentBadge } from '@/components/common/AgentBadge'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -57,6 +58,7 @@ export function AssigneePicker({ task, users, size = 18, max = 2, align = 'end',
               >
                 <UserAvatar user={user} size={16} />
                 {user.name}
+                {user.agent ? <AgentBadge /> : null}
               </DropdownMenuCheckboxItem>
             ))}
           </DropdownMenuGroup>

@@ -200,18 +200,20 @@ internet without separate access controls. Production still requires HTTPS.
 ## API-token alternative
 
 API tokens remain supported for scripts or clients with custom HTTP headers.
-As a workspace owner or administrator, open **Settings → API & MCP**, set
+As a workspace owner or administrator, open **Settings → Integrations → Tokens**, set
 Tasks to **Read**, select projects, and set an expiry. Configure
 `Authorization: Bearer <token>` on the MCP client. Never put the token in a URL
 or a repository. A personal token stops working when its creator leaves the
-workspace. A service-account token does not depend on its creator: it works until
-it is revoked. When you revoke a token and the service account has no other
-token that is not revoked and not expired, Orbit disables the service account; its past work keeps its name. A new token with
-the same service-account name enables it again.
+workspace. An integration token keeps working if its creator leaves. Revoking the last
+active token disables token access for the integration. Create a token with the same
+integration name to restore access. Earlier activity keeps the integration name.
+
+For a worker with its own identity, [create an agent token](apps.md#set-up-an-agent).
+Use the agent's menu to issue the token and the Tokens page to revoke it.
 
 The same tokens also work with the public REST API at `/api/public/v1`, for
 scripts, CI jobs and the Orbit CLI. That API offers every MCP tool as an endpoint, and
-chat is read-only there too. See [Orbit public REST API](public-api.md).
+agent tokens with `chat:write` can also send chat messages over REST. MCP chat tools remain read-only. See [Orbit public REST API](public-api.md).
 
 ## Tools
 
@@ -243,7 +245,7 @@ chat is read-only there too. See [Orbit public REST API](public-api.md).
 | `delete_task_status`, `delete_label` | Required `project_id`, `status_id` or `label_id`, `expected_version` | `{"deleted": true}`. A deleted label comes off its tasks. |
 | `list_task_relations` | Required `task_id` | The task's relations (`blocks`, `related`, `duplicate`): `id`, `type`, `direction` and the other `task`. Relations to tasks outside the approved projects are left out. |
 | `list_time_entries` | Required `task_id` | The time logged on the task, by day worked: `items` (`user_id`, `minutes`, `worked_on`, `note`, `billable`, `can_edit`), `total_minutes` (the task's own time) and `sub_issues_minutes` (its live sub-issues in approved projects). |
-| `log_time` | Required `task_id`, `minutes` (1 to 1440); optional `worked_on` (`YYYY-MM-DD`, today by default), `note` (Markdown), `billable`, `user_id` | The new entry. `user_id` logs time for another member and needs the `time.manage` permission; a service account must name the member. |
+| `log_time` | Required `task_id`, `minutes` (1 to 1440); optional `worked_on` (`YYYY-MM-DD`, today by default), `note` (Markdown), `billable`, `user_id` | The new entry. `user_id` logs time for another member and needs the `time.manage` permission; an integration must name the member. |
 | `update_time_entry` | Required `entry_id` (from `list_time_entries`); optional `expected_version`, `minutes`, `worked_on`, `note`, `billable`, `user_id` | The entry with its new `version`. Your own entry, or any entry with the `time.manage` permission. A missing field keeps its value; with `expected_version`, a changed entry is refused. |
 | `delete_time_entry` | Required `entry_id` | `{"deleted": true}`. Your own entry, or any entry with the `time.manage` permission. |
 | `list_task_fields` | Optional `project_id` | With `project_id`, the custom fields that the approved project shows, in its order; without it, the workspace's whole field gallery by name. Each field: `id`, `name`, `kind`, `options` (`id`, `name`, `color`), `project_count`, `can_manage`, `version`. |
@@ -253,7 +255,7 @@ chat is read-only there too. See [Orbit public REST API](public-api.md).
 | `update_task_field` | Required `field_id`, `expected_version`; optional `name`, `options` (`id`, `name`, `color`) | The field. `options` replaces every option: send an option's `id` to keep it and the values that use it. Needs an all-projects connection, and the field's creator or a workspace owner or admin. |
 | `delete_task_field` | Required `field_id`, `expected_version` | `{"deleted": true}`. The field leaves every project and every task's value of it is deleted. Same rules as `update_task_field`. |
 | `set_project_task_fields` | Required `project_id`, `field_ids` | The project's fields, in the new order. A field left out leaves the project; its tasks keep their values. Needs a member who may manage the project. |
-| `get_me` | Optional `workspace_id` | The connection: its user (`null` for a service account), workspace, scopes and approved project IDs, and `workspaces`: every workspace it covers with its own scopes and project IDs. Needs no permission. |
+| `get_me` | Optional `workspace_id` | The connection: its user (`null` for an integration), workspace, scopes and approved project IDs, and `workspaces`: every workspace it covers with its own scopes and project IDs. Needs no permission. |
 
 `list_tasks` searches titles and descriptions. `parent_task_id` (a task ID or an identifier
 such as `ENG-12`) lists only the direct sub-issues of that task. The default limit is 50; the valid
@@ -272,7 +274,7 @@ ended before now) or `null`. A cycle's `carried_over_count` counts the live task
 unfinished tasks to next cycle" took out of it and that are not back in it. They are not in its
 `task_count`, so a past cycle still shows the work that it did not finish.
 
-Custom task fields (web app: **Settings → Task fields**) have a kind: `text`, `number`, `date`,
+Custom task fields (web app: **Settings → Tasks**) have a kind: `text`, `number`, `date`,
 `select`, `multi_select`, `checkbox` or `url`. `set_task_field_value` takes a string for `text`
 and `url` (`http` or `https`), a JSON number for `number`, `YYYY-MM-DD` for `date`, one option
 `id` for `select` (from `list_task_fields`, not the option name), a list of option ids for
@@ -318,7 +320,7 @@ Administration tools (also mail domains, routes and mailbox members) are not exp
 | `download_doc_file` | Required `page_id`, `file_id` | As `download_task_attachment`. |
 | `read_doc_file` | Required `page_id`, `file_id` | As `read_task_attachment`. |
 
-These tools act as the connection's user: a service-account token gets an error from the
+These tools act as the connection's user: an integration token gets an error from the
 notification and view tools and from uploads and deletes. Notifications show only when the
 connection may read what they point to (a task of an approved project, a doc mention with docs
 access, a chat mention with chat access, a GitHub notice of a repository connected to an approved
@@ -408,7 +410,7 @@ tools.
 Docs, chat and mail permissions default to off. They apply to content visible to the connected
 person in the selected workspace, including their private docs, private channels and DMs, and
 the mailboxes they are a member of.
-Service-account tokens support tasks only; docs, chat and mail require a personal identity.
+Integration tokens support tasks only; docs, chat and mail require a personal identity.
 
 | Permission | Tools |
 | --- | --- |
@@ -463,10 +465,10 @@ consent, or when you create the token): a connection for chosen projects could n
 project. `key` is the identifier prefix (1 to 20 letters, digits or underscores, unique in the
 workspace).
 `create_comment` takes `task_id` and a Markdown `body` and writes as the connection's user (or
-its service account). `parent_id` (a comment of the same task, from `list_comments`) makes it a
+its integration). `parent_id` (a comment of the same task, from `list_comments`) makes it a
 reply. `mentioned_user_ids` (member user IDs from `list_members`) notifies those members, as an
 `@` mention in the web app does; members who cannot see the task are skipped. Write `@Display
-Name` in `body` to show the mention. Service accounts and `tasks:import` connections notify
+Name` in `body` to show the mention. Integrations and `tasks:import` connections notify
 nobody, so they cannot send `mentioned_user_ids`. An `update_comment` that adds an `@Display
 Name` mention notifies that member.
 `create_task_relation` takes `task_id`, `type` and `other_task_id` (both tasks in approved
@@ -509,12 +511,12 @@ would be with `dropped_values`, but moves nothing and keeps the current `version
 the stored versions newest first, without content. `get_doc_version` takes `page_id` and
 `version_id` and returns that version with `markdown`; to restore it, send that Markdown to
 `update_doc`.
-`update_comment` and `delete_comment` need a personal connection (a service account is
+`update_comment` and `delete_comment` need a personal connection (an integration is
 refused). Only the author can edit a task comment; the author, or a member who may moderate
 comments in the project, can delete it.
 `list_task_activity` leaves out references outside the grant: the ID of a task or project in a
 project that is not approved becomes `null` with `<field>_hidden: true`, and its title is left
-out. `actor_id` is `null` for system events and service accounts; then
+out. `actor_id` is `null` for system events and integrations; then
 `metadata.actor_service_account_name` names the account.
 Items stay in the trash for 30 days. `list_task_trash` leaves out tasks of projects that are not
 approved, so a page can hold fewer than `limit` items: follow `next_cursor`. Restoring a task also

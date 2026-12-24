@@ -102,7 +102,7 @@ export function DisplaySheet({
           {manual ? <Text className="pt-1 text-[12px] leading-[16px] text-muted-foreground">Manual order has no direction.</Text> : null}
         </View>
         <Text className="px-4 pt-3 pb-1 font-noto-medium text-[14px] leading-[19px]">Custom fields</Text>
-        {fields.length === 0 ? <SheetNote>No custom fields here yet. Add them in Settings → Task fields.</SheetNote> : null}
+        {fields.length === 0 ? <SheetNote>No custom fields here yet. Add them in Settings → Tasks.</SheetNote> : null}
         {fields.map((field) => (
           <SheetRow key={field.id} label={field.name} icon={FIELD_KIND_ICON[field.kind]} checked={shown.includes(field.id)} onPress={() => onChange(toggleCustomField(display, field.id, fields))} />
         ))}

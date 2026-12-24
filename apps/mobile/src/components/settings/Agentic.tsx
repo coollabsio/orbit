@@ -22,8 +22,8 @@ export function AgenticScreen({ title, nav }: { title: string; nav: readonly Set
         tokens={
           <>
             A client that cannot sign in with OAuth can send an API token with selected permissions instead. Create it in{' '}
-            <Link href="/settings/api" className="text-foreground underline">
-              Settings → API & MCP
+            <Link href="/settings/tokens" className="text-foreground underline">
+              Settings → Integrations → Tokens
             </Link>
             .
           </>

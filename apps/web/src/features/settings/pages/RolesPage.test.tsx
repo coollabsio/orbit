@@ -28,7 +28,7 @@ const projects = { items: [project('project-a', 'Apollo'), project('project-b', 
 
 const member = (user_id: string, display_name: string, role: MemberRecord['role']): MemberRecord => ({
   id: `membership-${user_id}`, user_id, display_name, role, email: `${user_id}@example.com`, version: 1, created_at: '',
-  can_change_role: false, can_remove: false, can_transfer_ownership: false,
+  can_change_role: false, can_remove: false, can_transfer_ownership: false, agent: false,
 })
 const members = { items: [member('user-1', 'Ada Lovelace', 'admin'), member('user-2', 'Grace Hopper', 'member')], next_cursor: null }
 

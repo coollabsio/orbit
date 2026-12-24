@@ -27,4 +27,6 @@ export interface User {
   suspended?: boolean
   /** The custom role an ordinary member holds on top of the member role. */
   customRole?: { id: string; name: string } | null
+  /** An agent: a member for an AI agent or bot. It acts through API tokens, cannot sign in and has no email. */
+  agent?: boolean
 }

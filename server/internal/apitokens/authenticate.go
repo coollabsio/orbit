@@ -17,6 +17,7 @@ var (
 	ErrNotFound          = errors.New("workspace resource was not found")
 	ErrForbidden         = errors.New("workspace administrator access is required")
 	ErrInvalidIdentifier = errors.New("api token repository contains an invalid identifier")
+	ErrNameTaken         = errors.New("an agent of the workspace has the service account's name")
 )
 
 // Store is ApiTokenRepository.
@@ -36,10 +37,10 @@ func (s *Store) Authenticate(ctx context.Context, token string, required *Scope,
 	var (
 		tokenIDText, workspaceIDText, createdBy, scopesText string
 		serviceAccountID, serviceAccountName                *string
-		allProjects                                         db.Flag
+		allProjects, agent                                  db.Flag
 	)
 	err := s.db.Pool().QueryRowContext(ctx,
-		"SELECT api_tokens.id, api_tokens.workspace_id, api_tokens.created_by, api_tokens.service_account_id, service_accounts.name AS service_account_name, api_tokens.scopes, api_tokens.all_projects "+
+		"SELECT api_tokens.id, api_tokens.workspace_id, api_tokens.created_by, api_tokens.service_account_id, service_accounts.name AS service_account_name, api_tokens.scopes, api_tokens.all_projects, COALESCE(users.agent,0) "+
 			"FROM api_tokens JOIN workspaces ON workspaces.id = api_tokens.workspace_id "+
 			"LEFT JOIN users ON users.id = api_tokens.created_by AND users.suspended_at IS NULL "+
 			"LEFT JOIN memberships ON memberships.workspace_id = api_tokens.workspace_id AND memberships.user_id = api_tokens.created_by AND memberships.role <> 'guest' "+
@@ -49,7 +50,7 @@ func (s *Store) Authenticate(ctx context.Context, token string, required *Scope,
 			"AND ((api_tokens.service_account_id IS NOT NULL AND service_accounts.id IS NOT NULL) "+
 			"OR (api_tokens.service_account_id IS NULL AND users.id IS NOT NULL AND memberships.id IS NOT NULL))",
 		hash[:], now.Int64()).Scan(&tokenIDText, &workspaceIDText, &createdBy, &serviceAccountID, &serviceAccountName,
-		&scopesText, &allProjects)
+		&scopesText, &allProjects, &agent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -81,7 +82,7 @@ func (s *Store) Authenticate(ctx context.Context, token string, required *Scope,
 	if err != nil {
 		return nil, err
 	}
-	principal := &Principal{TokenID: tokenID, WorkspaceID: workspaceID, ProjectIDs: projectIDs,
+	principal := &Principal{Agent: bool(agent) && serviceAccountID == nil, TokenID: tokenID, WorkspaceID: workspaceID, ProjectIDs: projectIDs,
 		AllProjects: bool(allProjects), CreatorID: creatorID, ActorID: creatorID, Scopes: scopes}
 	if serviceAccountID != nil {
 		accountID, err := parseStored(*serviceAccountID)

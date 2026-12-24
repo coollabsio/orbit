@@ -17,6 +17,8 @@ import (
 	"github.com/coollabsio/orbit/server/internal/httpx"
 	"github.com/coollabsio/orbit/server/internal/instance"
 	"github.com/coollabsio/orbit/server/internal/live"
+	"github.com/coollabsio/orbit/server/internal/platform/db"
+	"github.com/coollabsio/orbit/server/internal/platform/files"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/jsonx"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
@@ -302,48 +304,9 @@ func (h *routes) uploadAvatar(c *httpx.Ctx) error {
 	if err != nil {
 		return err
 	}
-	invalidMultipart := httpx.NewError(http.StatusBadRequest, "invalid_multipart", "Invalid multipart upload",
-		`Send the image as the multipart field "file".`)
-	tooLarge := httpx.NewError(http.StatusRequestEntityTooLarge, "avatar_too_large", "Image too large",
-		"The image must be at most 512 KiB.")
-	// The image plus the multipart framing.
-	reader := multipart.NewReader(http.MaxBytesReader(c.W, c.R.Body, maxAvatarBytes+16*1024), params["boundary"])
-	var image []byte
-	found := false
-	for {
-		part, err := reader.NextPart()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			var maxBytes *http.MaxBytesError
-			if errors.As(err, &maxBytes) {
-				return tooLarge
-			}
-			return invalidMultipart
-		}
-		data, err := io.ReadAll(part)
-		if err != nil {
-			var maxBytes *http.MaxBytesError
-			if errors.As(err, &maxBytes) {
-				return tooLarge
-			}
-			return invalidMultipart
-		}
-		if part.FormName() == "file" {
-			image, found = data, true
-		}
-	}
-	if !found {
-		return invalidMultipart
-	}
-	if len(image) > maxAvatarBytes {
-		return tooLarge
-	}
-	mimeType := AvatarMimeType(image)
-	if mimeType == "" {
-		return httpx.NewError(http.StatusUnprocessableEntity, "invalid_avatar", "Invalid image",
-			"Upload a PNG, JPEG or WebP image.")
+	image, mimeType, err := ReadAvatarUpload(c, params["boundary"])
+	if err != nil {
+		return err
 	}
 	if h.Uploads == nil {
 		return httpx.Internal(errors.New("upload storage not configured"))
@@ -361,7 +324,16 @@ func (h *routes) uploadAvatar(c *httpx.Ctx) error {
 // setAvatarAudited replaces the picture: an attachment blob grouped under the user id.
 func (h *routes) setAvatarAudited(ctx context.Context, userID id.ID, mimeType string, image []byte, requestID string,
 	now timestamp.Millis) error {
-	finalization, err := h.Uploads.BeginFinalization(ctx)
+	return SetAvatar(ctx, h.store.db, h.Uploads, userID, mimeType, image, now, func(tx *sql.Tx) error {
+		return recordProfileUpdate(ctx, tx, userID, "avatar", requestID, now)
+	})
+}
+
+// SetAvatar replaces a user's picture: an attachment blob grouped under the user id. inTx runs in the same write
+// transaction (for the audit).
+func SetAvatar(ctx context.Context, database *db.Database, uploads *files.UploadService, userID id.ID,
+	mimeType string, image []byte, now timestamp.Millis, inTx func(*sql.Tx) error) error {
+	finalization, err := uploads.BeginFinalization(ctx)
 	if err != nil {
 		return err
 	}
@@ -370,7 +342,7 @@ func (h *routes) setAvatarAudited(ctx context.Context, userID id.ID, mimeType st
 	if err != nil {
 		return err
 	}
-	tx, err := h.store.db.ImmediateTransaction(ctx)
+	tx, err := database.ImmediateTransaction(ctx)
 	if err != nil {
 		finalization.Abandon(ctx, prepared)
 		return err
@@ -385,10 +357,59 @@ func (h *routes) setAvatarAudited(ctx context.Context, userID id.ID, mimeType st
 		"blob_id = excluded.blob_id, updated_at = excluded.updated_at", userID, mimeType, blob.ID, now); err != nil {
 		return err
 	}
-	if err := recordProfileUpdate(ctx, tx, userID, "avatar", requestID, now); err != nil {
+	if err := inTx(tx); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// ReadAvatarUpload reads a profile picture from the multipart field "file": a PNG, JPEG or WebP image of at most
+// 512 KiB. Its errors are responses.
+func ReadAvatarUpload(c *httpx.Ctx, boundary string) ([]byte, string, error) {
+	invalidMultipart := httpx.NewError(http.StatusBadRequest, "invalid_multipart", "Invalid multipart upload",
+		`Send the image as the multipart field "file".`)
+	tooLarge := httpx.NewError(http.StatusRequestEntityTooLarge, "avatar_too_large", "Image too large",
+		"The image must be at most 512 KiB.")
+	// The image plus the multipart framing.
+	reader := multipart.NewReader(http.MaxBytesReader(c.W, c.R.Body, maxAvatarBytes+16*1024), boundary)
+	var image []byte
+	found := false
+	for {
+		part, err := reader.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			var maxBytes *http.MaxBytesError
+			if errors.As(err, &maxBytes) {
+				return nil, "", tooLarge
+			}
+			return nil, "", invalidMultipart
+		}
+		data, err := io.ReadAll(part)
+		if err != nil {
+			var maxBytes *http.MaxBytesError
+			if errors.As(err, &maxBytes) {
+				return nil, "", tooLarge
+			}
+			return nil, "", invalidMultipart
+		}
+		if part.FormName() == "file" {
+			image, found = data, true
+		}
+	}
+	if !found {
+		return nil, "", invalidMultipart
+	}
+	if len(image) > maxAvatarBytes {
+		return nil, "", tooLarge
+	}
+	mimeType := AvatarMimeType(image)
+	if mimeType == "" {
+		return nil, "", httpx.NewError(http.StatusUnprocessableEntity, "invalid_avatar", "Invalid image",
+			"Upload a PNG, JPEG or WebP image.")
+	}
+	return image, mimeType, nil
 }
 
 func (h *routes) removeAvatar(c *httpx.Ctx) error {

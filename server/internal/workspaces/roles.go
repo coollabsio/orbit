@@ -476,7 +476,7 @@ func (s *Store) DeleteRole(ctx context.Context, workspaceID, actorID, roleID id.
 	return tx.Commit()
 }
 
-// SetMemberCustomRole gives an ordinary member a custom role, or takes it away (roleID nil).
+// SetMemberCustomRole gives an ordinary member (not an agent) a custom role, or takes it away (roleID nil).
 func (s *Store) SetMemberCustomRole(ctx context.Context, workspaceID, actorID, membershipID id.ID, roleID *id.ID,
 	expectedVersion uint64, requestID string, now timestamp.Millis) error {
 	tx, err := s.db.ImmediateTransaction(ctx)
@@ -496,6 +496,10 @@ func (s *Store) SetMemberCustomRole(ctx context.Context, workspaceID, actorID, m
 	}
 	if target.role != policy.Member {
 		return invalidRole("Only an ordinary member holds a custom role.")
+	}
+	// An agent's access comes from its project memberships and its tokens' scopes, never from a role.
+	if target.agent {
+		return invalidRole("An agent holds no custom role.")
 	}
 	if roleID != nil {
 		if _, err := loadRole(ctx, tx, workspaceID, *roleID); err != nil {

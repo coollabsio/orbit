@@ -34,3 +34,15 @@ type TaskEvent struct {
 // CaptureTaskEvent writes the webhook deliveries of a task event, in the audit row's transaction
 // (called from audit.Record). Set by the webhooks package (D8).
 var CaptureTaskEvent = func(ctx context.Context, tx *sql.Tx, event TaskEvent) error { return nil }
+
+// AgentEvent is an ID-only signal. The receiver has to fetch content with
+// its own scoped token, so a webhook never conveys access to private content.
+type AgentEvent struct {
+	WorkspaceID, ResourceID, TaskID, ConversationID id.ID
+	ActorID                                         *id.ID
+	Kind                                            string
+	Mentioned                                       []id.ID
+	Now                                             timestamp.Millis
+}
+
+var CaptureAgentEvent = func(context.Context, *sql.Tx, AgentEvent) error { return nil }

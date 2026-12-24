@@ -27,6 +27,7 @@ import (
 var settable = map[string]func() any{
 	"hooks.RevalidateDocs":             func() any { return hooks.RevalidateDocs },
 	"hooks.CaptureTaskEvent":           func() any { return hooks.CaptureTaskEvent },
+	"hooks.CaptureAgentEvent":          func() any { return hooks.CaptureAgentEvent },
 	"hooks.RememberTrial":              func() any { return hooks.RememberTrial },
 	"hooks.EnqueueCustomerEmails":      func() any { return hooks.EnqueueCustomerEmails },
 	"hooks.SwapAssigneeInTx":           func() any { return hooks.SwapAssigneeInTx },
@@ -49,6 +50,7 @@ var settable = map[string]func() any{
 	"hooks.WriteAccess":                func() any { return hooks.WriteAccess },
 	"hooks.ImportRunEnded":             func() any { return hooks.ImportRunEnded },
 	"chat.PushChatMessage":             func() any { return chat.PushChatMessage },
+	"chat.PushHeld":                    func() any { return chat.PushHeld },
 	"collab.ProjectPage":               func() any { return collab.ProjectPage },
 	"collab.ProjectTask":               func() any { return collab.ProjectTask },
 }
