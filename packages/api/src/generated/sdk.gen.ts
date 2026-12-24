@@ -5737,7 +5737,7 @@ export const updateDatabaseView = <ThrowOnError extends boolean = false>(options
 });
 
 /**
- * The caller's full exports that have not expired, newest first.
+ * List your unexpired exports of the selected mode, newest first.
  */
 export const listWorkspaceExports = <ThrowOnError extends boolean = false>(options: Options<ListWorkspaceExportsData, ThrowOnError>): RequestResult<ListWorkspaceExportsResponses, ListWorkspaceExportsErrors, ThrowOnError> => (options.client ?? client).get<ListWorkspaceExportsResponses, ListWorkspaceExportsErrors, ThrowOnError>({
     security: [{
@@ -5750,9 +5750,7 @@ export const listWorkspaceExports = <ThrowOnError extends boolean = false>(optio
 });
 
 /**
- * Starts an export of the whole workspace as a ZIP archive (tasks and chat as JSON, pages as
- * Markdown, and the files). It uses the caller's view: their private pages, and the private
- * channels and direct messages they are in. One export of the caller at a time (409).
+ * Start a workspace or personal ZIP export. Full exports require workspace export permission.
  */
 export const createWorkspaceExport = <ThrowOnError extends boolean = false>(options: Options<CreateWorkspaceExportData, ThrowOnError>): RequestResult<CreateWorkspaceExportResponses, CreateWorkspaceExportErrors, ThrowOnError> => (options.client ?? client).post<CreateWorkspaceExportResponses, CreateWorkspaceExportErrors, ThrowOnError>({
     security: [{
@@ -5765,7 +5763,7 @@ export const createWorkspaceExport = <ThrowOnError extends boolean = false>(opti
 });
 
 /**
- * The ZIP archive of a ready export (the layout is in its `README.txt`).
+ * Download your ready export of the selected mode.
  */
 export const downloadWorkspaceExport = <ThrowOnError extends boolean = false>(options: Options<DownloadWorkspaceExportData, ThrowOnError>): RequestResult<DownloadWorkspaceExportResponses, DownloadWorkspaceExportErrors, ThrowOnError> => (options.client ?? client).get<DownloadWorkspaceExportResponses, DownloadWorkspaceExportErrors, ThrowOnError>({
     security: [{

@@ -56,6 +56,7 @@ const (
 var testAppKey = [32]byte{7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7}
 
 type harness struct {
+	blobs       *files.LocalBlobStore
 	t           *testing.T
 	database    *db.Database
 	service     *Service
@@ -79,7 +80,8 @@ func newHarness(t *testing.T, database *db.Database, allowLocal bool) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uploads := files.NewUploadService(database, files.NewLocalBlobStore(t.TempDir()),
+	blobs := files.NewLocalBlobStore(t.TempDir())
+	uploads := files.NewUploadService(database, blobs,
 		files.NewAttachmentMutationCoordinator(), limits)
 	service := NewService(database, uploads, obsidian.NewArchiveStore(files.NewObjectStorage(), t.TempDir()),
 		Settings{AppKey: &testAppKey, MaxFileBytes: 1024 * 1024, MaxArchiveBytes: 64 * 1024,
@@ -100,7 +102,7 @@ func newHarness(t *testing.T, database *db.Database, allowLocal bool) *harness {
 	}
 	router := httpx.NewRouter()
 	Register(router, session.NewAuthenticator(database, session.SecureCookies()), service)
-	return &harness{t: t, database: database, service: service, router: router, workspaceID: workspaceID,
+	return &harness{blobs: blobs, t: t, database: database, service: service, router: router, workspaceID: workspaceID,
 		ownerID: owner, bobID: bob, owner: cookie(testdb.Session(t, database, owner)),
 		bob: cookie(testdb.Session(t, database, bob))}
 }
@@ -627,6 +629,23 @@ func TestCancelledChannelIsNotDone(t *testing.T) {
 		}
 		if counted != messages {
 			t.Fatalf("message_count %d, rows %d", counted, messages)
+		}
+	})
+}
+
+func TestSkippedFilesAreReported(t *testing.T) {
+	eachBackend(t, false, func(t *testing.T, h *harness) {
+		h.service.settings.MaxFileBytes = 1
+		h.worker()
+		_, completed := h.importArchive("full-export.zip", fullSelection())
+		report := completed.Report
+		if report.Created.Files != 0 || len(report.Failures) != 2 {
+			t.Fatalf("missing file warnings %+v", report)
+		}
+		for _, f := range report.Failures {
+			if f.Kind != "file" || f.Title == "" || f.Error == "" {
+				t.Fatalf("unexpected failure %+v", f)
+			}
 		}
 	})
 }

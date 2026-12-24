@@ -155,7 +155,17 @@ func (s *Store) insertTask(ctx context.Context, taskID, workspaceID, actorID id.
 			return TaskUpdateOutcome{}, err
 		}
 	}
-	task, err := taskInTx(ctx, tx, s.db.Backend(), scope, workspaceID, taskID, false)
+	if imported.Trashed {
+		// Start retention here. The original creation time may be years ago.
+		deleted := timestamp.Now()
+		if _, err := tx.ExecContext(ctx, "UPDATE tasks SET deleted_at = $1 WHERE workspace_id = $2 AND id = $3", deleted, workspaceID, taskID); err != nil {
+			return TaskUpdateOutcome{}, err
+		}
+		if err := s.recordWrite(ctx, tx, workspaceID, actorID, "task.deleted", "task", taskID, requestID, nil, deleted); err != nil {
+			return TaskUpdateOutcome{}, err
+		}
+	}
+	task, err := taskInTx(ctx, tx, s.db.Backend(), scope, workspaceID, taskID, imported.Trashed)
 	if err != nil {
 		return TaskUpdateOutcome{}, err
 	}

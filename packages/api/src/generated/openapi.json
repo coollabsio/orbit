@@ -63921,9 +63921,22 @@
         "tags": [
           "crate::workspace_export_routes"
         ],
-        "summary": "The caller's full exports that have not expired, newest first.",
+        "summary": "List your unexpired exports of the selected mode, newest first.",
         "operationId": "list_workspace_exports",
         "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "full",
+                "personal"
+              ],
+              "default": "full"
+            }
+          },
           {
             "name": "workspace_id",
             "in": "path",
@@ -64044,9 +64057,22 @@
         "tags": [
           "crate::workspace_export_routes"
         ],
-        "summary": "Starts an export of the whole workspace as a ZIP archive (tasks and chat as JSON, pages as\nMarkdown, and the files). It uses the caller's view: their private pages, and the private\nchannels and direct messages they are in. One export of the caller at a time (409).",
+        "summary": "Start a workspace or personal ZIP export. Full exports require workspace export permission.",
         "operationId": "create_workspace_export",
         "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "full",
+                "personal"
+              ],
+              "default": "full"
+            }
+          },
           {
             "name": "workspace_id",
             "in": "path",
@@ -64169,9 +64195,22 @@
         "tags": [
           "crate::workspace_export_routes"
         ],
-        "summary": "The ZIP archive of a ready export (the layout is in its `README.txt`).",
+        "summary": "Download your ready export of the selected mode.",
         "operationId": "download_workspace_export",
         "parameters": [
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "full",
+                "personal"
+              ],
+              "default": "full"
+            }
+          },
           {
             "name": "workspace_id",
             "in": "path",
@@ -126749,6 +126788,24 @@
             "type": "integer",
             "format": "int64",
             "description": "The sidebar's custom pages (full exports only). Absent in a tree stored before them.",
+            "minimum": 0
+          },
+          "legacy_databases": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missing_members": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "oversized_files": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "trashed_tasks": {
+            "type": "integer",
             "minimum": 0
           },
           "private_page_count": {

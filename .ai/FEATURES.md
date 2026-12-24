@@ -136,8 +136,9 @@ Core files: `TasksPage.tsx`, `components/TaskList.tsx`, `components/TaskBoard.ts
   only private pages and private channels/DMs, `project_ids`/`teamspace_ids` refused; any import needs
   `WorkspaceExportPersonal`, a full one also `WorkspaceExport`). Every created record is in `orbit_import_links`
   keyed by the source workspace id and a `scope` (`''` for full imports, the importer's user id for personal ones):
-  a re-run in the same scope creates nothing twice; pre-existing pages keep their content and only gain new
-  comments. The archive is under the importer's control, so a personal import writes only its own scope, skips
+  a re-run in the same scope creates nothing twice; existing pages keep their content and can gain comments, files
+  and revisions. The importer maps database cells by source property ID. Generated IDs and computed
+  values become static text. The report lists omitted files and saved views with other failures (first 200). The archive is under the importer's control, so a personal import writes only its own scope, skips
   (counts as existing) a channel or page a full import created, and writes every message and comment as the importer
   with a name/time header, keeping only the importer's reactions. Consequence: a private channel or DM imported by a
   member before the admin's full import, or by two members, exists once per scope. Chat history is inserted directly
@@ -924,16 +925,16 @@ turns its routes, navigation and shortcuts off.
 - Custom roles (#73): Settings → Roles (owner/admin, `roles.manage`) creates workspace roles, each a list of extra permissions that an ordinary member holds on top of the member role (`workspace_roles`, `memberships.custom_role_id`; `Actor.WithCustomRole` in `server/internal/policy/actor.go`). Owner-only powers (`workspace.delete`, `workspace.transfer`, `billing.manage`) and `roles.manage` are never grantable. A member who manages members still cannot make admins. Changing a member's base role, or a transfer, drops the custom role; deleting a role makes its members plain members. Routes: `GET/POST /roles`, `PATCH/DELETE /roles/{id}`, `PUT /members/{id}/custom-role`. A role may also hold the project-scoped permissions (`Permission.IsProjectScoped`: `comments.moderate`, `tasks.purge`, `projects.view_private`) for single projects (`workspace_role_projects`, `Actor.CanIn`); a workspace-wide tick covers every project. Changing a project (settings, visibility, delete/restore, members, statuses, labels) takes `projects.manage` (owner/admin, a member holding it as a direct grant (the project's creator gets one when it is created), or a role holding it workspace-wide or for that project); a plain member only works in the project. Creating a project, cycles and milestones stay open to members. 
 - Sessions lists the current account's active devices. It shows device/browser and last active only, with controls to revoke any non-current session.
 - Chat administration remains separate at `/chat/settings`.
-- Workspace Settings → Advanced → Export (owner/admin, `workspace.export`; also on read-only billing workspaces):
-  `POST /workspaces/{id}/exports` queues a `workspace.export` job (one queued/running export per workspace, else 409
+- Workspace Settings → Advanced → Export (full with `workspace.export`, personal with `workspace.export_personal`, also on read-only billing workspaces):
+  `POST /workspaces/{id}/exports` queues a `workspace.export` job (one queued/running export per caller and mode, else 409
   `export_in_progress`; adjustable job limits); `GET …/exports` lists unexpired ones (polled while active);
-  `GET …/exports/{export_id}/download` streams the ZIP (owner/admin only, audited `workspace.export_downloaded`).
+  `GET …/exports/{export_id}/download` streams the ZIP (requester only, audited `workspace.export_downloaded`).
   The job (`server/internal/workspaceexport`) writes `workspace.json`, `tasks/<KEY>-<n>.json` (comments,
   attachments, activity, trash flag), `pages/<Teamspace|Private>/…md` (page-export converter) + `pages/comments.json`,
   `chat/<channel>.json` (public channels plus private channels/DMs the requester is in), `files/<blob>/<name>` and
   `README.txt`, streamed to a temp file, then stored at `exports/{ws}/{id}.zip` in the attachment tier (workspace
   bucket, installation bucket, or `<backups>/exports/`). Retention deletes it 7 days after it is ready. Layout:
-  `docs/operations.md` → Workspace export. Mobile has no export screen.
+  `docs/operations.md` → Workspace export. Web and mobile support both modes. Use `?mode=personal` for personal ZIPs.
 
 ## Mobile presentation
 

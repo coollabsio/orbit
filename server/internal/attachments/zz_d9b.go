@@ -17,6 +17,13 @@ type TaskFile struct {
 	ByteSize int64
 }
 
+// ForTrashImport restricts CreateFromBytes to task items in a running full import.
+func (s *Store) ForTrashImport(importID id.ID) *Store {
+	copy := *s
+	copy.trashImport = &importID
+	return &copy
+}
+
 // CreateFromBytes is create_from_bytes: attaches bytes the server already holds (a file an importer downloaded)
 // to a task as actorID. It goes through the same staging as an HTTP upload (size limit, file-name validation,
 // content sniffing, blob dedup); the actor must be an active non-guest member and the task and its project live.
@@ -26,7 +33,9 @@ func (s *Store) CreateFromBytes(ctx context.Context, workspaceID, taskID, actorI
 	if err != nil {
 		return Record{}, err
 	}
-	record, _, err := s.finalize(ctx, MemberCaller(actorID), workspaceID, taskID, nil, false, false, "", upload)
+	caller := MemberCaller(actorID)
+	caller.trashImport = s.trashImport
+	record, _, err := s.finalize(ctx, caller, workspaceID, taskID, nil, false, false, "", upload)
 	if err != nil {
 		_ = s.uploads.Discard(ctx, upload)
 	}

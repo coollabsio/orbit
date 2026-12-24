@@ -50,6 +50,7 @@ func (p Person) Display() string {
 }
 
 type Workspace struct {
+	SavedViews []savedView `json:"saved_views"`
 	Members    []Member    `json:"members"`
 	Teamspaces []Teamspace `json:"teamspaces"`
 	Projects   []Project   `json:"projects"`
@@ -318,14 +319,18 @@ type Comment struct {
 
 // Page is pages/.../<Page>.blocknote.json.
 type Page struct {
-	ID          string  `json:"id"`
-	ParentID    *string `json:"parent_id"`
-	TeamspaceID *string `json:"teamspace_id"`
-	Title       string  `json:"title"`
-	Icon        *string `json:"icon"`
-	CoverURL    *string `json:"cover_url"`
-	Position    int64   `json:"position"`
-	CreatedAt   string  `json:"created_at"`
+	UpdatedAt       string           `json:"updated_at"`
+	Versions        []string         `json:"versions"`
+	DatabaseColumns []databaseColumn `json:"database_columns"`
+	DatabaseCells   []databaseCell   `json:"database_cells"`
+	ID              string           `json:"id"`
+	ParentID        *string          `json:"parent_id"`
+	TeamspaceID     *string          `json:"teamspace_id"`
+	Title           string           `json:"title"`
+	Icon            *string          `json:"icon"`
+	CoverURL        *string          `json:"cover_url"`
+	Position        int64            `json:"position"`
+	CreatedAt       string           `json:"created_at"`
 	// Content is the BlockNote blocks, decoded with numbers as json.Number so they encode back unchanged.
 	Content []any  `json:"content"`
 	Files   []File `json:"files"`

@@ -36,6 +36,7 @@ func MarkdownContent(body string, mentioned []id.ID) CommentContent {
 
 // ImportedComment is what an imported comment keeps from the source tool; nil takes Orbit's value.
 type ImportedComment struct {
+	TrashImport *id.ID
 	// An active member who is not a guest.
 	AuthorID  *id.ID
 	CreatedAt *timestamp.Millis
@@ -143,7 +144,13 @@ func (s *Store) ImportComment(ctx context.Context, workspaceID, taskID, actorID 
 func (s *Store) insertCommentInTx(ctx context.Context, tx *sql.Tx, workspaceID, taskID, actorID id.ID, parentID *id.ID,
 	content CommentContent, source ImportedComment, requestID string, now timestamp.Millis) (CommentRecord, error) {
 	commentID := id.New()
-	actor, err := access.RequireTask(ctx, tx, workspaceID, taskID, actorID)
+	var actor *policy.Actor
+	var err error
+	if s.importing && source.TrashImport != nil {
+		actor, err = access.RequireTrashImport(ctx, tx, workspaceID, taskID, actorID, *source.TrashImport)
+	} else {
+		actor, err = access.RequireTask(ctx, tx, workspaceID, taskID, actorID)
+	}
 	if err != nil {
 		return CommentRecord{}, err
 	}

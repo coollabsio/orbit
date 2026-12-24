@@ -7,13 +7,13 @@ package orbitimport
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"errors"
 	"log/slog"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/coollabsio/orbit/server/internal/collab/doc"
 	"github.com/coollabsio/orbit/server/internal/hooks"
 	"github.com/coollabsio/orbit/server/internal/notion"
 	"github.com/coollabsio/orbit/server/internal/pagecomments"
@@ -149,11 +149,14 @@ func (s *Service) importPages(ctx context.Context, r *run) error {
 		return err
 	}
 
-	// Pass 1: create every page, parents first. A page an earlier import made is filled at once (its content stays
-	// as it is here) so only its new comments are added.
+	// Pass 1: create parents first. Keep existing pages pending until all link targets are known.
+	pageIDs := make(map[string]id.ID, len(items))
 	for index := range items {
 		it := &items[index]
 		if it.state != "pending" {
+			if (it.state == "created" || it.state == "filled") && it.orbitID != nil {
+				pageIDs[it.sourceID] = *it.orbitID
+			}
 			continue
 		}
 		skipped, err := s.skipIfTakenByFullImport(ctx, r, it)
@@ -165,17 +168,17 @@ func (s *Service) importPages(ctx context.Context, r *run) error {
 		}
 		var parent *id.ID
 		if it.parentID != nil {
-			for _, other := range items {
-				if other.sourceID == *it.parentID && (other.state == "created" || other.state == "filled") {
-					parent = other.orbitID
-					break
-				}
+			if target, ok := pageIDs[*it.parentID]; ok {
+				parent = &target
 			}
 		}
 		if _, err := s.step(ctx, r, it, func() error {
-			return s.createPage(ctx, r, it, parent, teamspaceIDs, comments)
+			return s.createPage(ctx, r, it, parent, teamspaceIDs)
 		}); err != nil {
 			return err
+		}
+		if it.state != "failed" && it.orbitID != nil {
+			pageIDs[it.sourceID] = *it.orbitID
 		}
 	}
 	if err := s.saveReport(ctx, r); err != nil {
@@ -183,19 +186,13 @@ func (s *Service) importPages(ctx context.Context, r *run) error {
 	}
 
 	// Pass 2: content, files, cover and comments.
-	pageIDs := map[string]id.ID{}
-	for _, it := range items {
-		if (it.state == "created" || it.state == "filled") && it.orbitID != nil {
-			pageIDs[it.sourceID] = *it.orbitID
-		}
-	}
 	for index := range items {
 		it := &items[index]
-		if it.state != "created" {
+		if it.state != "created" && it.state != "pending" {
 			continue
 		}
 		filled, err := s.step(ctx, r, it, func() error {
-			if err := s.fillPage(ctx, r, it, pageIDs, comments); err != nil {
+			if err := s.fillPage(ctx, r, it, pageIDs, comments, it.state == "pending"); err != nil {
 				return err
 			}
 			return s.setItemState(ctx, r, it, "filled")
@@ -236,25 +233,25 @@ func readPage(r *run, path string) (Page, error) {
 	return page, nil
 }
 
-func (s *Service) createPage(ctx context.Context, r *run, it *item, parent *id.ID, teamspaceIDs map[string]id.ID,
-	comments map[string][]Thread) error {
+func (s *Service) createPage(ctx context.Context, r *run, it *item, parent *id.ID, teamspaceIDs map[string]id.ID) error {
 	pageID, existing, err := s.itemID(ctx, r, it)
 	if err != nil {
 		return err
 	}
-	if existing {
-		private, err := s.pageIsPrivate(ctx, pageID)
-		if err != nil {
-			return err
-		}
-		if err := s.importThreads(ctx, r, pageID, private, comments[it.sourceID]); err != nil {
-			return err
-		}
-		return s.setItemState(ctx, r, it, "filled")
-	}
 	page, err := readPage(r, it.path)
 	if err != nil {
 		return err
+	}
+	if existing {
+		// Check the parent before attaching any children to a previously imported page.
+		current, err := s.pages.Get(ctx, r.workspaceID, pageID, r.userID)
+		if err != nil {
+			return pageFailure(err)
+		}
+		if current.Private != (page.TeamspaceID == nil) {
+			return taskimport.ItemFailure("Page privacy changed since the previous import.")
+		}
+		return nil
 	}
 	input := pages.CreatePage{Kind: pages.KindPage, ParentID: parent}
 	switch {
@@ -275,8 +272,16 @@ func (s *Service) createPage(ctx context.Context, r *run, it *item, parent *id.I
 	if page.Icon != nil && utf8.RuneCountInString(*page.Icon) <= 64 {
 		input.Icon = page.Icon
 	}
-	if _, err := s.pages.CreateWithID(ctx, pageID, r.workspaceID, r.userID, input, r.requestID,
-		sourceTime(page.CreatedAt)); err != nil {
+	if page.DatabaseCells != nil || page.DatabaseColumns != nil {
+		err = s.createDatabasePage(ctx, r, pageID, input, page)
+	} else {
+		_, err = s.pages.CreateWithID(ctx, pageID, r.workspaceID, r.userID, input, r.requestID, sourceTime(page.CreatedAt))
+	}
+	if err != nil {
+		var failure *taskimport.Failure
+		if errors.As(err, &failure) {
+			return failure
+		}
 		var trial *hooks.TrialLimitReached
 		switch {
 		case errors.As(err, &trial):
@@ -296,19 +301,10 @@ func trialFailure(reached *hooks.TrialLimitReached) error {
 	return taskimport.FatalFailure("The import stopped at the trial's limit. " + reached.Detail())
 }
 
-func (s *Service) pageIsPrivate(ctx context.Context, pageID id.ID) (bool, error) {
-	var teamspace *string
-	err := s.db.Pool().QueryRowContext(ctx, "SELECT teamspace_id FROM pages WHERE id = $1", pageID).Scan(&teamspace)
-	if errors.Is(err, sql.ErrNoRows) {
-		return true, nil
-	}
-	return teamspace == nil, err
-}
-
 // fillPage attaches the page's files (once, by source file id), then writes its content with every link to a file
 // or an imported page rewritten, then its comments.
 func (s *Service) fillPage(ctx context.Context, r *run, it *item, pageIDs map[string]id.ID,
-	comments map[string][]Thread) error {
+	comments map[string][]Thread, existing bool) error {
 	if it.orbitID == nil {
 		return taskimport.ItemFailure("The page was not created.")
 	}
@@ -316,6 +312,13 @@ func (s *Service) fillPage(ctx context.Context, r *run, it *item, pageIDs map[st
 	page, err := readPage(r, it.path)
 	if err != nil {
 		return err
+	}
+	current, err := s.pages.Get(ctx, r.workspaceID, pageID, r.userID)
+	if err != nil {
+		return pageFailure(err)
+	}
+	if existing && current.Private != (page.TeamspaceID == nil) {
+		return taskimport.ItemFailure("Page privacy changed since the previous import.")
 	}
 	sourceWorkspace, err := id.Parse(r.sourceWorkspaceID)
 	if err != nil {
@@ -330,10 +333,7 @@ func (s *Service) fillPage(ctx context.Context, r *run, it *item, pageIDs map[st
 			return err
 		}
 		if fileID == nil {
-			if file.Path == nil {
-				continue
-			}
-			data, err := readFile(r, *file.Path, s.settings.MaxFileBytes)
+			data, err := readFile(r, file, s.settings.MaxFileBytes)
 			if err != nil {
 				return err
 			}
@@ -347,6 +347,7 @@ func (s *Service) fillPage(ctx context.Context, r *run, it *item, pageIDs map[st
 			stored, err := s.pageFiles.CreateFromBytes(ctx, r.workspaceID, pageID, r.userID, name, data, r.requestID)
 			if err != nil {
 				slog.Debug("imported page file could not be attached", "error", err)
+				r.fileFailure(file, "The destination could not save this file.")
 				continue
 			}
 			r.report.Created.Files++
@@ -360,30 +361,12 @@ func (s *Service) fillPage(ctx context.Context, r *run, it *item, pageIDs map[st
 		}
 	}
 
-	// Links to pages: the ones of this import, else ones an earlier import made.
-	targets := map[string]id.ID{}
-	for source := range referencedPages(page.Content) {
-		target, ok := pageIDs[source]
-		if !ok {
-			linked, err := s.linked(ctx, r, "page", source)
-			if err != nil {
-				return err
-			}
-			if linked == nil {
-				continue
-			}
-			target = *linked
-		}
-		targets[source] = target
-	}
 	content := page.Content
 	if content == nil {
 		content = []any{}
 	}
-	for index := range content {
-		content[index] = rewriteStrings(content[index], func(text string) (string, bool) {
-			return rewrite(text, urls, targets)
-		})
+	if err := s.remapContent(ctx, r, content, urls, pageIDs); err != nil {
+		return err
 	}
 	var cover pages.Optional[string]
 	if page.CoverURL != nil {
@@ -397,19 +380,40 @@ func (s *Service) fillPage(ctx context.Context, r *run, it *item, pageIDs map[st
 		}
 	}
 
-	current, err := s.pages.Get(ctx, r.workspaceID, pageID, r.userID)
-	if err != nil {
-		return pageFailure(err)
+	if err := s.importHistory(ctx, r, pageID, &page, urls, pageIDs); err != nil {
+		return err
+	}
+	if existing {
+		// Preserve the local page. A changed source version can be restored explicitly from history.
+		if updated, ok := taskimport.ParseInstantMillis(page.UpdatedAt); ok && current.Kind != pages.KindDatabase {
+			clean := pages.SanitizeBlocks(content, r.workspaceID, pageID)
+			title := notion.Clamp(page.Title, maxTitleChars, maxTitleBytes)
+			icon := page.Icon
+			if icon != nil && utf8.RuneCountInString(*icon) > 64 {
+				icon = nil
+			}
+			if title != current.Title || !doc.Equal(clean, current.Content) || !sameIcon(icon, current.Icon) {
+				created := timestamp.FromMillis(updated)
+				if err := s.insertSnapshot(ctx, r, pageID, "latest/"+created.String(), title, icon, string(doc.Marshal(clean)), created); err != nil {
+					return err
+				}
+			}
+		}
+		return s.importThreads(ctx, r, pageID, current.Private, comments[it.sourceID])
 	}
 	if _, err := s.pages.Update(ctx, r.workspaceID, pageID, r.userID, current.Version, pages.Changes{
 		Content:    content,
-		HasContent: true,
+		HasContent: page.DatabaseColumns == nil,
 		CoverURL:   cover,
 		Origin:     pages.OriginImport,
 	}, r.requestID, timestamp.Now()); err != nil {
 		return pageFailure(err)
 	}
 	return s.importThreads(ctx, r, pageID, page.TeamspaceID == nil, comments[it.sourceID])
+}
+
+func sameIcon(a, b *string) bool {
+	return a == b || a != nil && b != nil && *a == *b
 }
 
 func pageFailure(err error) error {
@@ -423,58 +427,57 @@ func pageFailure(err error) error {
 	return taskimport.ItemFailure("Orbit refused the page: " + pages.ErrorText(err) + ".")
 }
 
-// referencedPages are the source page ids the content links to (/docs/<id> hrefs and page blocks).
-func referencedPages(content []any) map[string]bool {
-	found := map[string]bool{}
-	var walk func(value any)
-	walk = func(value any) {
-		switch value := value.(type) {
-		case string:
-			if pageID, ok := strings.CutPrefix(value, "/docs/"); ok {
-				if _, err := id.Parse(pageID); err == nil {
-					found[pageID] = true
+// Remap structured links in both live blocks and history. Literal text and block IDs stay unchanged.
+func (s *Service) remapContent(ctx context.Context, r *run, value any, urls map[string]string, pageIDs map[string]id.ID) error {
+	switch v := value.(type) {
+	case []any:
+		for _, child := range v {
+			if err := s.remapContent(ctx, r, child, urls, pageIDs); err != nil {
+				return err
+			}
+		}
+	case map[string]any:
+		for key, child := range v {
+			text, isString := child.(string)
+			if !isString {
+				if err := s.remapContent(ctx, r, child, urls, pageIDs); err != nil {
+					return err
 				}
+				continue
 			}
-		case []any:
-			for _, item := range value {
-				walk(item)
+			if key == "text" || key == "id" {
+				continue
 			}
-		case map[string]any:
-			if kind, _ := value["type"].(string); kind == "page" {
-				if props, ok := value["props"].(map[string]any); ok {
-					if pageID, ok := props["pageId"].(string); ok {
-						found[pageID] = true
-					}
+			if mapped, ok := urls[text]; ok {
+				v[key] = mapped
+				continue
+			}
+			source, href := strings.CutPrefix(text, "/docs/")
+			if !href && key != "pageId" && key != "databaseId" {
+				continue
+			}
+			if _, err := id.Parse(source); err != nil {
+				continue
+			}
+			target, ok := pageIDs[source]
+			if !ok {
+				linked, err := s.linked(ctx, r, "page", source)
+				if err != nil {
+					return err
 				}
+				if linked == nil {
+					continue
+				}
+				target = *linked
 			}
-			for _, item := range value {
-				walk(item)
+			if href {
+				v[key] = "/docs/" + target.String()
+			} else {
+				v[key] = target.String()
 			}
 		}
 	}
-	for _, block := range content {
-		walk(block)
-	}
-	return found
-}
-
-// rewrite is a string of the content with its file URL or page link pointed at the import.
-func rewrite(text string, urls map[string]string, targets map[string]id.ID) (string, bool) {
-	if url, ok := urls[text]; ok {
-		return url, true
-	}
-	if pageID, ok := strings.CutPrefix(text, "/docs/"); ok {
-		target, found := targets[pageID]
-		if !found {
-			return "", false
-		}
-		return "/docs/" + target.String(), true
-	}
-	target, found := targets[text]
-	if !found {
-		return "", false
-	}
-	return target.String(), true
+	return nil
 }
 
 // rewriteStrings applies f to every string value of a block (pageId props, url and href props, text).

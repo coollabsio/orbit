@@ -14,6 +14,7 @@ export interface SettingsNavItem {
   icon: IconName
   /** Shown only to roles that hold this permission. */
   permission?: Permission
+  alternatePermission?: Permission
   /** Shown only in Orbit Cloud (billing on), and never on iOS: App Store guideline 3.1.1 refuses links to purchases outside the app. */
   cloud?: boolean
   /** Shown only while Mail is on for the server (Admin → Mail). */
@@ -46,7 +47,7 @@ export const WORKSPACE_NAV: readonly SettingsNavItem[] = [
   { href: '/settings/api', label: 'API & MCP', icon: 'key' },
   { href: '/settings/webhooks', label: 'Webhooks', icon: 'global', permission: 'integrations.manage' },
   { href: '/settings/import', label: 'Import', icon: 'import' },
-  { href: '/settings/export', label: 'Export', icon: 'documentDownload', permission: 'workspace.export' },
+  { href: '/settings/export', label: 'Export', icon: 'documentDownload', permission: 'workspace.export', alternatePermission: 'workspace.export_personal' },
   { href: '/settings/danger-zone', label: 'Danger zone', icon: 'danger', permission: 'workspace.delete' },
 ]
 
@@ -55,7 +56,7 @@ export const WORKSPACE_NAV: readonly SettingsNavItem[] = [
  * ones only while Mail is on, and for a guest only its own settings (`guestMayOpen`).
  */
 export function allowedNav<T extends SettingsNavItem>(nav: readonly T[], permissions: readonly Permission[], cloud: boolean, mail: boolean, guest = false): T[] {
-  return nav.filter((item) => (!item.permission || permissions.includes(item.permission)) && (!item.cloud || (cloud && Platform.OS !== 'ios')) && (!item.mail || mail) && (!guest || guestMayOpen(item.href)))
+  return nav.filter((item) => (!item.permission || permissions.includes(item.permission) || (item.alternatePermission && permissions.includes(item.alternatePermission))) && (!item.cloud || (cloud && Platform.OS !== 'ios')) && (!item.mail || mail) && (!guest || guestMayOpen(item.href)))
 }
 
 export const ACCOUNT_NAV: readonly SettingsNavItem[] = [

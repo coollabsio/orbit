@@ -119,6 +119,29 @@ func RequireTask(ctx context.Context, q db.Querier, workspaceID, taskID, userID 
 	return actor, nil
 }
 
+// RequireTrashImport permits an Orbit import to populate a trashed task only while
+// the full import is running. Interactive writes still require a live task.
+func RequireTrashImport(ctx context.Context, q db.Querier, workspaceID, taskID, userID, importID id.ID) (*policy.Actor, error) {
+	actor, err := RequirePermission(ctx, q, workspaceID, userID, policy.WorkspaceExport)
+	if err != nil {
+		return nil, err
+	}
+	var count int64
+	err = q.QueryRowContext(ctx, "SELECT COUNT(*) FROM tasks JOIN projects ON projects.id = tasks.project_id "+
+		"JOIN orbit_import_items i ON i.orbit_id = tasks.id AND i.kind = 'task' AND i.state = 'created' "+
+		"JOIN orbit_imports o ON o.id = i.import_id AND o.workspace_id = tasks.workspace_id "+
+		"WHERE tasks.workspace_id = $1 AND tasks.id = $2 AND o.user_id = $3 AND o.id = $4 "+
+		"AND o.mode = 'full' AND o.status = 'importing' AND tasks.deleted_at IS NOT NULL AND projects.deleted_at IS NULL AND "+
+		ScopeOf(actor).Project("tasks.project_id"), workspaceID, taskID, userID, importID).Scan(&count)
+	if err != nil {
+		return nil, err
+	}
+	if count != 1 {
+		return nil, ErrNotFound
+	}
+	return actor, nil
+}
+
 // anyActor reads one row per project grant of the member's custom role (one row when it has none).
 func anyActor(ctx context.Context, q db.Querier, workspaceID, userID id.ID, trashed bool) (*policy.Actor, error) {
 	trashedFlag := int64(0)

@@ -63,8 +63,9 @@ type cursor struct {
 // Caller is who reads or changes attachments: a signed-in session (which must stay live), or a member acting
 // through an API token that the token layer already checked (AttachmentCaller).
 type Caller struct {
-	session *session.Session
-	member  id.ID
+	trashImport *id.ID
+	session     *session.Session
+	member      id.ID
 }
 
 func SessionCaller(s *session.Session) Caller { return Caller{session: s} }
@@ -80,8 +81,9 @@ func (c Caller) userID() id.ID {
 
 // Store is AttachmentRepository.
 type Store struct {
-	db      *db.Database
-	uploads *files.UploadService
+	trashImport *id.ID
+	db          *db.Database
+	uploads     *files.UploadService
 }
 
 func NewStore(database *db.Database, uploads *files.UploadService) *Store {
@@ -425,6 +427,10 @@ type CommentRecord struct {
 // session must still be live and its user not suspended.
 func taskAccess(ctx context.Context, q db.Querier, caller Caller, workspaceID, taskID id.ID,
 	now timestamp.Millis) (bool, error) {
+	if caller.session == nil && caller.trashImport != nil {
+		_, err := access.RequireTrashImport(ctx, q, workspaceID, taskID, caller.member, *caller.trashImport)
+		return err == nil, err
+	}
 	if caller.session == nil {
 		return memberMayAttach(ctx, q, workspaceID, taskID, caller.member)
 	}

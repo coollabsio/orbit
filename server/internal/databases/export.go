@@ -34,7 +34,7 @@ type ExportRow struct {
 	UpdatedAt timestamp.Millis
 	UpdatedBy id.ID
 	Values    map[id.ID]CellValue
-	// Display text of computed cells (relations: titles the actor can read; rollups).
+	// Display text of computed cells (relations: titles the actor can read; rollups and formulas).
 	Computed map[id.ID]string
 }
 
@@ -139,7 +139,7 @@ func exportOne(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID i
 // exportBatch is how many rows an export reads and computes at a time.
 const exportBatch = 2_000
 
-// computedText is the export text of the relation and rollup cells of a row.
+// computedText is the export text of the computed cells of a row.
 func computedText(properties []Property, values map[string]any, computed Computed) map[id.ID]string {
 	out := map[id.ID]string{}
 	for _, property := range properties {
@@ -147,6 +147,15 @@ func computedText(properties []Property, values map[string]any, computed Compute
 		switch property.Kind.Type {
 		case TypeRelation:
 			out[property.ID] = relationTitles(value, computed.RelatedPages)
+		case TypeFormula:
+			if text, isText := value.(string); isText {
+				out[property.ID] = text
+			} else if n, numeric := asF64(value); numeric {
+				out[property.ID] = numberText(n)
+			} else if ok && value != nil {
+				// Keep structured results such as date ranges and lists as readable JSON.
+				out[property.ID] = string(doc.Marshal(value))
+			}
 		case TypeRollup:
 			if ok {
 				out[property.ID] = rollupText(property.Kind.Rollup, value)
@@ -227,7 +236,7 @@ func ExportCellText(property Property, row ExportRow, members map[id.ID]string) 
 	switch property.Kind.Type {
 	case TypeTitle:
 		return row.Title
-	case TypeRelation, TypeRollup:
+	case TypeRelation, TypeRollup, TypeFormula:
 		return row.Computed[property.ID]
 	case TypeCreatedTime:
 		return row.CreatedAt.String()

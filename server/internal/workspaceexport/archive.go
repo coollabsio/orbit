@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/coollabsio/orbit/server/internal/collab/doc"
+	"github.com/coollabsio/orbit/server/internal/databases"
 	"github.com/coollabsio/orbit/server/internal/export"
 	"github.com/coollabsio/orbit/server/internal/pageexport"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
@@ -28,6 +29,7 @@ import (
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 	"github.com/coollabsio/orbit/server/internal/tasks"
+	"github.com/coollabsio/orbit/server/internal/views"
 )
 
 // README is the archive's README.txt: the layout of a workspace export, the format the Orbit import reads.
@@ -56,7 +58,7 @@ workspace.json
     "name", "kind" (text, number, date, select, multi_select, checkbox, url or
     time_tracking, which has no values: its tasks' time entries are the time),
     "options": [{"id", "name", "color"}] (select kinds only), "created_at"},
-    and custom_pages (the sidebar's web pages: id, slug, name, icon, url, admins_only,
+    saved_views (visible task views), and custom_pages (the sidebar's web pages: id, slug, name, icon, url, admins_only,
     created_at, updated_at). In a personal export, members are only the people who appear
     in the archive, and there are no projects, task fields or custom pages.
 
@@ -80,10 +82,13 @@ pages/<Teamspace>/<Page>.md, pages/Private/<Page>.md
 pages/.../<Page>.blocknote.json
     The same page without loss, next to its .md file: id, parent_id, teamspace_id (null for
     a private page), title, icon, cover_url, position, created_by, created_at, updated_at,
-    content (Orbit's BlockNote document) and files. A file link in the content is
+    content (Orbit's BlockNote document) and files. Database pages include database_columns.
+    Their row pages include database_cells. Computed and linked values are display text. A file link in the content is
     /api/v1/workspaces/<workspace-id>/pages/<page-id>/files/<file-id>; "files" lists those
     files with their id, blob_id, name, media_type, size_bytes and path (the file in
     <Page>/assets/, or null when it could not be read from storage).
+history/<page-id>/<version-id>.json
+    Previous versions of the exported pages.
 pages/comments.json
     The comment threads of the exported pages.
 
@@ -97,7 +102,7 @@ files/<blob-id>/<name>
     files refer to them by "path" and "blob_id". A file that was deleted from storage
     has "path": null.
 
-Not included: trashed pages, page version history, notifications, saved views, API tokens,
+Not included: trashed pages, notifications, API tokens,
 integrations, custom emoji and stickers, and other members' private pages.
 `
 
@@ -434,7 +439,20 @@ func workspaceJSON(ctx context.Context, source *source, zip *zipSink, people *pe
 			return err
 		}
 	}
+	var saved []any
+	if !personal {
+		list, err := views.NewStore(source.db).ListViews(ctx, source.workspaceID, source.actorID)
+		if err != nil {
+			return err
+		}
+		for _, view := range list {
+			if view.State != nil {
+				saved = append(saved, object{"id": view.ID, "name": view.Name, "description": view.Description, "icon": view.Icon, "color": view.Color, "visibility": view.Visibility, "state": view.State})
+			}
+		}
+	}
 	return zip.json("workspace.json", object{
+		"saved_views":  saved,
 		"id":           workspace,
 		"name":         name,
 		"created_at":   jsonTime(createdAt),
@@ -945,6 +963,63 @@ func pageEntries(ctx context.Context, source *source, zip *zipSink, people *peop
 	}); err != nil {
 		return err
 	}
+	// Write one file per version to keep the size limit independent of the page's age.
+	history := map[string][]string{}
+	if err := each(ctx, pool, "SELECT v.page_id, v.id, v.title, v.icon, v.content_json, v.created_at "+
+		"FROM page_versions v JOIN pages p ON p.id = v.page_id AND p.workspace_id = v.workspace_id "+
+		"WHERE v.workspace_id = $1 AND p.deleted_at IS NULL AND (p.teamspace_id IS NOT NULL OR p.owner_id = $2) "+
+		"ORDER BY v.created_at, v.id", []any{workspace, source.actorID}, func(rows *sql.Rows) error {
+		var pageID, versionID, title, body string
+		var icon *string
+		var created int64
+		if err := rows.Scan(&pageID, &versionID, &title, &icon, &body, &created); err != nil {
+			return err
+		}
+		if _, ok := paths[pageID]; !ok {
+			return nil
+		}
+		history[pageID] = append(history[pageID], versionID)
+		return zip.json("history/"+pageID+"/"+versionID+".json", object{"title": title, "icon": icon, "content": json.RawMessage(body), "created_at": jsonTime(created)})
+	}); err != nil {
+		return err
+	}
+	// Store cells on the row page so its body, comments and files keep the same identity.
+	columns := map[id.ID][]databases.DatabaseProperty{}
+	cells := map[id.ID][]any{}
+	for databaseID, data := range pages.Databases {
+		table, ok := data.(*databases.ExportDatabase)
+		if !ok || markdown[databaseID] == "" {
+			continue
+		}
+		for _, prop := range table.Properties {
+			col := prop.Output()
+			switch col.Type {
+			case databases.TypeRelation, databases.TypeRollup, databases.TypeFormula, databases.TypeFiles,
+				databases.TypeUniqueID, databases.TypeButton, databases.TypeCreatedBy, databases.TypeCreatedTime, databases.TypeLastEditedBy, databases.TypeLastEditedTime:
+				col.Type, col.Config = databases.TypeText, object{}
+			}
+			columns[databaseID] = append(columns[databaseID], col)
+		}
+		for _, record := range table.Rows {
+			values := []any{}
+			for index, prop := range table.Properties {
+				col := columns[databaseID][index]
+				var value any
+				if col.Type != prop.Kind.Type {
+					value = databases.ExportCellText(prop, record, pages.Members)
+				} else if cell, ok := record.Values[prop.ID]; ok {
+					value = cell.ToJSON()
+					for _, member := range cell.People {
+						people.named[member.String()] = true
+					}
+				}
+				if value != nil && value != "" {
+					values = append(values, object{"property_id": col.ID, "value": value})
+				}
+			}
+			cells[record.ID] = values
+		}
+	}
 	for _, page := range pages.Pages {
 		pageID := page.ID.String()
 		location, ok := paths[pageID]
@@ -961,7 +1036,7 @@ func pageEntries(ctx context.Context, source *source, zip *zipSink, people *peop
 			filesOfPage = []any{}
 		}
 		delete(pageFiles, page.ID)
-		if err := zip.json(strings.TrimSuffix(location.path, ".md")+".blocknote.json", object{
+		entry := object{
 			"id":           pageID,
 			"parent_id":    parentID,
 			"teamspace_id": optional(row.teamspaceID),
@@ -974,7 +1049,17 @@ func pageEntries(ctx context.Context, source *source, zip *zipSink, people *peop
 			"updated_at":   jsonTime(row.updatedAt),
 			"content":      page.Content,
 			"files":        filesOfPage,
-		}); err != nil {
+		}
+		if versions := history[pageID]; len(versions) > 0 {
+			entry["versions"] = versions
+		}
+		if cols, ok := columns[page.ID]; ok {
+			entry["database_columns"] = cols
+		}
+		if rowCells, ok := cells[page.ID]; ok {
+			entry["database_cells"] = rowCells
+		}
+		if err := zip.json(strings.TrimSuffix(location.path, ".md")+".blocknote.json", entry); err != nil {
 			return err
 		}
 	}

@@ -37,6 +37,8 @@ type CreateTask struct {
 
 // ImportedTask is what an imported task keeps from the source tool; nil takes Orbit's value.
 type ImportedTask struct {
+	// Trashed creates the task in the trash without ever publishing it as live.
+	Trashed bool
 	// Kept when the status is closed.
 	CompletedAt *timestamp.Millis
 	CreatedAt   *timestamp.Millis

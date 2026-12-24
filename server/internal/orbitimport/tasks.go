@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/coollabsio/orbit/server/internal/access"
 	"github.com/coollabsio/orbit/server/internal/httpx"
 	"github.com/coollabsio/orbit/server/internal/notion"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
@@ -44,7 +45,7 @@ type projectContext struct {
 	cycles     map[string]id.ID
 }
 
-// planTasks lists the live tasks of the selected projects, parents before sub-tasks.
+// planTasks lists the tasks of the selected projects, parents before sub-tasks.
 func planTasks(r *run) ([]item, error) {
 	type listedTask struct {
 		id     string
@@ -58,7 +59,7 @@ func planTasks(r *run) ([]item, error) {
 		if err := r.archive.ReadJSON(path, &task); err != nil {
 			return nil, err
 		}
-		if task.Deleted || task.ID == "" || !slices.Contains(r.selection.ProjectIDs, task.ProjectID) {
+		if task.ID == "" || !slices.Contains(r.selection.ProjectIDs, task.ProjectID) {
 			continue
 		}
 		listed = append(listed, listedTask{task.ID, task.ParentTaskID, path, taskLabel(task.Key, task.Title)})
@@ -569,7 +570,7 @@ func (s *Service) importTasks(ctx context.Context, r *run, workspace *Workspace)
 			}
 		}
 	}
-	return nil
+	return s.importViews(ctx, r, workspace.SavedViews, fields)
 }
 
 func readTask(r *run, path string) (Task, error) {
@@ -669,7 +670,7 @@ func (s *Service) createTask(ctx context.Context, r *run, it *item, parent *id.I
 		if task.Estimate != nil && *task.Estimate >= 0 && *task.Estimate <= 1_000 {
 			input.Estimate = task.Estimate
 		}
-		imported := tasks.ImportedTask{CompletedAt: instant(task.CompletedAt)}
+		imported := tasks.ImportedTask{Trashed: task.Deleted, CompletedAt: instant(task.CompletedAt)}
 		createdAt := sourceTime(task.CreatedAt)
 		_, err = s.tasks.ImportTask(ctx, taskID, r.workspaceID, actorID, input, imported, r.requestID, createdAt)
 		if errors.Is(err, tasks.ErrParentInvalid) && input.ParentTaskID != nil {
@@ -727,6 +728,17 @@ func (s *Service) fillTask(ctx context.Context, r *run, it *item, fields fieldMa
 	if err != nil {
 		return err
 	}
+	attachments := s.attachments
+	if task.Deleted {
+		// A local restore takes precedence over the source trash state.
+		if _, err := access.RequireTrashImport(ctx, s.db.Pool(), r.workspaceID, taskID, r.userID, r.importID); err != nil {
+			if errors.Is(err, access.ErrNotFound) {
+				return nil
+			}
+			return err
+		}
+		attachments = attachments.ForTrashImport(r.importID)
+	}
 	if err := s.importValues(ctx, r, taskID, &task, fields); err != nil {
 		return err
 	}
@@ -746,10 +758,7 @@ func (s *Service) fillTask(ctx context.Context, r *run, it *item, fields fieldMa
 			return err
 		}
 		if attachmentID == nil {
-			if file.Path == nil {
-				continue
-			}
-			data, err := readFile(r, *file.Path, s.settings.MaxFileBytes)
+			data, err := readFile(r, file, s.settings.MaxFileBytes)
 			if err != nil {
 				return err
 			}
@@ -760,10 +769,11 @@ func (s *Service) fillTask(ctx context.Context, r *run, it *item, fields fieldMa
 			if name == "" {
 				name = "file"
 			}
-			kind, created := taskimport.AttachOnce(ctx, s.attachments, &attached, r.workspaceID, taskID, r.userID,
+			kind, created := taskimport.AttachOnce(ctx, attachments, &attached, r.workspaceID, taskID, r.userID,
 				name, data)
 			switch kind {
 			case taskimport.AttachedRefused:
+				r.fileFailure(file, "The destination could not save this file.")
 				continue
 			case taskimport.AttachedCreated:
 				r.report.Created.Files++
@@ -785,7 +795,7 @@ func (s *Service) fillTask(ctx context.Context, r *run, it *item, fields fieldMa
 			})
 		}
 	}
-	if taskimport.MentionsAny(task.Description, urls) {
+	if !task.Deleted && taskimport.MentionsAny(task.Description, urls) {
 		var (
 			version int64
 			current string
@@ -857,8 +867,12 @@ func (s *Service) fillTask(ctx context.Context, r *run, it *item, fields fieldMa
 		if taskimport.TrimSpace(body) == "" {
 			continue
 		}
-		created, err := s.tasks.CreateComment(ctx, r.workspaceID, taskID, actorID, parentID,
-			tasks.MarkdownContent(body, nil), r.requestID, sourceTime(comment.CreatedAt))
+		source := tasks.ImportedComment{AuthorID: &actorID}
+		if task.Deleted {
+			source.TrashImport = &r.importID
+		}
+		created, err := s.tasks.ImportComment(ctx, r.workspaceID, taskID, r.userID, parentID,
+			tasks.MarkdownContent(body, nil), source, r.requestID, sourceTime(comment.CreatedAt))
 		if err != nil {
 			return err
 		}
@@ -871,6 +885,9 @@ func (s *Service) fillTask(ctx context.Context, r *run, it *item, fields fieldMa
 		return err
 	}
 
+	if task.Deleted {
+		return nil
+	}
 	for _, relation := range task.Relations {
 		if relation.TaskID != task.ID {
 			continue
@@ -1018,13 +1035,34 @@ func (s *Service) insertTimeEntries(ctx context.Context, r *run, taskID id.ID, b
 	return tx.Commit()
 }
 
-// readFile reads a file of the archive; nil when it is over the size limit or unreadable (counted nowhere, like a
-// file the source had lost).
-func readFile(r *run, path string, limit uint64) ([]byte, error) {
-	data, err := r.archive.Read(path, limit)
-	var archiveErr *ArchiveError
-	if errors.As(err, &archiveErr) && (archiveErr.kind == errEntryTooLarge || archiveErr.kind == errRead) {
+func (r *run) fileFailure(file File, reason string) {
+	if len(r.report.FileFailures) >= maxFailuresListed {
+		return
+	}
+	name := notion.SanitizeFileName(file.Name)
+	if name == "" {
+		name = "file"
+	}
+	r.report.FileFailures = append(r.report.FileFailures, Failure{Kind: "file", Title: notion.Clamp(name, maxTitleChars, maxTitleBytes), Error: reason})
+}
+
+// Keep the parent record when one file is unavailable. Invalid archives still stop the import.
+func readFile(r *run, file File, limit uint64) ([]byte, error) {
+	if file.Path == nil {
+		r.fileFailure(file, "The source did not include this file.")
 		return nil, nil
+	}
+	data, err := r.archive.Read(*file.Path, limit)
+	var archiveErr *ArchiveError
+	if errors.As(err, &archiveErr) {
+		switch archiveErr.kind {
+		case errEntryTooLarge:
+			r.fileFailure(file, "The file exceeds the destination upload limit.")
+			return nil, nil
+		case errRead:
+			r.fileFailure(file, "The file is missing or unreadable in the ZIP.")
+			return nil, nil
+		}
 	}
 	if err != nil {
 		return nil, err

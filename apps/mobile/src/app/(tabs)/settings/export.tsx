@@ -17,19 +17,30 @@ const TITLE = 'Export workspace'
 /** A ZIP of the whole workspace (tasks, pages, chat and files) to download and keep. */
 export default function ExportScreen() {
   const { workspace } = useOrbit()
-  const canExport = workspace.permissions.includes('workspace.export')
-  const exports = useWorkspaceExports(canExport)
-  const start = useStartWorkspaceExport()
+  const full = workspace.permissions.includes('workspace.export')
+  const personal = workspace.permissions.includes('workspace.export_personal')
+  const canExport = full || personal
+  const [privateOnly, setPrivateOnly] = useState(false)
+  const mode = personal && (!full || privateOnly) ? 'personal' : 'full'
+  const title = mode === 'personal' ? 'Personal export' : TITLE
+  const description = mode === 'personal'
+    ? 'Download your private pages, private channels and direct messages. Import the ZIP on the new server in Settings → Import → Orbit. The download expires after 7 days.'
+    : 'Download projects, tasks, pages, chats and files you can access. Other members can move their private data with a personal export. Import the ZIP in Settings → Import → Orbit within 7 days.'
+  const exports = useWorkspaceExports(canExport, mode)
+  const start = useStartWorkspaceExport(mode)
   const active = exports.data?.some(isActiveExport) ?? false
   return (
     <SettingsShell title="Settings" nav={WORKSPACE_NAV} onRefresh={canExport ? () => exports.refetch() : undefined}>
+      {full && personal ? (
+        <Button variant="outline" label={privateOnly ? 'Switch to workspace export' : 'Switch to personal export'} onPress={() => setPrivateOnly(!privateOnly)} />
+      ) : null}
       {canExport ? (
         <SettingsCard
-          title={TITLE}
-          description="Download everything in this workspace as one ZIP file: tasks with comments, pages as Markdown, chat and all attached files. It includes your private pages and the private channels and direct messages you are in, so only you see and download your exports. Each download is kept for 7 days."
+          title={title}
+          description={description}
           actions={
             <Button
-              label={active ? 'Export in progress' : 'Start export'}
+              label={active ? 'Export in progress' : mode === 'personal' ? 'Start personal export' : 'Start export'}
               disabled={active || start.isPending || !exports.isSuccess}
               onPress={() => start.mutate(undefined, { onError: (error) => Alert.alert('The export could not be started.', errorMessage(error)) })}
             />
@@ -50,8 +61,8 @@ export default function ExportScreen() {
           {exports.data?.map((item, index) => <ExportRow key={item.id} item={item} first={index === 0} />)}
         </SettingsCard>
       ) : (
-        <SettingsCard title={TITLE}>
-          <Text className="text-[14px] leading-[20px] text-muted-foreground">Only workspace owners and administrators can export the workspace.</Text>
+        <SettingsCard title={title}>
+          <Text className="text-[14px] leading-[20px] text-muted-foreground">You do not have permission to export data.</Text>
         </SettingsCard>
       )}
     </SettingsShell>
@@ -92,7 +103,7 @@ function ExportRow({ item, first }: { item: WorkspaceExport; first: boolean }) {
 function useDownload(item: WorkspaceExport) {
   const { session, workspaceId } = useOrbit()
   const [busy, setBusy] = useState(false)
-  const url = `${session.server}${exportDownloadPath(workspaceId, item.id)}`
+  const url = `${session.server}${exportDownloadPath(workspaceId, item.id)}${item.mode === 'personal' ? '?mode=personal' : ''}`
   const name = `orbit-export-${item.created_at.slice(0, 10)}.zip`
   const run = async () => {
     setBusy(true)

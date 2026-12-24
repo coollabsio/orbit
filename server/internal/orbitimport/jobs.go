@@ -281,7 +281,7 @@ func (s *Service) fetch(jobCtx context.Context, importID id.ID) error {
 	if err := s.requireImporter(ctx, workspaceID, userID, &manifest.Mode); err != nil {
 		return importerFailure(err)
 	}
-	tree, err := buildTree(archive)
+	tree, err := s.buildTree(ctx, workspaceID, archive)
 	if err != nil {
 		return err
 	}
@@ -577,7 +577,7 @@ func linkScope(mode workspaceexport.ExportMode, userID id.ID) string {
 	return userID.String()
 }
 
-// plan writes the plan once: the selected teamspaces, projects, their live tasks (parents first), the selected
+// plan writes the plan once: the selected teamspaces, projects, their tasks (parents first), the selected
 // pages (parents first) and channels.
 func (s *Service) plan(ctx context.Context, r *run, workspace *Workspace) error {
 	var planned int64
@@ -754,6 +754,7 @@ func (s *Service) linkedInScope(ctx context.Context, r *run, scope, kind, source
 var rowTables = map[string]string{
 	"teamspace":    "teamspaces",
 	"project":      "projects",
+	"saved_view":   "saved_views",
 	"status":       "task_statuses",
 	"label":        "labels",
 	"milestone":    "task_milestones",
@@ -1011,7 +1012,7 @@ func (s *Service) openArchive(ctx context.Context, workspaceID, importID id.ID,
 }
 
 // buildTree counts what the archive holds.
-func buildTree(archive *Archive) (Tree, error) {
+func (s *Service) buildTree(ctx context.Context, workspaceID id.ID, archive *Archive) (Tree, error) {
 	manifest, err := archive.Manifest()
 	if err != nil {
 		return Tree{}, err
@@ -1022,15 +1023,32 @@ func buildTree(archive *Archive) (Tree, error) {
 	}
 	full := manifest.Mode == workspaceexport.ModeFull
 	tree := newTree()
+	for path, entry := range archive.entries {
+		if entry.size > s.settings.MaxFileBytes && (strings.HasPrefix(path, "files/") || strings.HasPrefix(path, "pages/") && strings.Contains(path, "/assets/")) {
+			tree.OversizedFiles++
+		}
+	}
 	if full {
+		members, err := taskimport.MemberEmails(ctx, s.db.Pool(), workspaceID)
+		if err != nil {
+			return Tree{}, err
+		}
+		for _, person := range workspace.Members {
+			if email := emailOf(person.Email); email != nil {
+				if _, ok := members[strings.ToLower(*email)]; !ok && len(tree.MissingMembers) < maxUnmatchedListed {
+					tree.MissingMembers = append(tree.MissingMembers, *email)
+				}
+			}
+		}
 		taskCounts := map[string]uint64{}
 		for _, path := range archive.Paths("tasks/", ".json") {
 			var task Task
 			if err := archive.ReadJSON(path, &task); err != nil {
 				return Tree{}, err
 			}
-			if !task.Deleted {
-				taskCounts[task.ProjectID]++
+			taskCounts[task.ProjectID]++
+			if task.Deleted {
+				tree.TrashedTasks++
 			}
 		}
 		for _, project := range workspace.Projects {
@@ -1045,6 +1063,9 @@ func buildTree(archive *Archive) (Tree, error) {
 		var page Page
 		if err := archive.ReadJSON(path, &page); err != nil {
 			return Tree{}, err
+		}
+		if _, csv := archive.entries[strings.TrimSuffix(path, ".blocknote.json")+".csv"]; csv && page.DatabaseColumns == nil {
+			tree.LegacyDatabases++
 		}
 		switch {
 		case page.TeamspaceID != nil && full:

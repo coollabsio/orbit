@@ -1,4 +1,5 @@
 /** The workspace's GitHub App, API tokens and exports (the web's GitHub, API tokens and Export pages). No React. */
+import { checkedExport } from '@orbit/api/orbitImports'
 import { createApiToken, createWorkspaceExport, githubWorkspaceSettings, listApiTokens, listWorkspaceExports, revokeApiToken, saveGithubAppClient, startGithubManifest } from '@orbit/api/generated/sdk.gen'
 import type { ApiTokenRecord, ApiTokenScope, GithubManifestStart, GithubWorkspaceSettings, IssuedApiToken, WorkspaceExport } from '@orbit/api/generated/types.gen'
 
@@ -116,12 +117,14 @@ export function tokenSummary(token: ApiTokenRecord, projectNames: ReadonlyMap<st
   return `${owner} · ${token.token_prefix}… · ${projects}${expiry} · created ${created}`
 }
 
-export async function workspaceExports(client: OrbitClient, workspaceId: string): Promise<WorkspaceExport[]> {
-  return (await listWorkspaceExports({ client, path: { workspace_id: workspaceId }, throwOnError: true })).data.items
+export async function workspaceExports(client: OrbitClient, workspaceId: string, mode: WorkspaceExport['mode'] = 'full'): Promise<WorkspaceExport[]> {
+  const { data } = await listWorkspaceExports({ client, query: { mode }, path: { workspace_id: workspaceId }, throwOnError: true })
+  return data.items.map(item => checkedExport(item, mode))
 }
 
-export async function startWorkspaceExport(client: OrbitClient, workspaceId: string): Promise<WorkspaceExport> {
-  return (await createWorkspaceExport({ client, path: { workspace_id: workspaceId }, throwOnError: true })).data
+export async function startWorkspaceExport(client: OrbitClient, workspaceId: string, mode: WorkspaceExport['mode'] = 'full'): Promise<WorkspaceExport> {
+  const { data } = await createWorkspaceExport({ client, query: { mode }, path: { workspace_id: workspaceId }, throwOnError: true })
+  return checkedExport(data, mode)
 }
 
 export const isActiveExport = (item: WorkspaceExport) => item.status === 'queued' || item.status === 'running'

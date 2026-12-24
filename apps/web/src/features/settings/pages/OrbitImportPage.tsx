@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { useQueryClient } from '@tanstack/react-query'
 import { Copy, DocumentUpload, Import, TickCircle, Warning } from 'reicon-react'
 import type { OrbitImport, OrbitImportTree } from '@orbit/api/generated/types.gen'
-import { CHANNEL_GROUPS, fullSelection, orbitImportName, orbitImportPhaseText } from '@orbit/api/orbitImports'
+import { CHANNEL_GROUPS, fullSelection, migrationWarnings, orbitImportName, orbitImportPhaseText } from '@orbit/api/orbitImports'
 import { ApiProblem } from '@orbit/api/problem'
 import { cn } from 'cn'
 import { SettingsCard } from '@/components/common/SettingsCard'
@@ -114,7 +114,7 @@ function ConnectStep({ workspaceId }: { workspaceId: string }) {
           <p className="text-muted-foreground">
             On the other instance, open <span className="font-medium text-foreground">Settings → API & MCP</span> and create a token
             with <span className="font-medium text-foreground">Workspace export</span> (owners and administrators: the whole
-            workspace) or <span className="font-medium text-foreground">Personal export</span> (any member: your private pages,
+            workspace) or <span className="font-medium text-foreground">Personal export</span> (eligible members: your private pages,
             channels and direct messages). Orbit keeps the token encrypted only until the export is downloaded.
           </p>
           <form className="flex flex-col gap-3" onSubmit={(event) => void submit(event)} autoComplete="off">
@@ -158,7 +158,7 @@ function ConnectStep({ workspaceId }: { workspaceId: string }) {
           </form>
         </div>
       </SettingsCard>
-      <SettingsCard title="Or upload an export" description="Download an export ZIP on the other instance in Settings → Export and upload it here.">
+      <SettingsCard title="Or upload an export" description="For a private server, download a workspace or personal ZIP in Settings → Export on the source server. Upload it here.">
         <div className="flex flex-col gap-3 text-sm">
           {upload ? (
             <div className="flex flex-col gap-2" role="status" aria-live="polite">
@@ -332,6 +332,11 @@ function Chooser({ workspaceId, item, tree }: { workspaceId: string; item: Orbit
   return (
     <div className="flex flex-col">
       <div className="flex flex-col gap-3 p-2">
+        <section className="flex flex-col gap-2 rounded-lg border border-border p-3 text-[0.8125rem]">
+          <h3 className="font-medium">Before you import</h3>
+          {migrationWarnings(tree, full).map(note => <p key={note} className="break-words">{note}</p>)}
+          {full && tree.missing_members?.length ? <Link to="/settings/members" className="underline">Open Members</Link> : null}
+        </section>
         {nothing ? <p className="p-2 text-sm text-muted-foreground">This export has nothing to import.</p> : null}
         {full ? (
           <>
@@ -396,8 +401,8 @@ function Chooser({ workspaceId, item, tree }: { workspaceId: string; item: Orbit
       <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3">
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">
           {full
-            ? 'Projects keep their tasks, comments and files; teamspaces keep their pages. Items imported before are skipped. Nobody is notified.'
-            : 'Your private pages stay private, and channels keep their messages and files. Items imported before are skipped. Nobody is notified.'}
+            ? 'Projects keep their tasks, comments and files. Teamspaces keep their pages. Nobody is notified.'
+            : 'Your private pages stay private, and channels keep their messages and files. Nobody is notified.'}
         </p>
         <div className="flex flex-col items-end gap-1.5">
           {start.isError ? (
@@ -551,7 +556,7 @@ function ResultStep({ item }: { item: OrbitImport }) {
         {report?.members_must_import_private && item.status === 'completed' ? (
           <section className="flex flex-col gap-2 rounded-lg border border-border p-3" aria-label="Private data">
             <p className="text-sm text-foreground">
-              Other members’ private pages and chats are not included. Each member must import them with their own token.
+              Other members’ private pages and chats are not included. Each member can import a personal ZIP or use their own token.
             </p>
             <div>
               <Button type="button" variant="outline" size="sm" onClick={copyImportLink}>

@@ -14,6 +14,7 @@ export interface SettingsNavItem {
   end?: boolean
   /** Shown only to roles that hold this permission. */
   permission?: Permission
+  alternatePermission?: Permission
   /** Shown only in Orbit Cloud (billing on). */
   cloud?: boolean
   /** Shown only while Mail is on for the server. */
@@ -89,7 +90,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         label: 'Advanced',
         items: [
           { to: '/settings/import', label: 'Import', icon: Import },
-          { to: '/settings/export', label: 'Export', icon: DocumentDownload, permission: 'workspace.export' },
+          { to: '/settings/export', label: 'Export', icon: DocumentDownload, permission: 'workspace.export', alternatePermission: 'workspace.export_personal' },
           { to: '/settings/danger-zone', label: 'Danger zone', icon: TriangleAlert, permission: 'workspace.delete' },
         ],
       },
@@ -214,7 +215,7 @@ export function useSettingsArea(name: SettingsAreaName, profileOnly = false): Se
   const sections = area.sections
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => (!item.permission || permissions.includes(item.permission)) && (!item.cloud || cloud) && (!item.mail || mail) && (!profileOnly || item.to === '/profile') && (!guest || guestMayOpen(item.to))),
+      items: section.items.filter((item) => (!item.permission || permissions.includes(item.permission) || (item.alternatePermission && permissions.includes(item.alternatePermission))) && (!item.cloud || cloud) && (!item.mail || mail) && (!profileOnly || item.to === '/profile') && (!guest || guestMayOpen(item.to))),
     }))
     .filter((section) => section.items.length > 0)
   return { ...area, sections }
