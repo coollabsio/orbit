@@ -4,6 +4,7 @@ import type { Transaction } from '@tiptap/pm/state'
 import type { DefaultReactSuggestionItem } from '@blocknote/react'
 import { TaskStatusIcon } from '@/features/tasks/components/TaskStatusIcon'
 import type { TaskReference, TaskReferenceSearch } from '@/features/tasks/taskReferences'
+import { linkOrigin } from '@/lib/orbitApp'
 
 export const TASK_TRIGGER = '#'
 /** Typing pauses this long before the task search runs, so each key does not cost a request. */
@@ -16,7 +17,7 @@ interface LinkInserter {
 
 /** Inserts a link to the task ("ENG-12 Title") and a space after it at the cursor. */
 export function insertTaskLink(editor: LinkInserter, task: TaskReference) {
-  editor.insertInlineContent([{ type: 'link', href: `${window.location.origin}${task.path}`, content: `${task.identifier} ${task.title}` }, ' '])
+  editor.insertInlineContent([{ type: 'link', href: `${linkOrigin()}${task.path}`, content: `${task.identifier} ${task.title}` }, ' '])
 }
 
 export function taskSuggestionItems(tasks: readonly TaskReference[], group: string, insert: (task: TaskReference) => void): DefaultReactSuggestionItem[] {

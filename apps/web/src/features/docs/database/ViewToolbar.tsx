@@ -39,6 +39,7 @@ import { NewRowButton } from './NewRowButton'
 import { PROPERTY_TYPES } from './propertyMeta'
 import { SortPopover } from './SortPopover'
 import { writeClipboard } from '@/lib/clipboard'
+import { linkOrigin } from '@/lib/orbitApp'
 
 interface ViewToolbarProps {
   properties: Property[]
@@ -74,7 +75,7 @@ export function ViewToolbar({ properties, config, onConfig, onAddFilter, onAdvan
   const sorts = config.sorts.length
 
   const copyLink = () => {
-    void writeClipboard(new URL(viewLink, window.location.origin).toString()).then(
+    void writeClipboard(new URL(viewLink, linkOrigin()).toString()).then(
       () => toast.success('Link to the view copied.'),
       () => toast.error('Could not copy the link.'),
     )

@@ -34,6 +34,7 @@ import {
   useStartOrbitImport,
 } from '@/features/settings/api/orbitImports'
 import { writeClipboard } from '@/lib/clipboard'
+import { linkOrigin } from '@/lib/orbitApp'
 
 const ROOT = '/settings/import/orbit'
 const TITLE = 'Import from Orbit'
@@ -474,7 +475,7 @@ function ImportingStep({ workspaceId, item }: { workspaceId: string; item: Orbit
 }
 
 function copyImportLink() {
-  void writeClipboard(`${window.location.origin}${ROOT}`).then(
+  void writeClipboard(`${linkOrigin()}${ROOT}`).then(
     () => toast('Link copied'),
     () => toast.error('Could not copy the link.'),
   )

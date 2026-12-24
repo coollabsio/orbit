@@ -6,6 +6,7 @@ import { SettingsCard } from '@/components/common/SettingsCard'
 import { useSaveGithubAppClient, useStartGithubManifest, useGithubWorkspaceSettings } from '@/features/tasks/api/github'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { loadFailed } from '@/lib/connection'
+import { linkOrigin } from '@/lib/orbitApp'
 
 export function GithubPage() {
   const { workspace } = useWorkspace()
@@ -84,7 +85,7 @@ function UpgradeGithubApp({ workspaceId, keyConfigured }: { workspaceId: string;
   const save = useSaveGithubAppClient(workspaceId)
   const [clientId, setClientId] = useState('')
   const [clientSecret, setClientSecret] = useState('')
-  const callbackUrl = `${window.location.origin}/api/v1/integrations/github/user/callback`
+  const callbackUrl = `${linkOrigin()}/api/v1/integrations/github/user/callback`
   return <form className="grid w-full gap-2" onSubmit={(event) => { event.preventDefault(); save.mutate({ client_id: clientId.trim(), client_secret: clientSecret.trim() }) }}>
     <ol className="list-decimal space-y-1 pl-5 text-sm text-foreground">
       <li>On GitHub, open the App's settings.</li>

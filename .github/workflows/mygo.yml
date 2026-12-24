@@ -1,0 +1,69 @@
+name: MyGo app
+
+# Checks and builds the MyGo app (apps/mygo), the web view of apps/web: its tests and an Android APK.
+# Manual only while the app is a preview: it does not run on push or pull requests.
+# The APK is signed with the debug key, for testing; mygo-android.yml builds the signed one.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/mygo
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/mygo/go.mod
+          cache-dependency-path: apps/mygo/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - run: go vet -tags orbit_push ./...
+      - run: go test ./...
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/mygo/go.mod
+          cache-dependency-path: apps/mygo/go.sum
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      # mygo.json's buildCommand (scripts/frontend.sh) builds apps/web, which the app embeds.
+      - name: Install the web app's dependencies
+        working-directory: .
+        run: bun install --frozen-lockfile
+      # The runner has the SDK and its cmdline-tools. Install the parts MyGo builds with, and pin the NDK.
+      - name: Install Android SDK packages
+        run: |
+          ndk="28.2.13676358"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.1.0" "ndk;$ndk" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ndk" >> "$GITHUB_ENV"
+      - name: Build the APK
+        run: go tool mygo build -platform android .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orbit-mygo-android
+          path: apps/mygo/build/**/*.apk
+          if-no-files-found: error
