@@ -3,6 +3,8 @@ import { useEffect } from 'react'
 import { ConfirmationModalHost } from '@/components/common/ConfirmationModal'
 import { Toaster } from '@/components/ui/sonner'
 import { NewVersionNotice } from '@/app/NewVersionNotice'
+import { AppServerVersionNotice } from '@/app/AppServerVersionNotice'
+import { inOrbitApp } from '@/lib/orbitApp'
 import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { setAppNavigate } from '@/lib/navigateBridge'
 import { AppShell } from '@/app/shell/AppShell'
@@ -109,6 +111,7 @@ export default function App() {
       <ConfirmationModalHost />
       <Toaster />
       <NewVersionNotice />
+      {inOrbitApp() ? <AppServerVersionNotice /> : null}
       <ConnectionScreen />
       <Routes>
         <Route element={<GuestGate />}>

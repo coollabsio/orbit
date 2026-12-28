@@ -1,10 +1,11 @@
 import { afterEach, expect, test } from 'bun:test'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render } from '@testing-library/react'
+import { render, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { queryKeys } from '@/api/queryKeys'
 import { waitForAbsence } from '@/test/waitForAbsence'
+import { codeChallenge } from '@/features/auth/providerSignIn'
 import { LoginPage } from './LoginPage'
 
 const originalFetch = globalThis.fetch
@@ -93,4 +94,104 @@ test('Back returns to the password step', async () => {
   await userEvent.click(view.getByRole('button', { name: 'Back' }))
   expect(await view.findByRole('button', { name: 'Sign in' })).toBeTruthy()
   expect(view.queryAllByLabelText('Authentication code')).toHaveLength(0)
+})
+
+type Sent = { path: string; body: Record<string, unknown> }
+
+function renderWithProviders() {
+  const sent: Sent[] = []
+  globalThis.fetch = (async (request: Request) => {
+    const path = new URL(request.url).pathname
+    if (path.endsWith('/auth/options')) {
+      return Response.json({ registration_open: false, email_enabled: false, passkeys_enabled: true, providers: ['github'] })
+    }
+    sent.push({ path, body: await request.json() as Record<string, unknown> })
+    if (path === '/api/v1/auth/providers/github/start') return Response.json({ authorize_url: 'https://github.com/login/oauth/authorize?state=s1' })
+    if (path === '/api/v1/auth/passkey/app/start') return Response.json({ authorize_url: 'https://orbit.example/login/app#flow=f1' })
+    throw new Error('Unexpected request ' + request.url)
+  }) as typeof fetch
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const view = render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/login']}><LoginPage /></MemoryRouter>
+    </QueryClientProvider>,
+  )
+  return { view, sent }
+}
+
+function storedFlow() {
+  return JSON.parse(sessionStorage.getItem('orbit:provider-flow') ?? 'null') as { provider: string; intent: string; verifier: string } | null
+}
+
+/** Runs body as the Orbit app's page; `opened` collects what the page asked the app to open in the browser. */
+async function inTheApp(body: (opened: string[]) => Promise<void>) {
+  const agent = Object.getOwnPropertyDescriptor(navigator, 'userAgent')
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (iPhone) OrbitApp/1.0.0' })
+  const opened: string[] = []
+  Object.assign(window, {
+    mygo: {
+      call: async (method: string, url?: string) => {
+        if (method === 'OrbitApp.OpenBrowser') opened.push(String(url))
+        return method === 'OrbitApp.Info' ? { server: 'https://app.orbit.so', version: '1.0.0', web: '0.6.0', push: '' } : null
+      },
+    },
+  })
+  try {
+    await body(opened)
+  } finally {
+    if (agent) Object.defineProperty(navigator, 'userAgent', agent)
+    else Reflect.deleteProperty(navigator, 'userAgent')
+    Reflect.deleteProperty(window, 'mygo')
+    sessionStorage.clear()
+  }
+}
+
+test('in a browser, a provider sign-in comes back to the web page and there is no server link', async () => {
+  const { view, sent } = renderWithProviders()
+  const assigned: string[] = []
+  const assign = window.location.assign
+  window.location.assign = (url: string | URL) => void assigned.push(String(url))
+  try {
+    await userEvent.click(await view.findByRole('button', { name: /Continue with/ }))
+    await waitFor(() => expect(assigned).toEqual(['https://github.com/login/oauth/authorize?state=s1']))
+    expect(sent[0]?.body.redirect).toBe('web')
+    expect(view.queryByRole('link', { name: 'Change server' })).toBeNull()
+  } finally {
+    window.location.assign = assign
+    sessionStorage.clear()
+  }
+})
+
+test('in the Orbit app, a provider sign-in runs in the system browser and comes back to orbit://', async () => {
+  await inTheApp(async (opened) => {
+    const { view, sent } = renderWithProviders()
+    expect(await view.findByText('app.orbit.so')).toBeTruthy()
+    expect(view.getByRole('link', { name: 'Change server' }).getAttribute('href')).toBe('/__orbit/server')
+
+    const button = await view.findByRole('button', { name: /Continue with/ })
+    await userEvent.click(button)
+    expect(await view.findByText('Continue in your browser. It brings you back here.')).toBeTruthy()
+    expect(opened).toEqual(['https://github.com/login/oauth/authorize?state=s1'])
+    expect(sent[0]?.body.redirect).toBe('orbit://auth/callback')
+    expect(sent[0]?.body.intent).toBe('sign_in')
+    expect(storedFlow()).toMatchObject({ provider: 'github', intent: 'sign_in' })
+    // The page stays: the user can try again after closing the browser.
+    expect((button as HTMLButtonElement).disabled).toBe(false)
+  })
+})
+
+test('in the Orbit app, a passkey sign-in runs on the server page in the system browser', async () => {
+  await inTheApp(async (opened) => {
+    const { view, sent } = renderWithProviders()
+    await userEvent.click(await view.findByRole('button', { name: 'Sign in with a passkey' }))
+    expect(await view.findByText('Confirm your passkey in your browser. It brings you back here.')).toBeTruthy()
+    expect(opened).toEqual(['https://orbit.example/login/app#flow=f1'])
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.path).toBe('/api/v1/auth/passkey/app/start')
+    expect(sent[0]?.body.redirect).toBe('orbit://auth/callback')
+    const flow = storedFlow()
+    expect(flow).toMatchObject({ provider: 'passkey', intent: 'sign_in' })
+    // The server gets only the S256 challenge of the verifier this tab keeps.
+    expect(sent[0]?.body.code_challenge).toBe(await codeChallenge(flow?.verifier ?? ''))
+  })
 })

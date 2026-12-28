@@ -31,6 +31,7 @@ import {
   requestEmailChange,
   setupComplete,
   setupStatus,
+  startAppPasskeySignIn,
   startPasskeyLogin,
   startProviderSignIn,
   updateMe,
@@ -61,6 +62,7 @@ import type {
 import { ApiProblem } from '@orbit/api/problem'
 import { getPasskey } from '@/features/auth/passkey'
 import { codeChallenge, createCodeVerifier, saveProviderFlow } from '@/features/auth/providerSignIn'
+import { APP_REDIRECT, inOrbitApp, openInBrowser } from '@/lib/orbitApp'
 
 type ApiClient = ReturnType<typeof createApiClient>
 
@@ -187,14 +189,37 @@ export function useStartProviderSignIn() {
     /** `password` goes with `connect` from an account that has one. */
     mutationFn: async ({ provider, intent, returnTo = null, password = null }: { provider: Provider; intent: SignInIntent; returnTo?: string | null; password?: string | null }) => {
       const verifier = createCodeVerifier()
+      // The app's page is not on the server's origin: the provider sends the system's browser back to the app.
+      const app = inOrbitApp()
       const { data } = await startProviderSignIn({
         client: apiClient,
         path: { provider },
-        body: { intent, code_challenge: await codeChallenge(verifier), redirect: 'web', return_to: returnTo, password },
+        body: { intent, code_challenge: await codeChallenge(verifier), redirect: app ? APP_REDIRECT : 'web', return_to: returnTo, password },
         throwOnError: true,
       })
       saveProviderFlow({ provider, intent, verifier })
-      window.location.assign(required(data, 'Provider sign-in response was empty.').authorize_url)
+      const url = required(data, 'Provider sign-in response was empty.').authorize_url
+      if (app) await openInBrowser(url)
+      else window.location.assign(url)
+    },
+  })
+}
+
+/**
+ * The Orbit app's passkey sign-in: a passkey belongs to the server's web origin, so the system's browser asks for it
+ * on the server's `/login/app` page, which sends a one-time handoff back to the app (`/login/callback`).
+ */
+export function useAppPasskeyStart() {
+  return useMutation({
+    mutationFn: async () => {
+      const verifier = createCodeVerifier()
+      const { data } = await startAppPasskeySignIn({
+        client: apiClient,
+        body: { code_challenge: await codeChallenge(verifier), redirect: APP_REDIRECT },
+        throwOnError: true,
+      })
+      saveProviderFlow({ provider: 'passkey', intent: 'sign_in', verifier })
+      await openInBrowser(required(data, 'Passkey sign-in response was empty.').authorize_url)
     },
   })
 }

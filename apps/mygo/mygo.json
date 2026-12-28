@@ -1,0 +1,35 @@
+{
+  "name": "Orbit",
+  "slug": "orbit-mygo",
+  "identifier": "io.coollabs.orbit",
+  "version": "1.0.0",
+  "copyright": "Copyright © 2026 coolLabs Technologies Bt. All rights reserved.",
+  "publisher": "coolLabs",
+  "icon": "icon.png",
+  "urlSchemes": [
+    "orbit"
+  ],
+  "buildCommand": "./scripts/frontend.sh",
+  "out": "build",
+  "ios": {
+    "team": "8D3F6CQFS8",
+    "minimumSystemVersion": "26.0",
+    "distribution": "app-store",
+    "launchScreen": {
+      "background": "#0a0a0a",
+      "image": "splash.png"
+    },
+    "infoPlist": {
+      "NSAppTransportSecurity": {
+        "NSAllowsLocalNetworking": true
+      },
+      "NSLocalNetworkUsageDescription": "Orbit connects to Orbit servers on your local network.",
+      "ITSAppUsesNonExemptEncryption": false
+    },
+    "buildNumber": "1"
+  },
+  "android": {
+    "splash": "#0a0a0a",
+    "cleartextLocalhost": true
+  }
+}

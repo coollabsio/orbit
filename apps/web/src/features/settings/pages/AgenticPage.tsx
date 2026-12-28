@@ -4,6 +4,7 @@ import { mcpClientCommands, mcpUrl } from '@orbit/api/mcp'
 import { SettingsCard } from '@/components/common/SettingsCard'
 import { CopyCodeButton } from '@/components/common/CopyCodeButton'
 import { OAuthConnections } from '@/features/auth/components/OAuthConnections'
+import { linkOrigin } from '@/lib/orbitApp'
 
 /** Account view: connect AI clients to Orbit's scoped MCP server, and see the connected ones. */
 export function AgenticPage() {
@@ -20,7 +21,7 @@ export function AgenticPage() {
 
 /** The MCP address and the setup command of each client. `tokens` says where API tokens are made. */
 export function McpServerCards({ tokens }: { tokens: ReactNode }) {
-  const url = mcpUrl(window.location.origin)
+  const url = mcpUrl(linkOrigin())
   return (
     <>
       <SettingsCard title="MCP server" description="AI clients such as Claude, Codex and Grok can use tasks, docs, chat and mail through this address. Sign in with your Orbit account and select the workspace, projects and permissions.">

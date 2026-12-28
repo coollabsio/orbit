@@ -32,6 +32,7 @@ import { useChatNavigation } from '../../useChatNavigation'
 import { useChatPeople } from './people'
 import { writeClipboard } from '@/lib/clipboard'
 import { useBlockPerson } from './useBlockPerson'
+import { linkOrigin } from '@/lib/orbitApp'
 
 export type MenuAnchor = NonNullable<ComponentProps<typeof DropdownMenuContent>['anchor']>
 
@@ -145,7 +146,7 @@ export function useMessageActions({ inThread, onReply, onForward, onAddReaction,
       key: 'link',
       label: 'Copy link',
       icon: Link2,
-      run: () => copy(`${window.location.origin}${messagePath(message)}`, 'Link copied'),
+      run: () => copy(`${linkOrigin()}${messagePath(message)}`, 'Link copied'),
     })
     if (message.deleted) return actions
     actions.push(

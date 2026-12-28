@@ -30,8 +30,10 @@ export function ProviderCallbackPage() {
   const started = useRef(false)
   const providerName = useProviderName()
   // An Effect Event: the exchange can finish after the sign-in options (and the OpenID Connect label) have loaded.
-  const announceDone = useEffectEvent(({ intent, provider }: ProviderFlow) => {
-    toast(intent === 'connect' ? `${providerName(provider)} is connected` : `Confirmed with ${providerName(provider)}. Try the change again.`)
+  const announceDone = useEffectEvent((flow: ProviderFlow) => {
+    if (flow.provider === 'passkey') return
+    const name = providerName(flow.provider)
+    toast(flow.intent === 'connect' ? `${name} is connected` : `Confirmed with ${name}. Try the change again.`)
   })
   const { handoff, returnTo, flow } = callback
 

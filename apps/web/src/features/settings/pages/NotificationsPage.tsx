@@ -3,6 +3,7 @@ import { Monitor, Mobile as Smartphone } from 'reicon-react'
 import type { NotificationPrefs } from '@orbit/api/generated/types.gen'
 import { SettingsCard } from '@/components/common/SettingsCard'
 import { InfoTip } from '@/components/common/InfoTip'
+import { AppPushDevice } from '@/components/common/OrbitAppParts'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -24,6 +25,7 @@ import { FieldGrid, RowIcon, SettingsRow } from '@/features/settings/components/
 import { shortDate } from '@/lib/format'
 import { MIN_VOLUME, playSound, SOUND_SETS, type SoundSet, useSoundSettings } from '@/lib/sounds'
 import { LoadingText } from '@/components/ui/spinner'
+import { inOrbitApp } from '@/lib/orbitApp'
 import { useIsGuest } from '@/features/workspaces/permissions'
 
 /** `chat`: also shown to a guest, who has only chat. */
@@ -230,7 +232,7 @@ export function NotificationsPage() {
   return (
     <>
       <SettingsCard title="This device" description="Get a notification here when you are not looking at Orbit.">
-        <ThisDevice />
+        {inOrbitApp() ? <AppPushDevice /> : <ThisDevice />}
       </SettingsCard>
       <SettingsCard title="Devices" flush>
         <Devices />
