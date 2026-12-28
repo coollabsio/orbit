@@ -142,9 +142,37 @@ What you do by hand in App Store Connect:
 4. In App Review information, give a demo account on `https://app.orbit.so` with data in a workspace that does not become read-only. Say that the app cannot create an account, and that workspaces are private and invite-only.
 5. Submit the version for review.
 
+## Android test build
+
+The GitHub workflow `.github/workflows/android.yml` builds a release APK on a Linux runner: `expo prebuild --platform android`, then `./gradlew assembleRelease` with Java 17. It runs on a manual run (Actions → Android → Run workflow), on a push to `main` that changes the app, and on a pull request that changes the app. The APK has the JS bundle in it, so it needs no Metro server, and the sign-in screen starts on Orbit Cloud (`EXPO_PUBLIC_ORBIT_SERVER=https://app.orbit.so`), as in the TestFlight build. `android.versionCode` is the run number, so a newer build installs over an older one. The APK has the `arm64-v8a`, `armeabi-v7a` and `x86_64` libraries (phones and emulators).
+
+To install it on a phone:
+
+1. Open the run in GitHub Actions, and download the `orbit-android` artifact at the bottom of the summary page. It is a zip with `orbit-<version>-<run>.apk` in it, kept for 30 days.
+2. Unzip it, and copy the APK to the phone, or install it from a computer with `adb install -r orbit-*.apk`.
+3. On the phone, open the APK, and allow your browser or file manager to install unknown apps when Android asks.
+
+Optional repository secrets:
+
+| Secret | What it does |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | Sign the APK with this keystore (`base64 -w0 upload.jks`). Set all four, or none. |
+| `GOOGLE_SERVICES_JSON` | The content of the Firebase project's `google-services.json`, for push (see below). |
+
+Without the keystore secrets, the APK is signed with the debug keystore of the Expo template. It installs for testing, and the next debug-signed build installs over it. Android refuses to update an app with a different signature, so after you add the keystore, uninstall the debug-signed app once. Make the keystore once and keep it: a Play Store app must be signed with the same key forever.
+
+```bash
+keytool -genkeypair -v -keystore upload.jks -alias orbit -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 upload.jks   # the value of ANDROID_KEYSTORE_BASE64
+```
+
+This keystore is PKCS12, which has one password: set `ANDROID_KEY_PASSWORD` to the keystore password too. The alias is `ANDROID_KEY_ALIAS` (`orbit` here).
+
+Without `GOOGLE_SERVICES_JSON`, the app works but cannot get notifications: Settings → Notifications says that this build cannot get them.
+
 ## Android push (FCM)
 
-The Android app gets its FCM token from the Firebase project in `google-services.json`. This file is not in git (`.gitignore`). `app.config.js` adds `android.googleServicesFile` only when the file exists, because prebuild stops when `app.json` names a file that is missing. Without the file, the Android build has no FCM token, and Settings → Notifications cannot turn on notifications.
+The Android app gets its FCM token from the Firebase project in `google-services.json`. This file is not in git (`.gitignore`). `app.config.js` adds `android.googleServicesFile` only when the file exists, because prebuild stops when `app.json` names a file that is missing. It also sets `extra.androidPush`: without the file the app does not ask for an FCM token (that would throw), and Settings → Notifications says that this build cannot get notifications. The Android workflow writes the file from the `GOOGLE_SERVICES_JSON` secret.
 
 To build the Android app with push:
 
