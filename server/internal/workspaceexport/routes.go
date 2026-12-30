@@ -1,6 +1,6 @@
 package workspaceexport
 
-// The routes: start a full export, list them, download a ZIP. Owners and admins only; a read-only
+// The routes: start, list and download the caller’s full or personal exports. A read-only
 // (billing) workspace still exports.
 
 import (
@@ -49,7 +49,23 @@ func (h *routes) scope(c *httpx.Ctx) (workspaceID, actorID id.ID, err error) {
 	return workspaceID, s.User.ID, err
 }
 
-// create starts an export of the whole workspace as the caller sees it (202). One export of the caller at a time
+func requestedMode(c *httpx.Ctx) (ExportMode, error) {
+	var query struct {
+		Mode *string `json:"mode"`
+	}
+	if err := c.DecodeQuery(&query); err != nil {
+		return "", err
+	}
+	if query.Mode == nil || *query.Mode == "full" {
+		return ModeFull, nil
+	}
+	if *query.Mode == "personal" {
+		return ModePersonal, nil
+	}
+	return "", httpx.NewError(http.StatusBadRequest, "invalid_request", "Invalid request", "Choose full or personal export.")
+}
+
+// create starts an export of the selected mode (202). One export of the caller at a time
 // (409).
 func (h *routes) create(c *httpx.Ctx) error {
 	instance := "/api/v1/workspaces/" + c.Path("workspace_id") + "/exports"
@@ -57,21 +73,29 @@ func (h *routes) create(c *httpx.Ctx) error {
 	if err != nil {
 		return withInstance(err, instance)
 	}
-	created, err := h.exports.Create(c.Context(), workspaceID, actorID, c.RequestID())
+	mode, err := requestedMode(c)
+	if err != nil {
+		return withInstance(err, instance)
+	}
+	created, err := h.exports.queue(c.Context(), workspaceID, actorID, mode, false, c.RequestID())
 	if err != nil {
 		return withInstance(problem(err), instance)
 	}
 	return c.JSON(http.StatusAccepted, created)
 }
 
-// list is the caller's full exports that have not expired, newest first.
+// list is the caller's exports that have not expired, newest first.
 func (h *routes) list(c *httpx.Ctx) error {
 	instance := "/api/v1/workspaces/" + c.Path("workspace_id") + "/exports"
 	workspaceID, actorID, err := h.scope(c)
 	if err != nil {
 		return withInstance(err, instance)
 	}
-	items, err := h.exports.List(c.Context(), workspaceID, actorID)
+	mode, err := requestedMode(c)
+	if err != nil {
+		return withInstance(err, instance)
+	}
+	items, err := h.exports.List(c.Context(), workspaceID, actorID, mode)
 	if err != nil {
 		return withInstance(problem(err), instance)
 	}
@@ -89,7 +113,11 @@ func (h *routes) download(c *httpx.Ctx) error {
 	if err != nil {
 		return withInstance(err, instance)
 	}
-	download, err := h.exports.Download(c.Context(), workspaceID, exportID, actorID, ModeFull, c.RequestID())
+	mode, err := requestedMode(c)
+	if err != nil {
+		return withInstance(err, instance)
+	}
+	download, err := h.exports.Download(c.Context(), workspaceID, exportID, actorID, mode, c.RequestID())
 	if err != nil {
 		return withInstance(problem(err), instance)
 	}
@@ -114,7 +142,7 @@ func problem(err error) error {
 			"The requested workspace resource was not found.")
 	case errors.Is(err, ErrForbidden):
 		return httpx.NewError(http.StatusForbidden, "workspace_action_forbidden", "Workspace action forbidden",
-			"Only workspace owners and administrators can export the workspace.")
+			"You do not have permission for this export.")
 	case errors.Is(err, ErrInProgress):
 		return httpx.NewError(http.StatusConflict, "export_in_progress", "Export in progress",
 			"An export that you started is already being prepared. Wait until it is ready.")

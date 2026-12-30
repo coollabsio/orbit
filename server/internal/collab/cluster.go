@@ -127,6 +127,7 @@ func (h *Hub) Receive(ctx context.Context, body []byte) {
 			return
 		}
 		applied := applyUpdate(st.doc, update)
+		h.syncMissing(r, st)
 		deltas := st.takeCaptured()
 		if applied != nil {
 			return

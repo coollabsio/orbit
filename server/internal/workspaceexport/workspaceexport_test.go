@@ -574,3 +574,29 @@ func TestEachPageAfterADatabaseGetsItsOwnBlockNoteFile(t *testing.T) {
 		}
 	})
 }
+
+func TestMemberCanTransferOnlyTheirOwnPersonalZIP(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := setup(t, database)
+		_, member := f.member("personal@example.com", "member")
+		_, guest := f.member("guest@example.com", "guest")
+		personal := f.path("/exports?mode=personal")
+		f.json(guest, "POST", personal, "", 404)
+		f.json(member, "POST", f.path("/exports?mode=invalid"), "", 400)
+		created := f.json(member, "POST", personal, "", 202)
+		exportID := created["id"].(string)
+		if err := f.run(exportID, 1); err != nil {
+			t.Fatal(err)
+		}
+		if len(f.json(member, "GET", personal, "", 200)["items"].([]any)) != 1 {
+			t.Fatal("missing personal export")
+		}
+		download := f.path("/exports/" + exportID + "/download")
+		f.json(member, "GET", download, "", 403)
+		f.json(f.owner, "GET", download+"?mode=personal", "", 404)
+		res := f.do(member, "GET", download+"?mode=personal", "", nil)
+		if res.Code != 200 || res.Header().Get("Content-Type") != "application/zip" {
+			t.Fatal(res.Code)
+		}
+	})
+}

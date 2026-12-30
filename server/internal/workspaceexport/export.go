@@ -333,11 +333,11 @@ func (s *Service) queue(ctx context.Context, workspaceID, actorID id.ID, mode Ex
 	return created, nil
 }
 
-// List is the actor's own unexpired full exports, newest first: an archive holds what its requester sees, so
+// List is the actor's own unexpired exports, newest first: an archive holds what its requester sees, so
 // nobody else lists or downloads it.
-func (s *Service) List(ctx context.Context, workspaceID, actorID id.ID) ([]WorkspaceExport, error) {
+func (s *Service) List(ctx context.Context, workspaceID, actorID id.ID, mode ExportMode) ([]WorkspaceExport, error) {
 	pool := s.db.Pool()
-	if err := requireExporter(ctx, pool, workspaceID, actorID, ModeFull); err != nil {
+	if err := requireExporter(ctx, pool, workspaceID, actorID, mode); err != nil {
 		return nil, err
 	}
 	now, err := databaseNow(ctx, s.db)
@@ -346,9 +346,9 @@ func (s *Service) List(ctx context.Context, workspaceID, actorID id.ID) ([]Works
 	}
 	rows, err := pool.QueryContext(ctx, selectExport+" WHERE workspace_exports.workspace_id = $1 "+
 		"AND workspace_exports.requested_by = $2 AND workspace_exports.expires_at > $3 "+
-		"AND workspace_exports.mode = 'full' "+
+		"AND workspace_exports.mode = $5 "+
 		"ORDER BY workspace_exports.created_at DESC, workspace_exports.id DESC LIMIT $4",
-		workspaceID, actorID, now, maxListed)
+		workspaceID, actorID, now, maxListed, string(mode))
 	if err != nil {
 		return nil, dbErr(err)
 	}

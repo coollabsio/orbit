@@ -11,7 +11,8 @@ value string)` only. BlockNote stores numbers, booleans, `undefined` and arrays 
 write them. The fix is a 3-line method that calls the internal `Map.Set`; a patched copy passes
 the check below (113/113). Ask upstream for `XmlElement.SetAttributeAny` / `GetAttributeAny`. Until
 it is released, use a `replace` to a fork with that method. Done in W1d: the fork is
-`server/third_party/ygo` (v1.61.0 plus `GetAttributeAny` / `SetAttributeAny`, see its README).
+`server/third_party/ygo` (v1.61.0 plus `GetAttributeAny` / `SetAttributeAny`). Upstream released them in
+v1.64.0 ([#208](https://github.com/coollabsio/orbit/issues/208)); the fork is gone.
 
 `reearth/ygo` v1.57.2 is rejected: it decodes both `undefined` and `null` to Go `nil` and writes
 `null` back. That changes 103 of 113 real documents when the server re-encodes them (for example

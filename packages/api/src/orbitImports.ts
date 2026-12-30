@@ -1,9 +1,9 @@
 /** UI helpers of the Orbit-to-Orbit importer (`/imports/orbit`) that both apps share. Calls go through `generated/sdk.gen`. */
-import type { OrbitImport, OrbitImportSelection, OrbitImportTree } from './generated/types.gen'
+import type { OrbitImport, OrbitImportSelection, OrbitImportTree, WorkspaceExport } from './generated/types.gen'
 
 const PROBLEM_MESSAGES: Record<string, string> = {
   app_key_missing: 'Orbit is not ready to import yet. Ask the Orbit administrator to set the app key.',
-  orbit_url_invalid: 'Enter the address of the other Orbit instance, for example https://orbit.example.com.',
+  orbit_url_invalid: 'Use a public HTTPS address. For a private server, download a ZIP in Settings → Export and upload it here.',
   orbit_token_invalid: 'The other Orbit instance rejected this token. Check that you copied the whole token and that it was not revoked.',
   orbit_scope_missing: 'This token cannot export. Create a token with the “Workspace export” or “Personal export” type.',
   orbit_unreachable: 'The other Orbit instance could not be reached. Check the address and try again.',
@@ -51,4 +51,24 @@ export function fullSelection(mode: OrbitImport['mode'], tree: OrbitImportTree):
 /** The name an import shows in lists and headers: the source workspace, else its address or "Orbit". */
 export function orbitImportName(item: Pick<OrbitImport, 'source'>): string {
   return item.source.workspace_name || item.source.url || 'Orbit'
+}
+
+/** Archive-wide warnings before the selection is applied. */
+export function migrationWarnings(tree: OrbitImportTree, full: boolean): string[] {
+  const warnings: string[] = []
+  if (full && tree.missing_members?.length) {
+    warnings.push('Before you start, invite these people in Settings → Members and wait for them to join. Orbit matches accounts by email. Missing members at scan time (first 200): ' + tree.missing_members.join(', '))
+  }
+  if (tree.oversized_files) warnings.push(`Files over the destination size limit: ${tree.oversized_files}. Orbit skips these files.`)
+  if (tree.legacy_databases) warnings.push(`Databases without column definitions: ${tree.legacy_databases}. Export again from an updated server to keep the cells.`)
+  if (tree.trashed_tasks) warnings.push(`Tasks in the trash: ${tree.trashed_tasks}. These tasks go into the destination trash for 30 days.`)
+  if (full) warnings.push('Each member must transfer their own private data. Select projects to include saved task views. Mail, integrations and API tokens stay on the source server.')
+  warnings.push('A repeat import adds new records. Local edits stay in place. Check page history for later source revisions. Review the report before you retire the source server.')
+  return warnings
+}
+
+// Older servers can ignore the mode query and return a full ZIP to an administrator.
+export function checkedExport(item: WorkspaceExport, mode: WorkspaceExport['mode']): WorkspaceExport {
+  if (item.mode !== mode) throw new Error('The server returned a different export type. Update the source server.')
+  return item
 }

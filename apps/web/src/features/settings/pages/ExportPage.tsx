@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Download } from 'reicon-react'
 import { toast } from 'sonner'
 import type { WorkspaceExport } from '@orbit/api/generated/types.gen'
@@ -16,25 +17,40 @@ const TITLE = 'Export workspace'
 /** A ZIP of the whole workspace (tasks, pages, chat and files) to download and keep. */
 export function ExportPage() {
   const { workspace } = useWorkspace()
-  const canExport = useCan('workspace.export')
-  const exports = useWorkspaceExports(workspace.id, canExport)
-  const start = useStartWorkspaceExport(workspace.id)
-  if (!canExport) return <SettingsCard title={TITLE}><p className="m-0 text-muted-foreground">Only workspace owners and administrators can export the workspace.</p></SettingsCard>
+  const full = useCan('workspace.export')
+  const personal = useCan('workspace.export_personal')
+  const canExport = full || personal
+  const [privateOnly, setPrivateOnly] = useState(false)
+  const mode = personal && (!full || privateOnly) ? 'personal' : 'full'
+  const title = mode === 'personal' ? 'Personal export' : TITLE
+  const description = mode === 'personal'
+    ? 'Download your private pages, private channels and direct messages. Import the ZIP on the new server in Settings → Import → Orbit. The download expires after 7 days.'
+    : 'Download projects, tasks, pages, chats and files you can access. Other members can move their private data with a personal export. Import the ZIP in Settings → Import → Orbit within 7 days.'
+  const exports = useWorkspaceExports(workspace.id, canExport, mode)
+  const start = useStartWorkspaceExport(workspace.id, mode)
+  if (!canExport) return <SettingsCard title={title}><p className="m-0 text-muted-foreground">You do not have permission to export data.</p></SettingsCard>
   const active = exports.data?.some(isActiveExport) ?? false
   return (
     <SettingsCard
-      title={TITLE}
-      description="Download everything in this workspace as one ZIP file: tasks with comments, pages as Markdown, chat and all attached files. It includes your private pages and the private channels and direct messages you are in, so only you see and download your exports. Each download is kept for 7 days."
+      title={title}
+      description={description}
       actions={
-        <Button
-          disabled={active || start.isPending || !exports.isSuccess}
-          onClick={() => start.mutate(undefined, {
-            onSuccess: () => toast('Export started'),
-            onError: (error) => toast.error(error instanceof ApiProblem ? error.detail : 'The export could not be started.'),
-          })}
-        >
-          {active ? 'Export in progress' : 'Start export'}
-        </Button>
+        <>
+          {full && personal ? (
+            <Button variant="outline" onClick={() => setPrivateOnly(!privateOnly)}>
+              {privateOnly ? 'Switch to workspace export' : 'Switch to personal export'}
+            </Button>
+          ) : null}
+          <Button
+            disabled={active || start.isPending || !exports.isSuccess}
+            onClick={() => start.mutate(undefined, {
+              onSuccess: () => toast('Export started'),
+              onError: (error) => toast.error(error instanceof ApiProblem ? error.detail : 'The export could not be started.'),
+            })}
+          >
+            {active ? 'Export in progress' : mode === 'personal' ? 'Start personal export' : 'Start export'}
+          </Button>
+        </>
       }
       flush
     >
@@ -69,7 +85,7 @@ function ExportRow({ workspaceId, item }: { workspaceId: string; item: Workspace
       </div>
       {item.status === 'ready' ? (
         <a
-          href={`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/exports/${encodeURIComponent(item.id)}/download`}
+          href={`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/exports/${encodeURIComponent(item.id)}/download${item.mode === 'personal' ? '?mode=personal' : ''}`}
           download
           className={buttonVariants({ variant: 'outline', size: 'sm' })}
           aria-label={`Download export from ${created}`}

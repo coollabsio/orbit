@@ -1,5 +1,5 @@
 import type { OrbitImport, OrbitImportTree } from '@orbit/api/generated/types.gen'
-import { CHANNEL_GROUPS, fullSelection, orbitImportName, orbitImportPhaseText } from '@orbit/api/orbitImports'
+import { CHANNEL_GROUPS, fullSelection, migrationWarnings, orbitImportName, orbitImportPhaseText } from '@orbit/api/orbitImports'
 import * as Clipboard from 'expo-clipboard'
 import * as DocumentPicker from 'expo-document-picker'
 import { router, useLocalSearchParams } from 'expo-router'
@@ -43,7 +43,6 @@ export default function OrbitImportScreen() {
 }
 
 function ConnectStep() {
-  const { colors } = useTheme()
   const { client, workspaceId } = useOrbit()
   const connect = useConnectImport('orbit', (created) => router.replace(`${HOME}/${created.id}`))
   const [url, setUrl] = useState('')
@@ -90,7 +89,7 @@ function ConnectStep() {
           help="Copy projects, pages and chats from another Orbit instance into this workspace. Nobody is notified."
           intro={
             <Paragraph>
-              On the other instance, open <Strong>Settings → API tokens</Strong> and create a token with <Strong>Workspace export</Strong> (owners and administrators: the whole workspace) or <Strong>Personal export</Strong> (any member: your private pages, channels and direct messages). Orbit keeps the token encrypted only until the export is downloaded.
+              On the other instance, open <Strong>Settings → API tokens</Strong> and create a token with <Strong>Workspace export</Strong> (owners and administrators: the whole workspace) or <Strong>Personal export</Strong> (eligible members: your private pages, channels and direct messages). Orbit keeps the token encrypted only until the export is downloaded.
             </Paragraph>
           }
         >
@@ -103,7 +102,7 @@ function ConnectStep() {
             </View>
           </View>
         </ConnectSection>
-        <ConnectSection title="Or upload an export" help="Download an export ZIP on the other instance in Settings → Export and upload it here.">
+        <ConnectSection title="Or upload an export" help="For a private server, download a workspace or personal ZIP in Settings → Export on the source server. Upload it here.">
           {upload ? (
             <View accessibilityLiveRegion="polite" className="gap-2">
               <View className="flex-row items-center gap-2">
@@ -188,6 +187,11 @@ function Chooser({ item, tree }: { item: OrbitImport; tree: OrbitImportTree }) {
   return (
     <View className="flex-1">
       <ScrollView className="flex-1" contentContainerClassName="gap-3 p-2">
+        <View className="gap-2 rounded-lg border border-border p-3">
+          <Strong>Before you import</Strong>
+          {migrationWarnings(tree, full).map(note => <NoteLine key={note}>{note}</NoteLine>)}
+          {full && tree.missing_members?.length ? <Button label="Open Members" variant="outline" onPress={() => router.push('/settings/members')} /> : null}
+        </View>
         {nothing ? <Text className="p-2 text-[14px] leading-[20px] text-muted-foreground">This export has nothing to import.</Text> : null}
         {full ? (
           <>
@@ -222,8 +226,8 @@ function Chooser({ item, tree }: { item: OrbitImport; tree: OrbitImportTree }) {
       <ChooserFooter error={start.isError ? importErrorMessage('orbit', start.error) : null} label="Import" disabled={empty || start.isPending} onImport={() => start.mutate({ importId: item.id, body: { selection } })}>
         <Text className="min-w-0 flex-1 text-[12px] leading-[16px] text-muted-foreground">
           {full
-            ? 'Projects keep their tasks, comments and files; teamspaces keep their pages. Items imported before are skipped. Nobody is notified.'
-            : 'Your private pages stay private, and channels keep their messages and files. Items imported before are skipped. Nobody is notified.'}
+            ? 'Projects keep their tasks, comments and files. Teamspaces keep their pages. Nobody is notified.'
+            : 'Your private pages stay private, and channels keep their messages and files. Nobody is notified.'}
         </Text>
       </ChooserFooter>
     </View>
@@ -267,7 +271,7 @@ function Result({ item }: { item: OrbitImport }) {
       ) : null}
       {report?.members_must_import_private && item.status === 'completed' ? (
         <View accessibilityLabel="Private data" className="gap-2 rounded-lg border border-border p-3">
-          <Text className="text-[14px] leading-[20px]">Other members’ private pages and chats are not included. Each member must import them with their own token.</Text>
+          <Text className="text-[14px] leading-[20px]">Other members’ private pages and chats are not included. Each member can import a personal ZIP or use their own token.</Text>
           <View className="flex-row items-center gap-2">
             <Button label={copied ? 'Copied' : 'Copy link for members'} icon="copy" variant="outline" size="sm" onPress={() => void Clipboard.setStringAsync(`${session.server}${HOME}`).then(setCopied, () => setCopied(false))} />
             {copied ? <Icon name="check" size={16} color={colors.primary} /> : null}

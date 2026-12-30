@@ -12,6 +12,7 @@ import { useOrbit } from '../orbit-context'
 import { errorMessage, useSession } from '../session-context'
 import { useTheme } from '../theme'
 import { BottomSheet, Icon, type IconName, type PickerSurface, StatusMark, Text } from '../ui'
+import { useAfterDismiss } from '../ui/Modal'
 import { Emoji } from './chat/EmojiPicker'
 import { CustomStatusSheet } from './CustomStatusSheet'
 
@@ -40,6 +41,7 @@ export function AccountMenu({
   const { accounts, switchAccount } = useSession()
   const openKey = accountKey(session)
   const status = useOwnStatus()
+  const after = useAfterDismiss()
   const setStatus = useSetStatus()
   const [editing, setEditing] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -48,8 +50,8 @@ export function AccountMenu({
   const sheetColor = surface === 'sidebarPopover' ? colors.sidebarPopover : colors.popover
 
   const run = (action: () => void) => () => {
+    after.later(action)
     onClose()
-    action()
   }
   const close = () => {
     if (signingOut) return
@@ -59,7 +61,7 @@ export function AccountMenu({
 
   return (
     <>
-      <BottomSheet visible={visible} onClose={close} statusBarTranslucent maxHeight={0.85} className={`rounded-t-[12px] border-t border-border p-2 ${SURFACE[surface]}`} style={{ paddingBottom: Math.max(8, insets.bottom) }}>
+      <BottomSheet visible={visible} onClose={close} onDismiss={after.onDismiss} statusBarTranslucent maxHeight={0.85} className={`rounded-t-[12px] border-t border-border p-2 ${SURFACE[surface]}`} style={{ paddingBottom: Math.max(8, insets.bottom) }}>
           <ScrollView bounces={false}>
             <View className="min-w-0 px-3 pt-1 pb-2">
               <Text numberOfLines={1} className="font-noto-semibold text-[15px] leading-[20px]">

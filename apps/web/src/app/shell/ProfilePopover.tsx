@@ -16,7 +16,7 @@ import { useOpenDm } from '@/features/chat/api/mutations'
 import { dmErrorMessage } from '@/features/chat/components/dialogs/channelLib'
 import { useBlockPerson } from '@/features/chat/components/messages/useBlockPerson'
 import { useChatNavigation } from '@/features/chat/useChatNavigation'
-import { memberProfileQueryOptions, saveMemberNote } from '@/features/profile/api'
+import { memberProfileQueryOptions, saveMemberNote, useWorkspaceProfile } from '@/features/profile/api'
 import { localTimeLabel, phoneHref, PROFILE_LIMITS } from '@/features/profile/profileLib'
 import { CustomStatusText } from '@/features/realtime/components/CustomStatusText'
 import { usePresenceOf } from '@/features/realtime/presence'
@@ -151,6 +151,7 @@ function ProfileCard({ userId, name, action, onClose }: { userId: string; name: 
   const member = members.data?.find((candidate) => candidate.id === userId)
   const own = me?.id === userId
   const profileQuery = useQuery({ ...memberProfileQueryOptions(workspaceId, userId), enabled: Boolean(member) })
+  const workspaceProfile = useWorkspaceProfile(workspaceId, own).data
   const others = usePresenceOf(userId)
   const mine = useOwnStatus()
   const now = useMinuteClock()
@@ -166,8 +167,10 @@ function ProfileCard({ userId, name, action, onClose }: { userId: string; name: 
     )
   }
 
-  // the user's own profile and status come from the session: there an invisible user is not offline
-  const profile = own ? me : profileQuery.data
+  // the user's own profile and status come from the session: there an invisible user is not offline. A separate
+  // workspace profile replaces title, pronouns, bio and phone as a whole (an empty part stays empty); the time zone
+  // stays the account's.
+  const profile = own ? (workspaceProfile?.enabled ? { ...me, title: workspaceProfile.title, pronouns: workspaceProfile.pronouns, bio: workspaceProfile.bio, phone: workspaceProfile.phone } : me) : profileQuery.data
   const status = own ? mine.presence : others.status
   const custom = own ? mine : others
   const localTime = localTimeLabel(profile?.timezone, now)

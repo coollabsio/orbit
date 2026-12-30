@@ -84,7 +84,7 @@ export type QueryKey = readonly string[]
  * notifications are in it, as on the web, where the event refreshes the whole workspace.
  */
 export function workspaceDataKeys(workspaceId: string): QueryKey[] {
-  return (['tasks', 'task', 'comments', 'task-activity', 'projects', 'statuses', 'labels', 'milestones', 'cycles', 'members', 'notifications', 'pages', 'page', 'teamspaces', 'database'] as const).map(
+  return (['tasks', 'task', 'comments', 'task-activity', 'projects', 'statuses', 'labels', 'milestones', 'cycles', 'members', 'workspace-profile', 'notifications', 'pages', 'page', 'teamspaces', 'database'] as const).map(
     (resource) => [resource, workspaceId],
   )
 }

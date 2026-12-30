@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { asideReason, draftKey, parsePullParam, pullParam, reviewSummary, extractPullRefs, replyDraftKey, mergeDisabledReason, mergeMethodKey, parseGithubPullUrl, pickMergeMethod, pullPath, squashDefaults, threadsOutsideDiff, toCommentTarget, toGitPatch } from './github'
+import { asideReason, draftKey, parsePullParam, pullParam, reviewSummary, extractPullRefs, replyDraftKey, mergeDisabledReason, mergeMethodKey, parseGithubPullUrl, pickMergeMethod, pullPath, squashDefaults, threadsOutsideDiff, toCommentTarget, toGitPatch, type PullRef } from './github'
 
 test('reads GitHub pull request URLs', () => {
   expect(parseGithubPullUrl('https://github.com/acme/repo/pull/12')).toEqual({ owner: 'acme', repo: 'repo', number: 12 })
@@ -59,7 +59,8 @@ test('the merge method: the stored one if allowed, else the default, else the fi
   expect(pickMergeMethod(merge, 'rebase')).toBe('squash')
   expect(pickMergeMethod({ ...merge, default_method: 'rebase' }, null)).toBe('merge')
   expect(pickMergeMethod({ ...merge, methods: [] }, 'merge')).toBeNull()
-  expect(mergeMethodKey({ owner: 'acme', repo: 'repo', number: 1 })).toBe('orbit:pulls:merge-method:acme/repo')
+  const ref: PullRef = { owner: 'acme', repo: 'repo', number: 1 }
+  expect(mergeMethodKey(ref)).toBe('orbit:pulls:merge-method:acme/repo')
 })
 
 test('why merging is not possible, in the order a person fixes it', () => {

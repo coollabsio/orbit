@@ -48,6 +48,8 @@ export const queryKeys = {
   members: (workspaceId: string) => [...workspace(workspaceId), 'members'] as const,
   /** What the profile popover shows of one member beside the members list, with the caller's private note. */
   memberProfile: (workspaceId: string, userId: string) => [...workspace(workspaceId), 'profiles', userId] as const,
+  /** The caller's separate profile for one workspace (Account → Profile). */
+  workspaceProfile: (workspaceId: string) => [...workspace(workspaceId), 'own-profile'] as const,
   invitations: (workspaceId: string) => [...workspace(workspaceId), 'invitations'] as const,
   /** The workspace's custom roles and the permissions they may carry. */
   roles: (workspaceId: string) => [...workspace(workspaceId), 'roles'] as const,

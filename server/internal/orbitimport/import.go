@@ -112,7 +112,7 @@ func NewService(database *db.Database, uploads *files.UploadService, archives *o
 	settings Settings) *Service {
 	return &Service{
 		db:           database,
-		tasks:        tasks.NewStore(database),
+		tasks:        tasks.NewStore(database).WithImport(),
 		attachments:  attachments.NewStore(database, uploads),
 		pages:        pages.NewStore(database),
 		pageFiles:    pagefiles.NewStore(database, uploads),
@@ -252,6 +252,11 @@ type TreeChannel struct {
 
 // Tree is what the archive holds, for the selection (OrbitImportTree).
 type Tree struct {
+	MissingMembers  []string `json:"missing_members,omitempty"`
+	OversizedFiles  uint64   `json:"oversized_files,omitempty"`
+	TrashedTasks    uint64   `json:"trashed_tasks,omitempty"`
+	LegacyDatabases uint64   `json:"legacy_databases,omitempty"`
+
 	Projects   []TreeProject   `json:"projects"`
 	Teamspaces []TreeTeamspace `json:"teamspaces"`
 	// PrivatePageCount is the private pages of the member who made the export.
@@ -268,6 +273,10 @@ func newTree() Tree {
 // UnmarshalJSON decodes the JSON: the lists are required, custom_page_count defaults to 0.
 func (t *Tree) UnmarshalJSON(data []byte) error {
 	var raw struct {
+		MissingMembers   []string         `json:"missing_members"`
+		OversizedFiles   uint64           `json:"oversized_files"`
+		TrashedTasks     uint64           `json:"trashed_tasks"`
+		LegacyDatabases  uint64           `json:"legacy_databases"`
 		Projects         *[]TreeProject   `json:"projects"`
 		Teamspaces       *[]TreeTeamspace `json:"teamspaces"`
 		PrivatePageCount *uint64          `json:"private_page_count"`
@@ -280,7 +289,9 @@ func (t *Tree) UnmarshalJSON(data []byte) error {
 	if raw.Projects == nil || raw.Teamspaces == nil || raw.PrivatePageCount == nil || raw.Channels == nil {
 		return errors.New("missing field")
 	}
-	*t = Tree{Projects: *raw.Projects, Teamspaces: *raw.Teamspaces, PrivatePageCount: *raw.PrivatePageCount,
+	*t = Tree{MissingMembers: raw.MissingMembers, OversizedFiles: raw.OversizedFiles,
+		TrashedTasks: raw.TrashedTasks, LegacyDatabases: raw.LegacyDatabases,
+		Projects: *raw.Projects, Teamspaces: *raw.Teamspaces, PrivatePageCount: *raw.PrivatePageCount,
 		CustomPageCount: raw.CustomPageCount, Channels: *raw.Channels}
 	return nil
 }
@@ -353,7 +364,7 @@ type UnmatchedUser struct {
 }
 
 type Failure struct {
-	// Kind is teamspace, project, task, page or channel.
+	// Kind is teamspace, project, task, saved_view, page, file or channel.
 	Kind  string `json:"kind"`
 	Title string `json:"title"`
 	Error string `json:"error"`
@@ -369,12 +380,14 @@ type Report struct {
 	// Failures are the first 200 items that could not be imported.
 	Failures []Failure `json:"failures"`
 	// MembersMustImportPrivate: a full import never holds other members' private pages, private channels or DMs:
-	// each member imports them with their own personal token.
+	// each member imports them with a personal token or ZIP.
 	MembersMustImportPrivate bool `json:"members_must_import_private"`
 }
 
 // storedReport is the report's counts as orbit_imports.report_json keeps them (StoredReport).
 type storedReport struct {
+	FileFailures    []Failure       `json:"file_failures,omitempty"`
+	ViewFailures    []Failure       `json:"view_failures,omitempty"`
 	Created         Created         `json:"created"`
 	SkippedExisting uint64          `json:"skipped_existing"`
 	UnmatchedUsers  []UnmatchedUser `json:"unmatched_users"`
@@ -1057,8 +1070,10 @@ func (s *Service) loadView(ctx context.Context, workspaceID, userID, importID id
 		if err != nil {
 			return OrbitImport{}, err
 		}
+		failures = append(failures, stored.ViewFailures...)
+		failures = append(failures, stored.FileFailures...)
 		report = &Report{Created: stored.Created, SkippedExisting: stored.SkippedExisting,
-			UnmatchedUsers: stored.UnmatchedUsers, Failures: failures,
+			UnmatchedUsers: stored.UnmatchedUsers, Failures: failures[:min(maxFailuresListed, len(failures))],
 			MembersMustImportPrivate: viewMode != nil && *viewMode == workspaceexport.ModeFull}
 	}
 	parsedID, err := id.Parse(rawID)

@@ -162,6 +162,11 @@ func (s *Store) GetView(ctx context.Context, workspaceID, actorID, viewID id.ID)
 }
 
 func (s *Store) CreateView(ctx context.Context, workspaceID, actorID id.ID, input ViewCreate, requestID string) (SavedViewRecord, error) {
+	return s.CreateViewWithID(ctx, workspaceID, actorID, id.New(), input, requestID)
+}
+
+// CreateViewWithID accepts a server-generated ID reserved by a resumable import.
+func (s *Store) CreateViewWithID(ctx context.Context, workspaceID, actorID, viewID id.ID, input ViewCreate, requestID string) (SavedViewRecord, error) {
 	name, err := cleanName(input.Name)
 	if err != nil {
 		return SavedViewRecord{}, err
@@ -182,7 +187,6 @@ func (s *Store) CreateView(ctx context.Context, workspaceID, actorID id.ID, inpu
 	if err != nil {
 		return SavedViewRecord{}, err
 	}
-	viewID := id.New()
 	now := timestamp.Now()
 	tx, err := s.db.ImmediateTransaction(ctx)
 	if err != nil {

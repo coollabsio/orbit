@@ -49,21 +49,21 @@ export function useApiTokenWrites() {
 }
 
 /** The workspace's exports, newest first; polls while one is being prepared. */
-export function useWorkspaceExports(enabled: boolean) {
+export function useWorkspaceExports(enabled: boolean, mode: 'full' | 'personal') {
   const { client, workspaceId } = useOrbit()
   return useQuery({
-    queryKey: api.workspaceSettingsKeys.exports(workspaceId),
-    queryFn: () => api.workspaceExports(client, workspaceId),
+    queryKey: [...api.workspaceSettingsKeys.exports(workspaceId), mode],
+    queryFn: () => api.workspaceExports(client, workspaceId, mode),
     enabled,
     refetchInterval: (query) => (query.state.data?.some(api.isActiveExport) ? EXPORT_POLL_MS : false),
   })
 }
 
-export function useStartWorkspaceExport() {
+export function useStartWorkspaceExport(mode: 'full' | 'personal') {
   const { client, workspaceId } = useOrbit()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => api.startWorkspaceExport(client, workspaceId),
+    mutationFn: () => api.startWorkspaceExport(client, workspaceId, mode),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: api.workspaceSettingsKeys.exports(workspaceId) }),
   })
 }

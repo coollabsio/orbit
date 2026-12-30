@@ -1,6 +1,6 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { phoneValid, profileChanges, profileFormOf } from './profile'
+import { phoneValid, profileChanges, profileFormOf, workspaceProfileToSave } from './profile'
 
 const saved = { display_name: 'Ada', title: 'Engineer', pronouns: null, phone: null, timezone: 'Europe/London', bio: 'Hello' }
 
@@ -20,4 +20,17 @@ test('a save has the name and only the parts that changed; an emptied part goes 
 test('a phone number has a digit and only digits, spaces and + - ( ) .', () => {
   for (const phone of ['+36 (30) 123-4567', '555 0100', '020.7946.0958']) expect(phoneValid(phone)).toBe(true)
   for (const phone of ['call me', '+-()', '555 0100 ext 2', '']) expect(phoneValid(phone)).toBe(false)
+})
+
+describe('workspaceProfileToSave', () => {
+  const form = { title: ' Consultant ', pronouns: '', phone: '', bio: '' }
+  test('a profile that is not on yet always saves, trimmed', () => {
+    expect(workspaceProfileToSave({ enabled: false }, form)).toEqual({ title: 'Consultant', pronouns: '', phone: '', bio: '' })
+  })
+  test('nothing to save when the saved profile has the same parts', () => {
+    expect(workspaceProfileToSave({ enabled: true, title: 'Consultant', pronouns: null }, form)).toBeNull()
+  })
+  test('a changed part saves', () => {
+    expect(workspaceProfileToSave({ enabled: true, title: 'Founder' }, form)?.title).toBe('Consultant')
+  })
 })

@@ -468,10 +468,10 @@ func (s *Service) insertMessage(ctx context.Context, r *run, conversationID id.I
 		if err != nil {
 			return id.ID{}, err
 		}
-		if linked != nil || file.Path == nil {
+		if linked != nil {
 			continue
 		}
-		data, err := readFile(r, *file.Path, s.settings.MaxFileBytes)
+		data, err := readFile(r, file, s.settings.MaxFileBytes)
 		if err != nil {
 			return id.ID{}, err
 		}
@@ -485,6 +485,7 @@ func (s *Service) insertMessage(ctx context.Context, r *run, conversationID id.I
 		upload, err := s.uploads.Stage(ctx, r.workspaceID, r.userID, name, bytes.NewReader(data))
 		if err != nil {
 			slog.Debug("imported chat file could not be staged", "error", err)
+			r.fileFailure(file, "The destination could not save this file.")
 			continue
 		}
 		staged = append(staged, stagedFile{file.ID, upload})
