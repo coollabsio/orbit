@@ -16,11 +16,13 @@ const (
 	maxRequestBytes = 8 << 10
 	maxTitleRunes   = 200
 	maxBodyRunes    = 1000
+	// How long APNs keeps a call push at most: a ring lasts less than a minute.
+	maxCallKeep = 2 * time.Minute
 )
 
-// Sender sends one APNs payload to one device. *APNsClient implements it.
+// Sender sends one APNs push to one device. *APNsClient implements it.
 type Sender interface {
-	Send(ctx context.Context, d Device, payload []byte, collapseID string) error
+	Send(ctx context.Context, d Device, m Message) error
 }
 
 // Server is the relay HTTP API.
@@ -95,6 +97,10 @@ func (s *Server) push(w http.ResponseWriter, r *http.Request) {
 		ThreadID string `json:"thread_id"`
 		URL      string `json:"url"`
 		UserID   string `json:"user_id"`
+		// A call ring or its end (a JSON object): a VoIP push to the device's VoIP token in place of an alert.
+		Call json.RawMessage `json:"call"`
+		// When APNs drops the call push (seconds since the epoch); at most maxCallKeep from now.
+		ExpiresAt int64 `json:"expires_at"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -105,17 +111,7 @@ func (s *Server) push(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusGone, "device_gone")
 		return
 	}
-	if strings.TrimSpace(req.Title) == "" {
-		writeError(w, http.StatusBadRequest, "bad_request")
-		return
-	}
-	payload, ok := buildPayload(Notification{
-		Title:    truncateRunes(req.Title, maxTitleRunes),
-		Body:     truncateRunes(req.Body, maxBodyRunes),
-		ThreadID: req.ThreadID,
-		URL:      req.URL,
-		UserID:   req.UserID,
-	})
+	message, ok := pushMessage(req.Title, req.Body, req.ThreadID, req.URL, req.UserID, req.Call, req.ExpiresAt)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "bad_request")
 		return
@@ -124,7 +120,7 @@ func (s *Server) push(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "rate_limited")
 		return
 	}
-	err = s.sender.Send(r.Context(), device, payload, req.ThreadID)
+	err = s.sender.Send(r.Context(), device, message)
 	if err == nil {
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -139,6 +135,34 @@ func (s *Server) push(w http.ResponseWriter, r *http.Request) {
 		slog.Warn("push relay: APNs refused a push", "status", apnsErr.Status, "reason", apnsErr.Reason)
 	}
 	writeError(w, status, code)
+}
+
+// pushMessage is the APNs push of a request: a VoIP push when call is set, else an alert, which needs a title. ok
+// is false for a request that makes no push.
+func pushMessage(title, body, threadID, url, userID string, call json.RawMessage, expiresAt int64) (Message, bool) {
+	if len(call) > 0 && string(call) != "null" {
+		if call[0] != '{' {
+			return Message{}, false
+		}
+		payload, ok := voipPayload(call)
+		limit := time.Now().Add(maxCallKeep)
+		expiration := time.Unix(expiresAt, 0)
+		if expiresAt <= 0 || expiration.After(limit) {
+			expiration = limit
+		}
+		return Message{Payload: payload, Voip: true, Expiration: expiration}, ok
+	}
+	if strings.TrimSpace(title) == "" {
+		return Message{}, false
+	}
+	payload, ok := buildPayload(Notification{
+		Title:    truncateRunes(title, maxTitleRunes),
+		Body:     truncateRunes(body, maxBodyRunes),
+		ThreadID: threadID,
+		URL:      url,
+		UserID:   userID,
+	})
+	return Message{Payload: payload, CollapseID: threadID}, ok
 }
 
 // refusalAnswer is the relay's answer to an APNs refusal: the Orbit server deletes the device on 410 and sends once

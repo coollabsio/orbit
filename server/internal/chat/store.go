@@ -478,8 +478,14 @@ const messageSelect = "SELECT m.id, m.conversation_id, m.thread_root_id, m.kind,
 	"AS bot_interactive, " +
 	"m.blocks, " +
 	"m.sticker_id, s.workspace_id AS sticker_workspace_id, s.name AS sticker_name, " +
+	"m.call_id, cl.started_at AS call_started_at, cl.ended_at AS call_ended_at, cl.missed AS call_missed, " +
+	// The people of a call: each user's first device. COUNT(DISTINCT …) would sort in a temporary b-tree.
+	"CAST((SELECT COUNT(*) FROM call_participants cp WHERE cp.call_id = m.call_id AND NOT EXISTS " +
+	"(SELECT 1 FROM call_participants op WHERE op.call_id = cp.call_id AND op.user_id = cp.user_id " +
+	"AND op.id < cp.id)) AS BIGINT) AS call_people, " +
 	"m.media_kind, m.media_url, m.media_width, m.media_height, m.media_title " +
 	"FROM chat_messages m LEFT JOIN chat_messages l ON l.id = m.last_reply_id " +
+	"LEFT JOIN calls cl ON cl.id = m.call_id " +
 	"LEFT JOIN chat_messages q ON q.id = m.reply_to_id AND q.deleted_at IS NULL " +
 	"LEFT JOIN custom_stickers s ON s.id = m.sticker_id " +
 	"LEFT JOIN chat_webhooks wh ON wh.id = m.webhook_id"
@@ -511,6 +517,8 @@ type messageRow struct {
 	blocks                                              *string
 	stickerID, stickerWorkspaceID                       *id.ID
 	stickerName                                         *string
+	callID                                              *id.ID
+	callStartedAt, callEndedAt, callMissed, callPeople  *int64
 	mediaKind, mediaURL, mediaTitle                     *string
 	mediaWidth, mediaHeight                             *int64
 }
@@ -522,13 +530,21 @@ func (r *messageRow) dest() []any {
 		&r.lastBotName, &r.lastSticker, &r.lastGif, &r.quotedSticker, &r.quotedGif, &r.replyToID, &r.quotedAuthorID, &r.quotedBody,
 		&r.forwardOfID, &r.forwardConversationID, &r.forwardAuthorID, &r.forwardCreatedAt, &r.forwardBotName,
 		&r.quotedBotName, &r.webhookID, &r.botName, &r.botIconURL, &r.botIconEmoji, &r.botInteractive,
-		&r.blocks, &r.stickerID, &r.stickerWorkspaceID, &r.stickerName, &r.mediaKind, &r.mediaURL, &r.mediaWidth,
-		&r.mediaHeight, &r.mediaTitle}
+		&r.blocks, &r.stickerID, &r.stickerWorkspaceID, &r.stickerName, &r.callID, &r.callStartedAt,
+		&r.callEndedAt, &r.callMissed, &r.callPeople, &r.mediaKind, &r.mediaURL, &r.mediaWidth, &r.mediaHeight,
+		&r.mediaTitle}
 }
 
 func str(p *string) string {
 	if p == nil {
 		return ""
+	}
+	return *p
+}
+
+func valueOr(p *int64) int64 {
+	if p == nil {
+		return 0
 	}
 	return *p
 }
@@ -638,6 +654,12 @@ func (r *messageRow) record() (MessageRecord, error) {
 		}
 		blocks = &list
 	}
+	// A deleted call row shows as deleted, like any message (its thread replies keep it).
+	var call *CallSummary
+	if r.callID != nil && !deleted {
+		call = &CallSummary{CallID: *r.callID, StartedAt: valueOr(r.callStartedAt), EndedAt: r.callEndedAt,
+			ParticipantCount: valueOr(r.callPeople), Missed: valueOr(r.callMissed) == 1}
+	}
 	kind, err := parseMessageKind(r.kind)
 	if err != nil {
 		return MessageRecord{}, err
@@ -678,6 +700,7 @@ func (r *messageRow) record() (MessageRecord, error) {
 		Media:          media,
 		Bot:            bot,
 		Blocks:         blocks,
+		Call:           call,
 		lastReplyID:    r.lastReplyID,
 	}
 	if lastReply != nil {

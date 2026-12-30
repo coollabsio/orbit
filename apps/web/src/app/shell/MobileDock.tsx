@@ -4,6 +4,7 @@ import { NavLink, useLocation } from 'react-router'
 import { Home2 as Home, Message as MessageSquare, DocumentText as FileText, Setting2 as Settings, Sms as Mail, TaskSquare as SquareCheck } from 'reicon-react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
+import { LiveWave } from '@/features/calls/components/LiveWave'
 import { useIsGuest } from '@/features/workspaces/permissions'
 import { chatEnabled, docsHidden, isChatConversationPath, mobileDockPathsFor } from './productNavigation'
 
@@ -23,11 +24,14 @@ const GUEST_DOCK_LINKS = [
 ]
 
 /** A dock entry: a link for the sections that exist, a disabled button for the upcoming ones. */
-function MobileDockItem({ to, label, icon: Icon, enabled, badge = 0, unread = false }: { to: string; label: string; icon: ComponentType<{ className?: string }>; enabled: boolean; badge?: number; /** A dot when there is no count. */ unread?: boolean }) {
+function MobileDockItem({ to, label, icon: Icon, enabled, badge = 0, unread = false, live }: { to: string; label: string; icon: ComponentType<{ className?: string }>; enabled: boolean; badge?: number; /** A dot when there is no count. */ unread?: boolean; /** A live call, for the name: a green wave shows. */ live?: string }) {
   const count = enabled ? badge : 0
   const dot = enabled && count === 0 && unread
+  const unreadName = count > 0 ? `${label}, ${count} unread` : dot ? `${label}, unread` : label
+  const wave = enabled && Boolean(live)
+  const name = wave ? `${unreadName}, ${live}` : unreadName
   return useRender({
-    render: enabled ? <NavLink to={to} end={to === '/'} aria-label={count > 0 ? `${label}, ${count} unread` : dot ? `${label}, unread` : undefined} /> : <Button variant="ghost" disabled aria-label={label} />,
+    render: enabled ? <NavLink to={to} end={to === '/'} aria-label={name === label ? undefined : name} /> : <Button variant="ghost" disabled aria-label={label} />,
     props: {
       'data-slot': 'mobile-dock-item',
       className: cn(
@@ -40,6 +44,11 @@ function MobileDockItem({ to, label, icon: Icon, enabled, badge = 0, unread = fa
         <>
           <span className="relative">
             <Icon className="size-5" />
+            {wave ? (
+              <span data-slot="mobile-dock-live" aria-hidden="true" className="absolute top-0 right-full mr-1 flex">
+                <LiveWave />
+              </span>
+            ) : null}
             {count > 0 ? (
               <span
                 data-slot="mobile-dock-badge"
@@ -63,7 +72,7 @@ function MobileDockItem({ to, label, icon: Icon, enabled, badge = 0, unread = fa
  * The phone's bottom navigation. A chat conversation is a full screen, so the dock is not shown there.
  * It also hides while the keyboard is open, so the field being typed in keeps the space.
  */
-export function MobileDock({ chatEnabled: chat = chatEnabled, chatBadge = 0, chatUnread = false, mailBadge = 0, mailEnabled = false }: { chatEnabled?: boolean; /** Mail is on for the server; off, Mail shows disabled, like an upcoming section. */ mailEnabled?: boolean; /** Unread count on the Chat item. */ chatBadge?: number; /** Chat has an unread message, with or without a count. */ chatUnread?: boolean; /** Unread Inbox threads on the Mail item. */ mailBadge?: number }) {
+export function MobileDock({ chatEnabled: chat = chatEnabled, chatBadge = 0, chatUnread = false, chatLive, mailBadge = 0, mailEnabled = false }: { chatEnabled?: boolean; /** Mail is on for the server; off, Mail shows disabled, like an upcoming section. */ mailEnabled?: boolean; /** Unread count on the Chat item. */ chatBadge?: number; /** Chat has an unread message, with or without a count. */ chatUnread?: boolean; /** The open calls of the user's conversations: a wave on the Chat item. */ chatLive?: string; /** Unread Inbox threads on the Mail item. */ mailBadge?: number }) {
   const { pathname } = useLocation()
   const guest = useIsGuest()
   if (isChatConversationPath(pathname)) return null
@@ -75,7 +84,7 @@ export function MobileDock({ chatEnabled: chat = chatEnabled, chatBadge = 0, cha
       aria-label="Mobile navigation"
     >
       {links.map((link) => (
-        <MobileDockItem key={link.to} {...link} enabled={paths.includes(link.to) && (link.to !== '/mail' || mailEnabled)} badge={link.to === '/chat' ? chatBadge : link.to === '/mail' ? mailBadge : 0} unread={link.to === '/chat' && chatUnread} />
+        <MobileDockItem key={link.to} {...link} enabled={paths.includes(link.to) && (link.to !== '/mail' || mailEnabled)} badge={link.to === '/chat' ? chatBadge : link.to === '/mail' ? mailBadge : 0} unread={link.to === '/chat' && chatUnread} live={link.to === '/chat' ? chatLive : undefined} />
       ))}
     </nav>
   )

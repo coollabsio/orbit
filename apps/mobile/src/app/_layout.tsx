@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react'
 import { AppState, View } from 'react-native'
 
 import { NoWorkspace } from '../components/NoWorkspace'
+import { CallLayer } from '../calls/CallProvider'
 import { OrbitProvider } from '../orbit-context'
 import { accountKey, serverHost, type StoredSession } from '../data/accounts'
 import { newQueryClient, SessionProvider, useSession } from '../session-context'
@@ -127,6 +128,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
         <Stack.Screen name="chat/unreads" />
         <Stack.Screen name="chat/threads" />
         <Stack.Screen name="chat/browse" />
+        <Stack.Screen name="call" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="search" options={{ animation: 'none' }} />
         <Stack.Screen name="mail/compose" options={{ presentation: 'fullScreenModal' }} />
         {/* a pull request opens over the tab it came from (chat, inbox, a task), like the web's overlay */}
@@ -150,7 +152,9 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
         ) : state.status === 'signed_in' ? (
           // a new account starts a new tree: its own cache, its own workspace choice, its screens from the start
           <QueryClientProvider key={accountKey(state.session)} client={state.queries}>
-            <OrbitProvider noWorkspace={<NoWorkspace />}>{stack}</OrbitProvider>
+            <OrbitProvider noWorkspace={<NoWorkspace />}>
+              <CallLayer>{stack}</CallLayer>
+            </OrbitProvider>
           </QueryClientProvider>
         ) : (
           stack

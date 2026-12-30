@@ -29,6 +29,8 @@ export interface LiveHandlers {
   onMailEvent?: (queryClient: QueryClient, workspaceId: string, event: unknown) => void
   /** The socket missed events: everything it keeps current is read again. */
   onResync?: (queryClient: QueryClient, workspaceId: string) => void
+  /** A call event or signal (`features/calls`). */
+  onCallEvent?: (workspaceId: string, event: { type: string }) => void
 }
 
 const liveHandlers: LiveHandlers = {}
@@ -46,6 +48,7 @@ function clientFor(workspaceId: string, currentUserId: string, queryClient: Quer
       onNotify: (notice) => void handleNotice(notice).catch(() => {}),
       // Mail shares the live socket: its topic keeps the mail lists, threads and counts current.
       onMailEvent: (event) => liveHandlers.onMailEvent?.(queryClient, workspaceId, event),
+      onCallEvent: (event) => liveHandlers.onCallEvent?.(workspaceId, event),
     })
     clients.set(key, client)
   }
@@ -61,13 +64,15 @@ export function ChatProvider({
   enabled = true,
   onMailEvent,
   onResync,
+  onCallEvent,
   children,
 }: { enabled?: boolean; children: ReactNode } & LiveHandlers) {
   const queryClient = useQueryClient()
   useEffect(() => {
     liveHandlers.onMailEvent = onMailEvent
     liveHandlers.onResync = onResync
-  }, [onMailEvent, onResync])
+    liveHandlers.onCallEvent = onCallEvent
+  }, [onMailEvent, onResync, onCallEvent])
   const workspaceId = useWorkspace().workspace.id
   const currentUserId = useCurrentUser().data?.id ?? null
   const customEmoji = useCustomEmojiByName(workspaceId, enabled).data ?? NO_CUSTOM_EMOJI

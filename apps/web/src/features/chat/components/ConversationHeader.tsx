@@ -21,6 +21,7 @@ import { ConversationMenuItems } from './sidebar/ConversationMenuItems'
 import { useConversationActions } from './sidebar/useConversationActions'
 import { ProfileTrigger } from '@/components/common/ProfileTrigger'
 import { Badge } from '@/components/ui/badge'
+import { CallButtons } from '@/features/calls/components/CallButtons'
 
 /** A header button that shows a right pane and closes it again; pressed while its pane is open. */
 function PaneToggle({ label, pressed, className, onToggle, children }: { label: string; pressed: boolean; className?: string; onToggle: () => void; children: ReactNode }) {
@@ -143,6 +144,7 @@ export function ConversationHeader({ conversation }: { conversation: Conversatio
             <Search4 size={20} />
           </Button>
         </Tip>
+        <CallButtons conversation={conversation} />
         <PaneToggle label="Threads" pressed={openPane === 'threads'} className="max-[899px]:hidden" onToggle={toggle('threads')}>
           <Layer size={20} />
         </PaneToggle>

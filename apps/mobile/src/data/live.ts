@@ -1,3 +1,4 @@
+import type { CallWire } from '@orbit/calls/types'
 /**
  * The two live sockets of a workspace, as data: what a frame says and which queries it touches. The hook in
  * `src/live.ts` only applies the result.
@@ -81,6 +82,18 @@ export function parseLiveFrame(raw: unknown): LiveFrame | null {
   if (frame.type === 'hello') return { type: 'hello', epoch: String(frame.epoch ?? ''), seq: typeof frame.seq === 'number' ? frame.seq : 0 }
   if (frame.type === 'resync') return { type: 'resync' }
   if (typeof frame.topic === 'string') return { type: 'event', seq: typeof frame.seq === 'number' ? frame.seq : null, topic: frame.topic, event: frame.event }
+  return null
+}
+
+/**
+ * A frame for the calls (`@orbit/calls`): `call.updated` and `call.ended` of the chat topic, and every frame of the
+ * `call` topic (rings, signals, a replaced device). `null` for the rest.
+ */
+export function callWire(frame: LiveFrame): CallWire | null {
+  if (frame.type !== 'event' || typeof frame.event !== 'object' || frame.event === null) return null
+  const type = (frame.event as { type?: unknown }).type
+  if (typeof type !== 'string') return null
+  if (frame.topic === 'call' || (frame.topic === 'chat' && (type === 'call.updated' || type === 'call.ended'))) return frame.event as CallWire
   return null
 }
 

@@ -10,6 +10,16 @@ import { dirname, resolve } from 'node:path'
 /** App icon name → reicon component name (the same one the web imports). */
 const ICONS = {
   home: 'Home2',
+  call: 'Call',
+  callSlash: 'CallSlash',
+  phoneHangup: 'PhoneHangup',
+  microphone: 'Microphone2',
+  microphoneSlash: 'MicrophoneSlash',
+  headphones: 'Headphones',
+  video: 'Video',
+  videoSlash: 'VideoSlash',
+  speaker: 'VolumeHigh',
+  cameraRotate: 'CameraRotate',
   tasks: 'TaskSquare',
   docs: 'DocumentText',
   chat: 'Message',

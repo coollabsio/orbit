@@ -11,6 +11,7 @@ import { conversationBadge, conversationTitle } from '@/features/chat/lib/sideba
 import type { User } from '@/features/workspaces/models'
 import { ChatRow, ChatRowEnd, ChatRowLink, ChatRowName, CountBadge, UnreadMarker } from './ChatRow'
 import { ConversationIcon } from './ConversationIcon'
+import { LiveMark } from '@/features/calls/components/LiveMark'
 import { ConversationMenuItems } from './ConversationMenuItems'
 import { rowLabel } from './sidebarRows'
 import { useConversationActions } from './useConversationActions'
@@ -83,6 +84,7 @@ export function ConversationRow({
         <ChatRowName>{title}</ChatRowName>
       </ChatRowLink>
       <ChatRowEnd>
+        <LiveMark conversationId={conversation.id} />
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <Tip label="Options">
             <DropdownMenuTrigger

@@ -9,14 +9,18 @@ export interface SoundSettings {
   set: SoundSet
   /** 0.05..1 */
   volume: number
+  /** The sounds of calls (joining, leaving, mute…). An incoming call rings either way. */
+  calls: boolean
 }
 
 /** `[frequency, startSeconds, durationSeconds, endFrequency?]`: an end frequency glides the pitch over the note. */
 type Note = readonly [frequency: number, start: number, duration: number, endFrequency?: number]
 
-interface Sound {
+export interface Sound {
   wave: OscillatorType
   notes: readonly Note[]
+  /** Loudness against the other sounds (default 1). */
+  gain?: number
 }
 
 export const SOUND_SETS: { value: SoundSet; label: string }[] = [
@@ -46,7 +50,7 @@ const SOUNDS: Record<SoundSet, Record<SoundKind, Sound>> = {
 /** Evens out how loud the wave shapes sound at the same gain. */
 const WAVE_GAIN: Partial<Record<OscillatorType, number>> = { sine: 1, triangle: 0.9, square: 0.25, sawtooth: 0.3 }
 
-export const DEFAULT_SOUND_SETTINGS: SoundSettings = { enabled: true, set: 'pop', volume: 0.6 }
+export const DEFAULT_SOUND_SETTINGS: SoundSettings = { enabled: true, set: 'pop', volume: 0.6, calls: true }
 export const MIN_VOLUME = 0.05
 const STORAGE_KEY = 'orbit:sounds'
 
@@ -60,9 +64,10 @@ export function parseSoundSettings(raw: string | null): SoundSettings {
     return DEFAULT_SOUND_SETTINGS
   }
   if (typeof stored !== 'object' || stored === null) return DEFAULT_SOUND_SETTINGS
-  const { enabled, set, volume } = stored as Record<string, unknown>
+  const { enabled, set, volume, calls } = stored as Record<string, unknown>
   return {
     enabled: typeof enabled === 'boolean' ? enabled : DEFAULT_SOUND_SETTINGS.enabled,
+    calls: typeof calls === 'boolean' ? calls : DEFAULT_SOUND_SETTINGS.calls,
     set: SOUND_SETS.some((option) => option.value === set) ? (set as SoundSet) : DEFAULT_SOUND_SETTINGS.set,
     volume: typeof volume === 'number' && Number.isFinite(volume) ? Math.min(1, Math.max(MIN_VOLUME, volume)) : DEFAULT_SOUND_SETTINGS.volume,
   }
@@ -121,14 +126,17 @@ let context: AudioContext | null = null
  * has clicked or typed on the page; before that the sound is dropped without an error.
  */
 export function playSound(kind: SoundKind, settings: SoundSettings = getSoundSettings()) {
-  if (!settings.enabled) return
+  if (settings.enabled) playNotes(SOUNDS[settings.set][kind], settings.volume)
+}
+
+/** Plays a few notes at `volume` (0..1). */
+export function playNotes({ wave, notes, gain: loudness = 1 }: Sound, volume: number) {
   try {
     const AudioContextClass = window.AudioContext ?? (window as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!AudioContextClass) return
     const ac = (context ??= new AudioContextClass())
     const schedule = () => {
-      const { wave, notes } = SOUNDS[settings.set][kind]
-      const gain = 0.2 * settings.volume * (WAVE_GAIN[wave] ?? 1)
+      const gain = 0.2 * volume * loudness * (WAVE_GAIN[wave] ?? 1)
       const now = ac.currentTime + 0.02
       for (const [frequency, start, duration, endFrequency] of notes) {
         const oscillator = ac.createOscillator()
