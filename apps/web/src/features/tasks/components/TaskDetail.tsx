@@ -1,3 +1,4 @@
+import { ProfileTrigger } from '@/components/common/ProfileTrigger'
 import { useCommand } from '@/shortcuts/useCommand'
 import { useEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
@@ -352,6 +353,11 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
                   </PropertyButton>
                 }
               />
+              {assignees.filter((user) => user.agent).map((agent) => (
+                <ProfileTrigger key={agent.id} userId={agent.id} name={agent.name} className="max-w-full truncate text-xs text-muted-foreground">
+                  {agent.name} profile
+                </ProfileTrigger>
+              ))}
               {showsTaskProperty(workspace, 'milestone') ? <MilestonePicker
                 milestones={milestones}
                 value={task.milestoneId ?? null}

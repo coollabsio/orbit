@@ -8,6 +8,7 @@ import { presenceOf, usePresence } from '@/features/realtime/presence'
 import type { User } from '@/features/workspaces/models'
 import { matchPeople } from './channelLib'
 import { GuestBadge } from '@/components/common/GuestBadge'
+import { AgentBadge } from '@/components/common/AgentBadge'
 
 interface MemberPickerProps {
   /** The people on offer, in the order to show them (see `pickablePeople`). */
@@ -76,7 +77,7 @@ export function MemberPicker({ people, selectedIds, onChange, label, placeholder
             >
               <UserAvatar user={person} size={24} status={presenceOf(presence, person.id).status} />
               <span className="truncate">{person.name}</span>
-              {person.role === 'Guest' ? <GuestBadge /> : null}
+              {person.role === 'Guest' ? <GuestBadge /> : person.agent ? <AgentBadge /> : null}
               <span className="truncate text-xs text-muted-foreground">@{person.handle}</span>
               {chosen ? <span className="sr-only">Chosen</span> : null}
             </CommandItem>

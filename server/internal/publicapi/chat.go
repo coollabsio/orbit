@@ -1,7 +1,6 @@
 package publicapi
 
-// Chat reads (chat:read): conversations, messages, threads and search. Chat has no write
-// endpoint; a bot that writes uses a chat webhook.
+// Chat reads and agent replies.
 
 import (
 	"github.com/coollabsio/orbit/server/internal/apitokens"
@@ -14,6 +13,7 @@ func init() {
 	areas = append(areas, func(h *routes, r *httpx.Router) {
 		h.handle(r, "GET "+ws+"/chat/conversations", h.conversations)
 		h.handle(r, "GET "+ws+"/chat/conversations/{conversation_id}/messages", h.messages)
+		h.handle(r, "POST "+ws+"/chat/conversations/{conversation_id}/messages", h.sendMessage)
 		h.handle(r, "GET "+ws+"/chat/threads/{message_id}", h.thread)
 		h.handle(r, "GET "+ws+"/chat/search", h.searchMessages)
 	})
@@ -106,4 +106,28 @@ func nonNil[T any](items []T) []T {
 		return []T{}
 	}
 	return items
+}
+
+func (h *routes) sendMessage(c *httpx.Ctx, p *apitokens.Principal) error {
+	conversation, err := pathID(c, "conversation_id")
+	if err != nil {
+		return err
+	}
+	var input struct {
+		Body  string `json:"body"`
+		Nonce string `json:"nonce"`
+		Root  *id.ID `json:"thread_root_id"`
+	}
+	if err = h.body(c, p, apitokens.ChatWrite, &input); err != nil {
+		return err
+	}
+	a, err := h.api.Authorize(c.Context(), p, apitokens.ChatWrite, c.RequestID())
+	if err != nil {
+		return err
+	}
+	message, err := a.SendMessage(c.Context(), conversation, input.Body, input.Nonce, input.Root)
+	if err != nil {
+		return err
+	}
+	return c.OK(message)
 }

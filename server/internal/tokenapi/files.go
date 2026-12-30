@@ -27,7 +27,7 @@ const MaxInlineDownloadBytes = 64 * 1024
 const publicBasePath = "/api/public/v1"
 
 const (
-	serviceAccountFiles   = "A service-account token cannot upload or delete files: they are stored as a person's. Use a personal API token."
+	serviceAccountFiles   = "Use a personal API token to upload or delete files. Files belong to a person."
 	commentFilesForbidden = "Only the comment's author (or a workspace owner or admin) may change its attachments"
 	quotaDetail           = "This file does not fit in the workspace's storage quota. Delete files you no longer need (files in the trash count until the trash is emptied), or ask the administrator of this Orbit for a higher quota."
 )

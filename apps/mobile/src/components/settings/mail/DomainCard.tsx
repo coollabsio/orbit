@@ -31,7 +31,7 @@ const openUrl = (url: string) => void WebBrowser.openBrowserAsync(url).catch(() 
 export function DomainCard({ listed, mailboxes, providers, sendRoutes, defaultOpen, justAdded }: { listed: MailDomain; mailboxes: MailMailbox[]; providers: MailProviderView[]; sendRoutes: MailSendRouteList | null; defaultOpen: boolean; justAdded: boolean }) {
   const { colors } = useTheme()
   const queryClient = useQueryClient()
-  const { workspaceId } = useOrbit()
+  const { user, workspaceId } = useOrbit()
   const { check, setCatchAll, setEnabled, remove, rotate } = useDomainWrites()
   const [open, setOpen] = useState(defaultOpen)
   const [menu, setMenu] = useState(false)
@@ -181,7 +181,12 @@ export function DomainCard({ listed, mailboxes, providers, sendRoutes, defaultOp
   const blocked: Partial<Record<StepKey, ReactNode>> = {
     receive: (
       <StepNote>
-        This Orbit server has no mail host name, so Orbit cannot say which MX record to publish. An instance administrator sets it in Admin → Mail
+        This Orbit server has no mail host name, so Orbit cannot say which MX record to publish. An instance administrator sets it in{' '}
+        {user.installation_admin ? (
+          <Text accessibilityRole="link" onPress={() => router.push('/settings/admin/mail')} className="text-[12px] text-primary underline">
+            Admin → Mail
+          </Text>
+        ) : 'Admin → Mail'}
         {providers.length > 0 ? ', or you can receive through a provider above.' : '.'}
       </StepNote>
     ),

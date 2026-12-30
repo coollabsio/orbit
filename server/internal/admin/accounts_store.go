@@ -176,9 +176,9 @@ type ActiveUserCounts struct {
 	Monthly int64 `json:"monthly"`
 }
 
-// CountUsers is the accounts on this instance, deleted accounts excluded.
+// CountUsers is the accounts on this instance, deleted accounts and workspace agents excluded.
 func (s *AccountStore) CountUsers(ctx context.Context) (int64, error) {
-	return count(ctx, s.db.Pool(), "SELECT COUNT(*) FROM users WHERE deleted_at IS NULL")
+	return count(ctx, s.db.Pool(), "SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND agent = 0")
 }
 
 // ActiveUserCounts: accounts, deleted accounts excluded, with a session used in the last 24 hours, 7 and 30 days.
@@ -226,7 +226,7 @@ func escapeLike(value string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(value)
 }
 
-// ListUsers is one page of accounts: the root user, then instance admins, then everyone else, oldest first.
+// ListUsers is one page of accounts (workspace agents excluded: their workspace manages them): the root user, then instance admins, then everyone else, oldest first.
 // search matches part of the display name or email, ignoring case. The cursor is the last user ID of the previous
 // page.
 func (s *AccountStore) ListUsers(ctx context.Context, search *string, cursor *id.ID, limit uint64) ([]AdminUser,
@@ -247,7 +247,7 @@ func (s *AccountStore) ListUsers(ctx context.Context, search *string, cursor *id
 	rows, err := s.db.Pool().QueryContext(ctx, "WITH keyed AS (SELECT users.*, "+
 		"CASE WHEN users.id = (SELECT root_user_id FROM installation_state WHERE id = 1) "+
 		"THEN 0 ELSE 1 END AS root_rank, "+
-		"1 - users.installation_admin AS admin_rank FROM users) "+
+		"1 - users.installation_admin AS admin_rank FROM users WHERE users.agent = 0) "+
 		"SELECT keyed.id, keyed.email, keyed.display_name, keyed.installation_admin, keyed.suspended_at, "+
 		"keyed.deleted_at, keyed.created_at, 1 - keyed.root_rank AS root, "+
 		"EXISTS (SELECT 1 FROM user_totp WHERE user_totp.user_id = keyed.id "+

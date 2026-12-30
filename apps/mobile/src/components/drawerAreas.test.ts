@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
-import { drawerAreaOf, drawerSections, tasksHref } from './drawerAreas'
+import { drawerAreaOf, accountSections, tasksHref } from './drawerAreas'
 
 // the shape of Shell.tsx's WORKSPACE_NAV, ACCOUNT_NAV and ADMIN_NAV (Shell.tsx itself loads react-native)
 const areas = {
-  workspace: [{ href: '/settings' }, { href: '/settings/members' }, { href: '/settings/emoji' }, { href: '/settings/file-storage' }, { href: '/settings/api' }, { href: '/settings/export' }, { href: '/settings/danger-zone' }],
+  workspace: [{ href: '/settings' }, { href: '/settings/members' }, { href: '/settings/emoji' }, { href: '/settings/file-storage' }, { href: '/settings/agents' }, { href: '/settings/api' }, { href: '/settings/tokens' }, { href: '/settings/export' }, { href: '/settings/danger-zone' }],
   account: [{ href: '/settings/profile' }, { href: '/settings/appearance' }, { href: '/settings/notifications' }, { href: '/settings/agentic' }],
   admin: [{ href: '/settings/admin' }, { href: '/settings/admin/users' }, { href: '/settings/admin/audit' }, { href: '/settings/admin/storage' }],
 }
@@ -43,20 +43,9 @@ describe('drawerAreaOf', () => {
   })
 })
 
-describe('drawerSections', () => {
+describe('accountSections', () => {
   test('groups links under the web section labels', () => {
-    expect(drawerSections('workspace', areas.workspace)).toEqual([
-      { label: 'Workspace', items: [{ href: '/settings' }, { href: '/settings/members' }] },
-      { label: 'Chat', items: [{ href: '/settings/emoji' }] },
-      { label: 'Integrations', items: [{ href: '/settings/file-storage' }, { href: '/settings/api' }] },
-      { label: 'Advanced', items: [{ href: '/settings/export' }, { href: '/settings/danger-zone' }] },
-    ])
-    expect(drawerSections('admin', areas.admin)).toEqual([
-      { label: 'Instance', items: [{ href: '/settings/admin' }, { href: '/settings/admin/users' }] },
-      { label: 'Data', items: [{ href: '/settings/admin/storage' }] },
-      { label: 'Monitoring', items: [{ href: '/settings/admin/audit' }] },
-    ])
-    expect(drawerSections('account', areas.account)).toEqual([
+    expect(accountSections(areas.account)).toEqual([
       { label: 'Account', items: [{ href: '/settings/profile' }] },
       { label: 'Preferences', items: [{ href: '/settings/appearance' }, { href: '/settings/notifications' }] },
       { label: 'Advanced', items: [{ href: '/settings/agentic' }] },

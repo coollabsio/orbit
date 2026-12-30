@@ -37,13 +37,13 @@ const (
 
 func parseEventType(text string) (EventType, bool) {
 	switch t := EventType(text); t {
-	case TaskCreated, TaskUpdated, TaskDeleted:
+	case TaskCreated, TaskUpdated, TaskDeleted, assigned, unassigned, commented, mentioned, chatMention, directMessage:
 		return t, true
 	}
 	return "", false
 }
 
-// UnmarshalJSON accepts only the three event names.
+// UnmarshalJSON validates the supported event names.
 func (t *EventType) UnmarshalJSON(data []byte) error {
 	var text string
 	if err := json.Unmarshal(data, &text); err != nil || string(data) == "null" {
@@ -146,6 +146,9 @@ type scope struct {
 // workspace covers the task's project.
 func Capture(backend db.Backend) func(ctx context.Context, tx *sql.Tx, event hooks.TaskEvent) error {
 	return func(ctx context.Context, tx *sql.Tx, event hooks.TaskEvent) error {
+		if err := captureAssignment(ctx, tx, event); err != nil {
+			return err
+		}
 		return capture(ctx, tx, backend, event)
 	}
 }

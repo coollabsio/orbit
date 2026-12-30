@@ -4,6 +4,7 @@ import type { MentionSuggestion } from '@/lib/useMentionAutocomplete'
 import { Button } from '@/components/ui/button'
 import { LoadingText, Spinner } from '@/components/ui/spinner'
 import { TaskStatusIcon } from '@/features/tasks/components/TaskStatusIcon'
+import { AgentBadge } from './AgentBadge'
 import { UserAvatar } from './UserAvatar'
 import { cn } from 'cn'
 
@@ -122,6 +123,7 @@ function PersonOrChannelRow({ suggestion, showHandle }: { suggestion: MentionSug
       <span className="min-w-0 flex-1 truncate text-sm font-semibold" style={suggestion.color ? { color: suggestion.color } : undefined}>
         {suggestion.kind === 'channel' ? suggestion.label : `@${suggestion.label}`}
       </span>
+      {suggestion.agent ? <AgentBadge className="shrink-0" /> : null}
       {suggestion.kind === 'user' && showHandle ? (
         <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
           <User className="size-3" />

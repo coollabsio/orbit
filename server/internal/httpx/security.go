@@ -34,7 +34,7 @@ func (p *originPolicy) permits(method, path, query string, header http.Header) b
 		// Machine-to-machine: the secret in the path is the credential, and no cookie is read.
 		return true
 	}
-	if strings.HasPrefix(path, "/api/v1/hooks/chat/") {
+	if strings.HasPrefix(path, "/api/v1/hooks/chat/") || strings.HasPrefix(path, "/api/v1/hooks/apps/") {
 		return true
 	}
 	if strings.HasPrefix(path, "/api/v1/mail/inbound/") || strings.HasPrefix(path, "/api/v1/mail/events/") {

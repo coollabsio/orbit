@@ -93,14 +93,14 @@ export function useSeesProject(projectId: string | null): (userId: string) => bo
 /** Members as `{ id, name }` by user id. Empty while they load. */
 export function usePeople(): Person[] {
   const members = useMembers()
-  return useMemo(() => (members.data ?? []).map((member) => ({ id: member.user_id, name: member.display_name })), [members.data])
+  return useMemo(() => (members.data ?? []).map((member) => ({ id: member.user_id, name: member.display_name, agent: member.agent })), [members.data])
 }
 
 /** Members who can be mentioned (not suspended), with the email's local part as the handle, as on the web. */
 export function useMentionPeople(): MentionTarget[] {
   const members = useMembers()
   return useMemo(
-    () => (members.data ?? []).filter((member) => !member.suspended_at).map((member) => ({ id: member.user_id, name: member.display_name, handle: member.email.split('@')[0] ?? member.email })),
+    () => (members.data ?? []).filter((member) => !member.suspended_at).map((member) => ({ id: member.user_id, name: member.display_name, handle: member.email.split('@')[0] ?? member.email, agent: member.agent })),
     [members.data],
   )
 }

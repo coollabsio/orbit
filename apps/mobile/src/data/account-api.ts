@@ -547,7 +547,7 @@ export const PERMISSION_LABELS: Record<ProjectPermission, { label: string; help:
   'workspace.transfer': { label: 'Transfer ownership', help: 'Make another member the owner.' },
   'members.manage': { label: 'Manage members', help: 'Invite people, revoke invitations, change roles and remove other members.' },
   'audit.view': { label: 'View the audit log', help: 'See who changed what in the workspace.' },
-  'api_tokens.manage': { label: 'Manage API tokens', help: 'Create and revoke API tokens and service accounts for integrations.' },
+  'api_tokens.manage': { label: 'Manage API tokens', help: 'Create and revoke personal, integration and agent tokens.' },
   'integrations.manage': { label: 'Manage integrations', help: 'Connect and set up GitHub, webhooks and other integrations.' },
   'teamspaces.delete': { label: 'Delete teamspaces', help: 'Delete teamspaces.' },
   'pages.purge': { label: 'Permanently delete pages and tasks (all projects)', help: "Permanently delete teamspace docs, and the tasks of every project." },

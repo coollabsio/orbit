@@ -11,7 +11,7 @@ export function AgenticPage() {
     <>
       <McpServerCards tokens={<>
         A client that cannot sign in with OAuth can send an API token with selected permissions instead. Create it in{' '}
-        <Link to="/settings/api" className="text-foreground underline underline-offset-2">Settings → API & MCP</Link>.
+        <Link to="/settings/tokens" className="text-foreground underline underline-offset-2">Settings → Integrations → Tokens</Link>.
       </>} />
       <OAuthConnections />
     </>

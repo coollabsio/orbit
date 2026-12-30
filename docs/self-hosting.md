@@ -89,7 +89,7 @@ every command:
 services:
   orbit:
     environment:
-      # Outgoing mail (Admin → Email)
+      # Outgoing mail (Admin → Mail → System email)
       ORBIT_SMTP_HOST: smtp.example.com
       ORBIT_SMTP_USERNAME: orbit@example.com
       ORBIT_SMTP_PASSWORD: change-me
@@ -148,11 +148,11 @@ volumes:
 ```
 
 `POSTGRES_INITDB_ARGS` takes effect only when the volume is empty. Files and backups stay in the Orbit volumes until
-you turn on S3 in **Admin → Storage**. See [Postgres](operations.md#postgres).
+you turn on S3 in **Admin → Storage & backups → Storage**. See [Postgres](operations.md#postgres).
 
 ## Backups and upgrades
 
-Make backups in **Admin → Backups**, or turn on automatic backups in **Admin → Storage**. A backup in the
+Make backups in **Admin → Storage & backups → Backups**, or turn on automatic backups in **Admin → Storage & backups → Storage**. A backup in the
 `orbit-backups` volume is on the same disk: copy it off the server, or send backups to S3.
 
 To upgrade:

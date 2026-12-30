@@ -77,15 +77,22 @@ export function SheetSearch({ value, onChange, placeholder, autoFocus = false }:
   )
 }
 
-/** One sheet row. `checked` draws the check of a chosen row (single or multi choice). */
-export function SheetRow({ label, subtitle, leading, icon, checked, onPress }: { label: string; subtitle?: string; leading?: ReactNode; icon?: IconName; checked?: boolean; onPress: () => void }) {
+/** One sheet row. `checked` draws the check of a chosen row (single or multi choice); `badge` sits before it. */
+export function SheetRow({ label, subtitle, leading, icon, badge, checked, onPress }: { label: string; subtitle?: string; leading?: ReactNode; icon?: IconName; badge?: ReactNode; checked?: boolean; onPress: () => void }) {
   const { colors } = useTheme()
   return (
     <ListRow
       title={label}
       subtitle={subtitle}
       leading={leading ?? (icon ? <Icon name={icon} size={18} color={colors.mutedForeground} /> : undefined)}
-      trailing={checked ? <Icon name="check" size={18} color={colors.primary} /> : undefined}
+      trailing={
+        badge || checked ? (
+          <>
+            {badge}
+            {checked ? <Icon name="check" size={18} color={colors.primary} /> : null}
+          </>
+        ) : undefined
+      }
       onPress={onPress}
     />
   )

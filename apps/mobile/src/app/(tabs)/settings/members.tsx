@@ -54,7 +54,8 @@ export default function MembersScreen() {
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
   const [roleFilter, setRoleFilter] = useState('all')
   const [sort, setSort] = useState<Sort>('name_asc')
-  const list = sortedMembers(filterMembers(members.data ?? [], search), roleFilter, sort)
+  // agents have their own page
+  const list = sortedMembers(filterMembers((members.data ?? []).filter((member) => !member.agent), search), roleFilter, sort)
   const { visible, pager, resetPage } = usePagedList(list)
   const writeError = [writes.changeRole, writes.setCustomRole, writes.remove, writes.transfer].find((write) => write.isError)?.error
 

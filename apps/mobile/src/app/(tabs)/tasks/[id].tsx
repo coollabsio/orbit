@@ -1,3 +1,4 @@
+import { useAgentProfile } from '../../../hooks/agents'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { recurrenceLabel } from '@orbit/api/recurrence'
 import { showsTaskProperty } from '@orbit/api/taskProperties'
@@ -72,8 +73,21 @@ import { alpha, useTheme } from '../../../theme'
 import { Avatar, Button, ErrorView, Icon, IconButton, type IconName, KeyboardSpace, LoadingView, PaneHeader, PriorityIcon, PullRefresh, SafeAreaView, StatusIcon, Text } from '../../../ui'
 import { ProjectMark } from '../../../ui/ProjectMark'
 
+function AgentProfile({ userId, name }: { userId: string; name: string }) {
+  const profile = useAgentProfile(userId)
+  if (!profile.data) return <Text>{profile.isError ? 'Could not load profile.' : 'Loading profile…'}</Text>
+  return (
+    <View className="gap-2 px-4 pb-4">
+      <Avatar id={userId} name={name} size={40} />
+      <Text>{profile.data.title || 'AI agent'}</Text>
+      {!!profile.data.bio && <Text selectable>{profile.data.bio}</Text>}
+    </View>
+  )
+}
+
 /** The one sheet of the page and what it shows. */
 type TaskSheet =
+  | { kind: 'agent'; id: string; name: string }
   | { kind: 'status' | 'priority' | 'assignees' | 'labels' | 'due' | 'repeat' | 'milestone' | 'cycle' | 'estimate' | 'source' | 'parent-menu' | 'relation-menu' | 'attach' }
   | { kind: 'pick-task'; purpose: 'parent' | 'sub-issue' | RelationKind }
   | { kind: 'log-time' }
@@ -87,6 +101,8 @@ function sheetTitle(sheet: TaskSheet | null, subject: string): string {
       return 'Status'
     case 'priority':
       return 'Priority'
+    case 'agent':
+      return sheet.name
     case 'assignees':
       return 'Assignees'
     case 'labels':
@@ -418,6 +434,11 @@ export default function TaskScreen() {
                     </>
                   )}
                 </Chip>
+                {people.filter((person) => person.agent && current.assignee_ids.includes(person.id)).map((agent) => (
+                  <Chip key={agent.id} label={'Open profile of ' + agent.name} onPress={() => sheets.open({ kind: 'agent', id: agent.id, name: agent.name })}>
+                    <ChipText>{agent.name} profile</ChipText>
+                  </Chip>
+                ))}
               </View>
               <View className="flex-row mt-1 -ml-2">
                 <Chip
@@ -617,6 +638,7 @@ export default function TaskScreen() {
             }}
           />
         ) : null}
+        {sheet?.kind === 'agent' ? <AgentProfile userId={sheet.id} name={sheet.name} /> : null}
         {sheet?.kind === 'assignees' ? <PeopleChoices people={people.filter((person) => seesProject(person.id))} value={current.assignee_ids} onChange={(ids) => write.mutate({ assignee_ids: ids })} /> : null}
         {sheet?.kind === 'labels' ? <LabelChoices projectId={current.project_id} value={current.label_ids} onChange={(ids) => write.mutate({ label_ids: ids })} /> : null}
         {sheet?.kind === 'due' ? (

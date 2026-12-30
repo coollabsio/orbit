@@ -27,6 +27,7 @@ import (
 var settable = map[string]func() any{
 	"hooks.RevalidateDocs":             func() any { return hooks.RevalidateDocs },
 	"hooks.CaptureTaskEvent":           func() any { return hooks.CaptureTaskEvent },
+	"hooks.CaptureAgentEvent":          func() any { return hooks.CaptureAgentEvent },
 	"hooks.RememberTrial":              func() any { return hooks.RememberTrial },
 	"hooks.EnqueueCustomerEmails":      func() any { return hooks.EnqueueCustomerEmails },
 	"hooks.SwapAssigneeInTx":           func() any { return hooks.SwapAssigneeInTx },

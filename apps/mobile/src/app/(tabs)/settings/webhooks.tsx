@@ -1,18 +1,19 @@
+import { agentEvents } from '@orbit/api/apps'
 import * as Clipboard from 'expo-clipboard'
 import { useState } from 'react'
 import { View } from 'react-native'
 
 import { ConfirmDialog, type ConfirmRequest, Dialog } from '../../../components/settings/Dialog'
 import { CheckRow, ProjectPicker } from '../../../components/settings/ProjectPicker'
-import { Badge, FieldLabel, Note, RowIcon, SettingsCard, SettingsRow, SettingsShell, Toggle, WORKSPACE_NAV } from '../../../components/settings/Shell'
+import { Badge, FieldLabel, Note, RowIcon, SettingsCard, SettingsRow, SettingsShell, Select, Toggle, WORKSPACE_NAV } from '../../../components/settings/Shell'
 import { relativeTime } from '../../../data/format'
 import { deliveryAnswer, deliveryState, EVENT_TYPES, mayRetry, webhookFailure, webhookSummary, type WebhookDelivery, type WebhookEventType, type WebhookSubscription } from '../../../data/webhooks-api'
 import { useRetryDelivery, useWebhookDeliveries, useWebhooks, useWebhookWrites } from '../../../hooks/webhooks'
 import { useOrbit } from '../../../orbit-context'
-import { useProjects } from '../../../queries'
+import { useMembers, useProjects } from '../../../queries'
 import { Button, Input, Text } from '../../../ui'
 
-/** The web's Settings → Webhooks: signed task events to a URL, with each webhook's delivery log. */
+/** The web's Settings → Integrations → Webhooks: signed task events to a URL, with each webhook's delivery log. */
 export default function WebhooksScreen() {
   const { workspace } = useOrbit()
   const canManage = workspace.permissions.includes('integrations.manage')
@@ -54,11 +55,12 @@ function Webhooks() {
   return (
     <>
       <SettingsCard
-        title="Webhooks"
-        description="Orbit posts signed JSON to your URL when a task in a selected project is created, changed or moved to the trash. Deliveries are retried for about a day."
+        title="Outgoing webhooks"
+        flush
+        description="Send signed project events or agent notifications. Project selection limits tasks. Chat events apply to the agent’s conversations. Verify the webhook-signature header. Deliveries are retried for about a day."
         actions={<Button label="Add webhook" onPress={() => setEditing('new')} />}
       >
-        <View className="gap-3">
+        {secret || problem ? <View className="gap-3 p-4">
           {secret ? (
             <View accessibilityLiveRegion="polite" className="gap-2.5 rounded-lg border border-primary bg-primary/10 p-3">
               <Text className="font-noto-semibold text-[12px] leading-[16px]">Copy the signing secret of {secret.name} now. You cannot see it again.</Text>
@@ -75,15 +77,9 @@ function Webhooks() {
               </View>
               {copied === 'failed' ? <Note error>Could not copy the secret.</Note> : null}
             </View>
-          ) : (
-            <Text className="text-[14px] leading-[20px] text-muted-foreground">
-              Check each request with its <Text className="font-mono text-[13px] text-muted-foreground">webhook-signature</Text> header, as the docs on webhooks describe.
-            </Text>
-          )}
+          ) : null}
           {problem ? <Note error>{problem}</Note> : null}
-        </View>
-      </SettingsCard>
-      <SettingsCard title="Subscriptions" flush>
+        </View> : null}
         {status ? (
           <SettingsRow first>
             {webhooks.isPending ? <Note loading>{status}</Note> : <Text className={`text-[14px] leading-[20px] ${webhooks.isError ? 'text-destructive' : 'text-foreground'}`}>{status}</Text>}
@@ -205,6 +201,8 @@ function WebhookDialog({ webhook, projects, projectsLoading, onClose, onCreated 
   const { create, update } = useWebhookWrites()
   const [name, setName] = useState(webhook?.name ?? '')
   const [url, setUrl] = useState(webhook?.url ?? '')
+  const members = useMembers()
+  const [agentId, setAgentId] = useState(webhook?.agent_id ?? '')
   const [eventTypes, setEventTypes] = useState<WebhookEventType[]>(webhook?.event_types ?? EVENT_TYPES.map((event) => event.value))
   const [projectIds, setProjectIds] = useState<string[]>(webhook?.project_ids ?? [])
   const [enabled, setEnabled] = useState(webhook?.enabled ?? true)
@@ -214,7 +212,7 @@ function WebhookDialog({ webhook, projects, projectsLoading, onClose, onCreated 
 
   const submit = () => {
     if (!ready || pending) return
-    const body = { name: name.trim(), url: url.trim(), event_types: eventTypes, project_ids: projectIds, enabled }
+    const body = { ...(!webhook && agentId ? { agent_id: agentId } : {}), name: name.trim(), url: url.trim(), event_types: eventTypes, project_ids: projectIds, enabled }
     setError(undefined)
     const onError = (caught: unknown) => setError(webhookFailure(caught, webhook ? 'The webhook could not be saved.' : 'The webhook could not be created.'))
     if (webhook) {
@@ -246,12 +244,16 @@ function WebhookDialog({ webhook, projects, projectsLoading, onClose, onCreated 
       <View className="gap-4">
         <Input label="Name" required value={name} maxLength={100} onChangeText={setName} placeholder="Billing sync" autoCorrect={false} />
         <Input label="URL" required value={url} maxLength={2048} onChangeText={setUrl} placeholder="https://example.com/orbit-webhook" keyboardType="url" autoCapitalize="none" autoCorrect={false} />
+        <Select label="Send events for" disabled={!!webhook} value={agentId} options={[{ value: '', label: 'All project activity' }, ...(members.data ?? []).filter((m) => m.agent).map((m) => ({ value: m.user_id, label: m.display_name }))]} onChange={(value) => {
+          setAgentId(value)
+          setEventTypes(value ? ['agent.assigned'] : EVENT_TYPES.map((item) => item.value))
+        }} />
         <View accessibilityLabel="Events" className="gap-3">
           <FieldLabel>
             Events
             <Text className="font-noto-semibold text-primary">{'  *'}</Text>
           </FieldLabel>
-          {EVENT_TYPES.map((option) => {
+          {(agentId ? agentEvents : EVENT_TYPES).map((option) => {
             const checked = eventTypes.includes(option.value)
             return <CheckRow key={option.value} label={option.label} checked={checked} onPress={() => setEventTypes(checked ? eventTypes.filter((other) => other !== option.value) : [...eventTypes, option.value])} />
           })}

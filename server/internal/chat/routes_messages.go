@@ -11,6 +11,7 @@ import (
 
 	"github.com/coollabsio/orbit/server/internal/httpx"
 	"github.com/coollabsio/orbit/server/internal/klipy"
+	"github.com/coollabsio/orbit/server/internal/live"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 )
 
@@ -398,4 +399,21 @@ func (h *routes) search(c *httpx.Ctx) error {
 	}
 	page, err := h.store.SearchMessages(c.Context(), k.workspaceID, k.actorID, input)
 	return read(c, page, err)
+}
+
+// SendAgentMessage uses the same membership checks and live updates as the chat composer.
+func (s *Store) SendAgentMessage(ctx context.Context, workspaceID, actorID id.ID, input SendInput) (MessageRecord, error) {
+	h := &routes{store: s, hub: live.Of(s.db)}
+	input.Online = h.hub.Online(workspaceID)
+	written, _, err := publish(ctx, h, workspaceID, actorID, func(ctx context.Context) (*Written[MessageRecord], error) {
+		return s.SendMessage(ctx, workspaceID, actorID, input)
+	})
+	if err != nil {
+		return MessageRecord{}, err
+	}
+	// A nonce replay only echoes the original message to its author.
+	if written.Counted != nil || written.Replied != nil {
+		PushChatMessage(s.db, &written.Value)
+	}
+	return written.Value, nil
 }

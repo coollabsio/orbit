@@ -21,7 +21,7 @@ const (
 	maxMarkAll = 5_000
 	markBatch  = 200
 	// ServiceAccountInbox is SERVICE_ACCOUNT_INBOX.
-	ServiceAccountInbox = "A service-account token has no inbox: notifications belong to a person. Use a personal API token."
+	ServiceAccountInbox = "Integrations have no inbox. Use a personal API token for notifications."
 )
 
 // NotificationView is a notification as the token API shows it (schema PublicNotification).

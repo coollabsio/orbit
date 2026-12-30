@@ -1,10 +1,12 @@
-import { type Href, usePathname } from 'expo-router'
+import { matchesSettingsPage, settingsSections } from '@orbit/api/settingsNavigation'
+import { useAuthOptions } from '../../hooks/account'
+import { type Href, router, usePathname } from 'expo-router'
 import type { Permission } from '@orbit/api/generated/types.gen'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { Platform, Pressable, ScrollView, Switch, View } from 'react-native'
 
 import { useOrbit } from '../../orbit-context'
-import { guestMayOpen } from '../../data/guest'
+import { guestMayOpen, isGuestRole } from '../../data/guest'
 import { alpha, cssColors, useButtonStyle, useTheme } from '../../theme'
 import { Icon, type IconName, HelpTip, KeyboardSpace, LabelTip, PaneHeader, PickerSheet, type Presence, PullRefresh, SafeAreaView, Spinner, StatusMark, Text } from '../../ui'
 
@@ -12,9 +14,8 @@ export interface SettingsNavItem {
   href: Href & string
   label: string
   icon: IconName
-  /** Shown only to roles that hold this permission. */
-  permission?: Permission
-  alternatePermission?: Permission
+  /** Shown only to roles that hold this permission (or one of these permissions). */
+  permission?: Permission | Permission[]
   /** Shown only in Orbit Cloud (billing on), and never on iOS: App Store guideline 3.1.1 refuses links to purchases outside the app. */
   cloud?: boolean
   /** Shown only while Mail is on for the server (Admin → Mail). */
@@ -44,10 +45,12 @@ export const WORKSPACE_NAV: readonly SettingsNavItem[] = [
   { href: '/settings/mail/me', label: 'Mail preferences', icon: 'mail', mail: true },
   { href: '/settings/file-storage', label: 'File storage', icon: 'cloudConnection' },
   { href: '/settings/github', label: 'GitHub', icon: 'link2' },
-  { href: '/settings/api', label: 'API & MCP', icon: 'key' },
+  { href: '/settings/agents', label: 'Agents', icon: 'cpu', permission: ['members.manage', 'integrations.manage'] },
+  { href: '/settings/api', label: 'API & MCP', icon: 'code' },
+  { href: '/settings/tokens', label: 'Tokens', icon: 'key' },
   { href: '/settings/webhooks', label: 'Webhooks', icon: 'global', permission: 'integrations.manage' },
   { href: '/settings/import', label: 'Import', icon: 'import' },
-  { href: '/settings/export', label: 'Export', icon: 'documentDownload', permission: 'workspace.export', alternatePermission: 'workspace.export_personal' },
+  { href: '/settings/export', label: 'Export', icon: 'documentDownload', permission: ['workspace.export', 'workspace.export_personal'] },
   { href: '/settings/danger-zone', label: 'Danger zone', icon: 'danger', permission: 'workspace.delete' },
 ]
 
@@ -56,7 +59,7 @@ export const WORKSPACE_NAV: readonly SettingsNavItem[] = [
  * ones only while Mail is on, and for a guest only its own settings (`guestMayOpen`).
  */
 export function allowedNav<T extends SettingsNavItem>(nav: readonly T[], permissions: readonly Permission[], cloud: boolean, mail: boolean, guest = false): T[] {
-  return nav.filter((item) => (!item.permission || permissions.includes(item.permission) || (item.alternatePermission && permissions.includes(item.alternatePermission))) && (!item.cloud || (cloud && Platform.OS !== 'ios')) && (!item.mail || mail) && (!guest || guestMayOpen(item.href)))
+  return nav.filter((item) => (!item.permission || [item.permission].flat().some((permission) => permissions.includes(permission))) && (!item.cloud || (cloud && Platform.OS !== 'ios')) && (!item.mail || mail) && (!guest || guestMayOpen(item.href)))
 }
 
 export const ACCOUNT_NAV: readonly SettingsNavItem[] = [
@@ -93,6 +96,14 @@ export const ADMIN_NAV: readonly SettingsNavItem[] = [
 export function SettingsShell({ title, nav, children, onRefresh }: { title: string; nav: readonly SettingsNavItem[]; children: ReactNode; onRefresh?: () => Promise<unknown> }) {
   const { colors } = useTheme()
   const pathname = usePathname()
+  const { workspace, user } = useOrbit()
+  const options = useAuthOptions().data
+  const allowed = nav === WORKSPACE_NAV
+    ? allowedNav(nav, workspace.permissions, !!options?.billing_enabled, !!options?.mail_enabled, isGuestRole(workspace.role))
+    : nav === ADMIN_NAV && user.installation_admin ? ADMIN_NAV : []
+  const category = settingsSections(nav === ADMIN_NAV ? 'admin' : 'workspace', allowed)
+    .flatMap((section) => section.items)
+    .find((item) => item.pages.some((tab) => matchesSettingsPage(pathname, tab.href)))
   // the longest matching link names the page, so `/settings/admin/users` beats `/settings/admin`
   const page = nav
     .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
@@ -109,11 +120,12 @@ export function SettingsShell({ title, nav, children, onRefresh }: { title: stri
           <>
             <Text className="text-[13px] text-muted-foreground">/</Text>
             <Text accessibilityRole="header" numberOfLines={1} className="shrink font-noto-semibold text-[13px] text-foreground">
-              {page.label}
+              {category?.label ?? page.label}
             </Text>
           </>
         ) : null}
       </PaneHeader>
+      {category && category.pages.length > 1 && <SettingsTabs pages={category.pages} pathname={pathname} />}
       <KeyboardSpace className="flex-1">
         <ScrollView
           contentContainerClassName="px-5 pt-5 pb-8 gap-6"
@@ -124,6 +136,31 @@ export function SettingsShell({ title, nav, children, onRefresh }: { title: stri
         </ScrollView>
       </KeyboardSpace>
     </SafeAreaView>
+  )
+}
+
+function SettingsTabs({ pages, pathname }: { pages: SettingsNavItem[]; pathname: string }) {
+  const strip = useRef<React.ComponentRef<typeof ScrollView>>(null)
+  return (
+    <View className="border-b border-border">
+      <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-5 px-5">
+        {pages.map((page) => {
+          const selected = matchesSettingsPage(pathname, page.href)
+          return (
+            <Pressable
+              key={page.href}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              onLayout={selected ? (event) => strip.current?.scrollTo({ x: Math.max(0, event.nativeEvent.layout.x - 20), animated: false }) : undefined}
+              onPress={() => router.replace(page.href)}
+              className={`min-h-11 justify-center border-b-2 ${selected ? 'border-primary' : 'border-transparent'}`}
+            >
+              <Text className={`font-noto-medium text-[13px] ${selected ? 'text-foreground' : 'text-muted-foreground'}`}>{page.label}</Text>
+            </Pressable>
+          )
+        })}
+      </ScrollView>
+    </View>
   )
 }
 

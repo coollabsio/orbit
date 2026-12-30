@@ -80,11 +80,11 @@ export const mailKeys = {
 export type QueryKey = readonly string[]
 
 /**
- * What the workspace events socket refreshes: everything but chat, which has its own live socket. Members and
+ * What the workspace events socket refreshes: everything but chat, which has its own live socket. Members, member (agent) profiles and
  * notifications are in it, as on the web, where the event refreshes the whole workspace.
  */
 export function workspaceDataKeys(workspaceId: string): QueryKey[] {
-  return (['tasks', 'task', 'comments', 'task-activity', 'projects', 'statuses', 'labels', 'milestones', 'cycles', 'members', 'workspace-profile', 'notifications', 'pages', 'page', 'teamspaces', 'database'] as const).map(
+  return (['tasks', 'task', 'comments', 'task-activity', 'projects', 'statuses', 'labels', 'milestones', 'cycles', 'members', 'member-profile', 'workspace-profile', 'notifications', 'pages', 'page', 'teamspaces', 'database'] as const).map(
     (resource) => [resource, workspaceId],
   )
 }

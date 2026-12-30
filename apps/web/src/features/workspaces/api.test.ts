@@ -22,7 +22,7 @@ test('member records preserve membership versions for protected mutations', () =
   const record: MemberRecord = {
     id: 'membership-1', user_id: 'user-1', display_name: 'Ada', email: 'ada@orbit.test',
     role: 'admin', created_at: '2026-09-04T10:00:00Z', version: 4,
-    can_change_role: true, can_remove: true, can_transfer_ownership: false,
+    can_change_role: true, can_remove: true, can_transfer_ownership: false, agent: false,
   }
 
   expect(memberFromRecord(record)).toMatchObject({
@@ -36,7 +36,7 @@ test('member records carry the custom role an ordinary member holds', () => {
   const record: MemberRecord = {
     id: 'membership-2', user_id: 'user-2', display_name: 'Grace', email: 'grace@orbit.test',
     role: 'member', created_at: '2026-09-04T10:00:00Z', version: 2,
-    can_change_role: true, can_remove: true, can_transfer_ownership: true,
+    can_change_role: true, can_remove: true, can_transfer_ownership: true, agent: false,
     custom_role: { id: 'role-1', name: 'Moderator' },
   }
 

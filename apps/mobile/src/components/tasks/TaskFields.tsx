@@ -67,7 +67,7 @@ export function TaskFieldSheet({ field, value, onSave, onClose }: { field: TaskF
           />
         ))}
         {chosen.length > 0 ? <SheetRow label="Clear" icon="close" onPress={() => { onClose(); onSave(null) }} /> : null}
-        {field.options.length === 0 ? <SheetNote>This field has no options yet. Add them in Settings → Task fields.</SheetNote> : null}
+        {field.options.length === 0 ? <SheetNote>This field has no options yet. Add them in Settings → Tasks.</SheetNote> : null}
         {field.options.length === 0 ? <SheetRow label="Open Task fields" icon="settings" onPress={() => { onClose(); router.push('/settings/task-fields') }} /> : null}
       </SheetList>
     )

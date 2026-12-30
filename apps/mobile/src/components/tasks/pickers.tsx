@@ -7,6 +7,7 @@ import { type ReactNode, useState } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
 import type { Person } from '../../data/chat'
+import { AgentBadge } from '../AgentBadge'
 import type { TaskRecurrence, TaskRecurrenceBase, TaskRecurrenceFrequency } from '@orbit/api/generated/types.gen'
 import { DEFAULT_RECURRENCE, MAX_RECURRENCE_INTERVAL, normalizeRecurrence, RECURRENCE_FREQUENCIES, RECURRENCE_WEEKDAYS, recurrenceUnit } from '@orbit/api/recurrence'
 
@@ -169,7 +170,7 @@ export function PeopleChoices({ people, value, onChange }: { people: readonly Pe
       <SheetSearch value={query} onChange={setQuery} placeholder="Change assignees…" />
       <SheetList>
         {shown.map((person) => (
-          <SheetRow key={person.id} label={person.name} leading={<Avatar id={person.id} name={person.name} size={20} />} checked={value.includes(person.id)} onPress={() => onChange(toggleId(value, person.id))} />
+          <SheetRow key={person.id} label={person.name} leading={<Avatar id={person.id} name={person.name} size={20} />} badge={person.agent ? <AgentBadge /> : undefined} checked={value.includes(person.id)} onPress={() => onChange(toggleId(value, person.id))} />
         ))}
         {shown.length === 0 ? <SheetNote>No members match.</SheetNote> : null}
       </SheetList>

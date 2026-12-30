@@ -94,7 +94,7 @@ then start it again.
 
 ## Backups
 
-Make backups in **Admin → Backups**, or turn on automatic backups in **Admin → Storage**. They are in the
+Make backups in **Admin → Storage & backups → Backups**, or turn on automatic backups in **Admin → Storage & backups → Storage**. They are in the
 `orbit-backups` volume, on the same disk: copy them off the server, or send backups to S3.
 
 The CLI can make a backup only while Orbit is stopped, because the running server owns the SQLite file:

@@ -30,6 +30,8 @@ type Entry struct {
 	RequestID    string
 	Metadata     any
 	Now          timestamp.Millis
+	// Importing marks a write of an import: its task webhook rows stay, but no agent gets a signal.
+	Importing bool
 }
 
 // Record writes a workspace's audit row. A successful row about a task also writes its webhook
@@ -63,7 +65,7 @@ func record(ctx context.Context, tx *sql.Tx, workspaceID *id.ID, e Entry) error 
 	// Every task change is recorded here, so this is where its webhook deliveries are written.
 	if workspaceID != nil && e.Outcome == Success && e.ResourceType == "task" && e.ResourceID != nil {
 		return hooks.CaptureTaskEvent(ctx, tx, hooks.TaskEvent{WorkspaceID: *workspaceID, TaskID: *e.ResourceID,
-			Action: e.Action, ActorID: e.ActorID, Metadata: e.Metadata, Now: e.Now})
+			Action: e.Action, ActorID: e.ActorID, Metadata: e.Metadata, Now: e.Now, Importing: e.Importing})
 	}
 	return nil
 }

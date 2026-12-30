@@ -91,7 +91,7 @@ docker run -d --name orbit --restart unless-stopped --network orbit \
 - `-p 127.0.0.1:8080:8080` publishes the port only on loopback. Do not publish it on all addresses: the gateway
   address is trusted, so anyone who reaches the port could fake their address and HTTPS.
 - The database is in Postgres, but attachments and backups stay in the `orbit-data` and `orbit-backups` volumes until
-  you turn on S3 in **Admin → Storage**. Turn it on to make the Orbit server replaceable.
+  you turn on S3 in **Admin → Storage & backups → Storage**. Turn it on to make the Orbit server replaceable.
 - Image tags: `latest`, a minor version such as `0.4`, or an exact version such as `0.4.1`.
 
 Check that the container is healthy:
@@ -123,7 +123,7 @@ it works while Orbit runs.
 
 ## Backups
 
-Make backups in **Admin → Backups**, or turn on automatic backups in **Admin → Storage**. On Postgres the CLI also
+Make backups in **Admin → Storage & backups → Backups**, or turn on automatic backups in **Admin → Storage & backups → Storage**. On Postgres the CLI also
 works while Orbit runs:
 
 ```sh

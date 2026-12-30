@@ -1,3 +1,5 @@
+import { useMembers } from '@/features/workspaces/api'
+import { agentEvents } from '@orbit/api/apps'
 import { toast } from 'sonner'
 import { useState, type FormEvent } from 'react'
 import { Copy, Global } from 'reicon-react'
@@ -82,16 +84,15 @@ export function WebhooksPage() {
   }
 
   return <>
-    <SettingsCard title="Webhooks" description="Orbit posts signed JSON to your URL when a task in a selected project is created, changed or moved to the trash. Deliveries are retried for about a day." actions={<Button type="button" onClick={() => setEditing('new')}>Add webhook</Button>}>
-      {secret ? <div className="grid gap-2.5 rounded-lg border border-primary bg-primary/10 p-3 text-xs" role="status">
+    <SettingsCard title="Outgoing webhooks" flush description="Send signed project events or agent notifications. Project selection limits tasks. Chat events apply to the agent’s conversations. Verify the webhook-signature header. Deliveries are retried for about a day." actions={<Button type="button" onClick={() => setEditing('new')}>Add webhook</Button>}>
+      {secret ? <div className="m-4 grid gap-2.5 rounded-lg border border-primary bg-primary/10 p-3 text-xs" role="status">
         <strong>Copy the signing secret of {secret.name} now. You cannot see it again.</strong>
         <div className="flex items-center gap-2">
           <code className="min-w-0 flex-1 [overflow-wrap:anywhere] select-all">{secret.value}</code>
           <Button variant="outline" type="button" onClick={() => { void writeClipboard(secret.value).then(() => { setCopied(true); toast('Secret copied') }, () => toast.error('Could not copy the secret.')) }}><Copy className="size-4" /> {copied ? 'Copied' : 'Copy'}</Button>
         </div>
-      </div> : <p className="m-0 text-muted-foreground">Check each request with its <code>webhook-signature</code> header, as the docs on webhooks describe.</p>}
-    </SettingsCard>
-    <SettingsCard title="Subscriptions" flush>
+      </div> : null}
+
       <div className="flex flex-col divide-y">
         {webhooks.isPending ? <SettingsRow><LoadingText>Loading webhooks…</LoadingText></SettingsRow> : null}
         {webhooks.isError ? <SettingsRow role="alert">Webhooks could not be loaded.</SettingsRow> : null}
@@ -170,6 +171,8 @@ function WebhookDialog({ workspaceId, webhook, projects, projectsLoading, onClos
   const updateWebhook = useUpdateWebhook(workspaceId)
   const [name, setName] = useState(webhook?.name ?? '')
   const [url, setUrl] = useState(webhook?.url ?? '')
+  const members = useMembers(workspaceId)
+  const [agentId, setAgentId] = useState(webhook?.agent_id ?? '')
   const [eventTypes, setEventTypes] = useState<WebhookEventType[]>(webhook?.event_types ?? EVENT_TYPES.map((event) => event.value))
   const [projectIds, setProjectIds] = useState<string[]>(webhook?.project_ids ?? [])
   const [enabled, setEnabled] = useState(webhook?.enabled ?? true)
@@ -180,7 +183,7 @@ function WebhookDialog({ workspaceId, webhook, projects, projectsLoading, onClos
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!ready) return
-    const body = { name: name.trim(), url: url.trim(), event_types: eventTypes, project_ids: projectIds, enabled }
+    const body = { ...(!webhook && agentId ? { agent_id: agentId } : {}), name: name.trim(), url: url.trim(), event_types: eventTypes, project_ids: projectIds, enabled }
     setError(undefined)
     try {
       if (webhook) {
@@ -204,9 +207,18 @@ function WebhookDialog({ workspaceId, webhook, projects, projectsLoading, onClos
       <form id="webhook-form" className="grid gap-4" onSubmit={(event) => void submit(event)}>
         <Field><FieldLabel htmlFor="webhook-name">Name <RequiredMark /></FieldLabel><Input id="webhook-name" value={name} maxLength={100} onChange={(event) => setName(event.target.value)} placeholder="Billing sync" /></Field>
         <Field><FieldLabel htmlFor="webhook-url">URL <RequiredMark /></FieldLabel><Input id="webhook-url" type="url" value={url} maxLength={2048} onChange={(event) => setUrl(event.target.value)} placeholder="https://example.com/orbit-webhook" /></Field>
+        <Field><FieldLabel htmlFor="webhook-agent">Send events for</FieldLabel>
+          <select id="webhook-agent" className="h-9 w-full rounded-md border bg-background px-2 text-sm" disabled={!!webhook} value={agentId} onChange={(e) => {
+            setAgentId(e.target.value)
+            setEventTypes(e.target.value ? ['agent.assigned'] : EVENT_TYPES.map((item) => item.value))
+          }}>
+            <option value="">All project activity</option>
+            {members.data?.filter((m) => m.agent).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+        </Field>
         <div role="group" aria-labelledby="webhook-events" className="grid gap-3">
           <span id="webhook-events" className="text-sm font-medium">Events <RequiredMark /></span>
-          {EVENT_TYPES.map((option) => <Label key={option.value} className="flex items-center gap-2">
+          {(agentId ? agentEvents : EVENT_TYPES).map((option) => <Label key={option.value} className="flex items-center gap-2">
             <Checkbox checked={eventTypes.includes(option.value)} onCheckedChange={(checked) => setEventTypes(checked ? [...eventTypes, option.value] : eventTypes.filter((other) => other !== option.value))} />
             {option.label}
           </Label>)}

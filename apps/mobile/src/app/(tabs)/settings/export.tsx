@@ -24,8 +24,8 @@ export default function ExportScreen() {
   const mode = personal && (!full || privateOnly) ? 'personal' : 'full'
   const title = mode === 'personal' ? 'Personal export' : TITLE
   const description = mode === 'personal'
-    ? 'Download your private pages, private channels and direct messages. Import the ZIP on the new server in Settings → Import → Orbit. The download expires after 7 days.'
-    : 'Download projects, tasks, pages, chats and files you can access. Other members can move their private data with a personal export. Import the ZIP in Settings → Import → Orbit within 7 days.'
+    ? 'Download your private pages, private channels and direct messages. Import the ZIP on the new server in Settings → Data management → Import → Orbit. The download expires after 7 days.'
+    : 'Download projects, tasks, pages, chats and files you can access. Other members can move their private data with a personal export. Import the ZIP in Settings → Data management → Import → Orbit within 7 days.'
   const exports = useWorkspaceExports(canExport, mode)
   const start = useStartWorkspaceExport(mode)
   const active = exports.data?.some(isActiveExport) ?? false

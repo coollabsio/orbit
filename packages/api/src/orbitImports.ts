@@ -3,7 +3,7 @@ import type { OrbitImport, OrbitImportSelection, OrbitImportTree, WorkspaceExpor
 
 const PROBLEM_MESSAGES: Record<string, string> = {
   app_key_missing: 'Orbit is not ready to import yet. Ask the Orbit administrator to set the app key.',
-  orbit_url_invalid: 'Use a public HTTPS address. For a private server, download a ZIP in Settings → Export and upload it here.',
+  orbit_url_invalid: 'Use a public HTTPS address. For a private server, download a ZIP in Settings → Data management → Export and upload it here.',
   orbit_token_invalid: 'The other Orbit instance rejected this token. Check that you copied the whole token and that it was not revoked.',
   orbit_scope_missing: 'This token cannot export. Create a token with the “Workspace export” or “Personal export” type.',
   orbit_unreachable: 'The other Orbit instance could not be reached. Check the address and try again.',

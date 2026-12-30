@@ -156,11 +156,12 @@ func TestPostgresWorkspaceTransactionHoldsItsLocks(t *testing.T) {
 	if !strings.HasPrefix(applicationName, "orbit:server/internal/platform/db/db_test.go:") {
 		t.Fatalf("application_name %q", applicationName)
 	}
+	// pg_locks includes other databases on the same server. Check this transaction's backend only.
 	var shared, workspace int
-	if err := database.Pool().QueryRow(`SELECT
+	if err := tx.QueryRow(`SELECT
 		COUNT(*) FILTER (WHERE objsubid = 1 AND mode = 'ShareLock'),
 		COUNT(*) FILTER (WHERE objsubid = 2 AND classid = 1330790999::oid AND mode = 'ExclusiveLock')
-		FROM pg_locks WHERE locktype = 'advisory' AND granted`).Scan(&shared, &workspace); err != nil {
+		FROM pg_locks WHERE pid = pg_backend_pid() AND locktype = 'advisory' AND granted`).Scan(&shared, &workspace); err != nil {
 		t.Fatal(err)
 	}
 	if shared != 1 || workspace != 1 {

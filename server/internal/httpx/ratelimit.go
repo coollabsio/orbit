@@ -159,6 +159,9 @@ func (l *rateLimiter) check(ctx context.Context, ip netip.Addr, method, path str
 	if class == classWebhook {
 		webhook, ok := firstSegmentAfter(path, "/api/v1/hooks/chat/")
 		if !ok {
+			webhook, ok = firstSegmentAfter(path, "/api/v1/hooks/apps/")
+		}
+		if !ok {
 			return nil, 0, false
 		}
 		s := subject{kind: subjectWebhook, digest: digest(webhook)}

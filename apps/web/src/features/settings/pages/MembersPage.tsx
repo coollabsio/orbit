@@ -31,6 +31,7 @@ import { loadFailed } from '@/lib/connection'
 import { LoadingText } from '@/components/ui/spinner'
 import { GuestBadge } from '@/components/common/GuestBadge'
 import { GuestChannelsField } from '@/features/settings/components/GuestChannelsField'
+import { peopleOf } from '@/features/settings/lib/agents'
 import { INVITABLE_ROLES, invitationRequest, type InvitableRole } from '@/features/settings/lib/invitation'
 import { writeClipboard } from '@/lib/clipboard'
 
@@ -70,7 +71,8 @@ export function MembersPage() {
   const customRoles = useWorkspaceRoles(workspace.id, canManageRoles).data?.items ?? []
   const setCustomRole = useSetMemberCustomRole(workspace.id)
   const memberSaving = useSlowPending(changeRole.isPending || removeMember.isPending || transferOwnership.isPending || setCustomRole.isPending)
-  const users = membersQuery.data ?? EMPTY_USERS
+  // agents have their own page (Agents)
+  const users = peopleOf(membersQuery.data ?? EMPTY_USERS)
   const pendingInvitations = invitations.data?.items.filter((invitation) => invitation.status === 'pending') ?? []
 
   const [search, setSearch] = useState('')

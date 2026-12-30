@@ -20,6 +20,7 @@ import { useMembers } from '@/features/workspaces/api'
 import type { User } from '@/features/workspaces/models'
 import { RightPane, RightPaneBody, RightPaneEmpty, RightPaneError, RightPaneLoading } from './RightPane'
 import { GuestBadge } from '@/components/common/GuestBadge'
+import { AgentBadge } from '@/components/common/AgentBadge'
 
 /**
  * The people in a conversation, laid out like Discord's member list: online people under their role, offline people
@@ -109,6 +110,8 @@ export function MembersPane({ conversationId }: { conversationId: string }) {
                                 </>
                               ) : person.role === 'Guest' ? (
                                 <GuestBadge />
+                              ) : person.agent ? (
+                                <AgentBadge />
                               ) : null}
                             </span>
                             {shown.emoji !== null || shown.text !== null ? (

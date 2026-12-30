@@ -8,6 +8,8 @@ export interface MentionPerson {
   /** With a color the pickers show the avatar; the "@channel" / "@here" entries have none. */
   color?: string
   avatarUrl?: string | null
+  /** An agent (AI agent or bot): the pickers mark it. */
+  agent?: boolean
 }
 
 /** What a "#channel" mention needs of a channel. */

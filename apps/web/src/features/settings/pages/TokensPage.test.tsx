@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { WorkspaceContext } from '@/features/workspaces/workspaceContext'
-import { ApiMcpPage } from './ApiMcpPage'
+import { TokensPage } from './TokensPage'
 import { testWorkspace } from '@/test/workspace'
 
 const originalFetch = globalThis.fetch
@@ -18,7 +18,7 @@ afterEach(() => {
 function renderPage(role: 'owner' | 'admin' | 'member' | 'guest') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const workspace = testWorkspace(role)
-  return render(<QueryClientProvider client={client}><WorkspaceContext.Provider value={{ workspace, workspaces: [workspace], selectWorkspace: () => {} }}><ApiMcpPage /></WorkspaceContext.Provider></QueryClientProvider>)
+  return render(<QueryClientProvider client={client}><WorkspaceContext.Provider value={{ workspace, workspaces: [workspace], selectWorkspace: () => {} }}><TokensPage /></WorkspaceContext.Provider></QueryClientProvider>)
 }
 
 /** Opens the create dialog from the API tokens card; the dialog's queries find its fields. */
@@ -45,12 +45,12 @@ test('members can create only a personal export token', async () => {
     const request = new Request(input, init)
     requests.push(request)
     if (request.method === 'POST') return Response.json({ id: 'token-1', name: 'Orbit import', project_ids: [], all_projects: false, token_prefix: 'orb_12345678', scopes: ['workspace:export:personal'], created_at: '2026-11-09T10:00:00Z', last_used_at: null, token: 'orb_123456789-secret' }, { status: 201 })
-    return Response.json(request.url.includes('/oauth/') ? { items: [] } : [])
+    return Response.json([])
   }) as unknown as typeof fetch
   const view = renderPage('member')
   const dialog = await openCreateDialog(view)
   expect(dialog.queryAllByLabelText('Token type')).toHaveLength(0)
-  expect(dialog.queryAllByText('Use a service account')).toHaveLength(0)
+  expect(dialog.queryAllByText('Use an integration')).toHaveLength(0)
   await userEvent.type(dialog.getByLabelText(/Name/), 'Orbit import')
   fireEvent.click(dialog.getByRole('button', { name: 'Create token' }))
   await view.findByText('orb_123456789-secret')
@@ -65,7 +65,7 @@ test('admins can create a token and see its secret once', async () => {
     requests.push(request)
     if (request.method === 'POST') return Response.json({ id: 'token-1', name: 'Discord bot', project_ids: ['project-1', 'project-2'], service_account_id: 'service-1', service_account_name: 'Discord bot', token_prefix: 'orb_12345678', scopes: ['tasks:read'], created_at: '2026-09-18T10:00:00Z', last_used_at: null, token: 'orb_123456789-secret' }, { status: 201 })
     if (request.url.includes('/projects')) return Response.json({ items: [{ id: 'project-1', workspace_id: 'workspace-1', name: 'Support', project_key: 'SUP', color: '#ffffff', version: 0 }, { id: 'project-2', workspace_id: 'workspace-1', name: 'Platform', project_key: 'PLAT', color: '#ffffff', version: 0 }], next_cursor: null })
-    return Response.json(request.url.includes('/oauth/') ? { items: [] } : [])
+    return Response.json([])
   }) as unknown as typeof fetch
   const view = renderPage('admin')
   const dialog = await openCreateDialog(view)
@@ -76,8 +76,8 @@ test('admins can create a token and see its secret once', async () => {
   expect(view.getByLabelText('Expiration').textContent).toContain('Never expires')
   await userEvent.click(view.getByLabelText('Expiration'))
   await userEvent.click(view.getByRole('option', { name: '30 days' }))
-  await userEvent.type(view.getByPlaceholderText('Discord bot'), 'Discord bot')
-  const serviceAccount = view.getByRole('checkbox', { name: /Use a service account/ })
+  await userEvent.type(view.getByPlaceholderText('GitHub sync'), 'Discord bot')
+  const serviceAccount = view.getByRole('checkbox', { name: /Use an integration/ })
   expect(serviceAccount.getAttribute('aria-checked')).toBe('false')
   await userEvent.click(within(view.getByRole('group', { name: 'Tasks' })).getByRole('button', { name: 'Read' }))
   await userEvent.click(serviceAccount)
@@ -119,12 +119,12 @@ test('a token without task access needs no project', async () => {
     requests.push(request)
     if (request.method === 'POST') return Response.json({ id: 'token-1', name: 'Docs bot', project_ids: [], service_account_id: null, service_account_name: null, token_prefix: 'orb_12345678', scopes: ['docs:read'], created_at: '2026-09-18T10:00:00Z', last_used_at: null, token: 'orb_123456789-secret' }, { status: 201 })
     if (request.url.includes('/projects')) return Response.json({ items: [{ id: 'project-1', workspace_id: 'workspace-1', name: 'Support', project_key: 'SUP', color: '#ffffff', version: 0 }], next_cursor: null })
-    return Response.json(request.url.includes('/oauth/') ? { items: [] } : [])
+    return Response.json([])
   }) as unknown as typeof fetch
   const view = renderPage('admin')
   const dialog = await openCreateDialog(view)
   await waitFor(() => expect(view.getByRole('checkbox', { name: 'Support' })).toBeTruthy())
-  await userEvent.type(view.getByPlaceholderText('Discord bot'), 'Docs bot')
+  await userEvent.type(view.getByPlaceholderText('GitHub sync'), 'Docs bot')
   await userEvent.click(within(view.getByRole('group', { name: 'Tasks' })).getByRole('button', { name: 'No access' }))
   await userEvent.click(within(view.getByRole('group', { name: 'Docs' })).getByRole('button', { name: 'Read' }))
   await userEvent.click(dialog.getByRole('button', { name: 'Create token' }))
@@ -157,7 +157,7 @@ test('import mode adds tasks:import to a Tasks write token and drops it when Tas
     requests.push(request)
     if (request.method === 'POST') return Response.json({ id: 'token-1', name: 'Importer', project_ids: [], all_projects: true, token_prefix: 'orb_12345678', scopes: ['tasks:read', 'tasks:write', 'tasks:import'], created_at: '2026-11-09T10:00:00Z', last_used_at: null, token: 'orb_123456789-secret' }, { status: 201 })
     if (request.url.includes('/projects')) return Response.json({ items: [{ id: 'project-1', workspace_id: 'workspace-1', name: 'Support', project_key: 'SUP', color: '#ffffff', version: 0 }], next_cursor: null })
-    return Response.json(request.url.includes('/oauth/') ? { items: [] } : [])
+    return Response.json([])
   }) as unknown as typeof fetch
   const view = renderPage('admin')
   let dialog = await openCreateDialog(view)
@@ -168,7 +168,7 @@ test('import mode adds tasks:import to a Tasks write token and drops it when Tas
   await userEvent.click(view.getByRole('checkbox', { name: /Import mode/ }))
   expect(view.getByRole('checkbox', { name: /Import mode/ }).getAttribute('aria-checked')).toBe('true')
   await userEvent.click(view.getByRole('checkbox', { name: 'All projects, including future ones' }))
-  await userEvent.type(view.getByPlaceholderText('Discord bot'), 'Importer')
+  await userEvent.type(view.getByPlaceholderText('GitHub sync'), 'Importer')
   await userEvent.click(dialog.getByRole('button', { name: 'Create token' }))
   await view.findByText('orb_123456789-secret')
   await waitFor(() => expect(view.queryByRole('dialog')).toBeNull())
@@ -183,7 +183,7 @@ test('import mode adds tasks:import to a Tasks write token and drops it when Tas
   await userEvent.click(tasks.getByRole('button', { name: 'Write' }))
   await userEvent.click(tasks.getByRole('button', { name: 'Read' }))
   expect(view.queryByRole('checkbox', { name: /Import mode/ })).toBeNull()
-  await userEvent.type(view.getByPlaceholderText('Discord bot'), 'Reader')
+  await userEvent.type(view.getByPlaceholderText('GitHub sync'), 'Reader')
   await userEvent.click(dialog.getByRole('button', { name: 'Create token' }))
   await waitFor(() => expect(requests.filter((request) => request.method === 'POST')).toHaveLength(2))
   const second = ((await requests.filter((request) => request.method === 'POST')[1]!.json()) as { scopes: string[] }).scopes

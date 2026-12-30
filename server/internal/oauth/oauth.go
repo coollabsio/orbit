@@ -78,7 +78,7 @@ func hash(secret string) []byte {
 // workspace) or has no project left drops out, and the others stay. nil when none is left.
 func (s *State) Authenticate(ctx context.Context, token string) ([]*apitokens.Principal, error) {
 	now := timestamp.Now()
-	rows, err := s.db.Pool().QueryContext(ctx, "SELECT g.id, g.user_id, g.workspace_id, g.project_ids, g.all_projects, g.mcp_scopes FROM oauth_tokens t JOIN oauth_grants f ON f.id = t.grant_id JOIN oauth_grants g ON g.group_id = f.group_id JOIN users u ON u.id = g.user_id JOIN memberships m ON m.user_id = g.user_id AND m.workspace_id = g.workspace_id AND m.role <> 'guest' JOIN workspaces w ON w.id = g.workspace_id WHERE t.access_hash = $1 AND t.access_expires_at > $2 AND g.revoked_at IS NULL AND g.resource = $3 AND g.scope = 'tasks:read' AND u.suspended_at IS NULL AND w.deleted_at IS NULL ORDER BY g.created_at, g.id",
+	rows, err := s.db.Pool().QueryContext(ctx, "SELECT g.id, g.user_id, g.workspace_id, g.project_ids, g.all_projects, g.mcp_scopes FROM oauth_tokens t JOIN oauth_grants f ON f.id = t.grant_id JOIN oauth_grants g ON g.group_id = f.group_id JOIN users u ON u.id = g.user_id JOIN memberships m ON m.user_id = g.user_id AND m.workspace_id = g.workspace_id AND m.role <> 'guest' JOIN workspaces w ON w.id = g.workspace_id WHERE t.access_hash = $1 AND t.access_expires_at > $2 AND g.revoked_at IS NULL AND g.resource = $3 AND g.scope = 'tasks:read' AND u.suspended_at IS NULL AND u.agent = 0 AND w.deleted_at IS NULL ORDER BY g.created_at, g.id",
 		hash(token), now, s.resource)
 	if err != nil {
 		return nil, err

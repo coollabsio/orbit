@@ -25,6 +25,8 @@ export interface MentionSuggestion {
   avatar?: AvatarPerson
   /** The task behind a `task` suggestion. */
   task?: TaskReference
+  /** The member is an agent (AI agent or bot). */
+  agent?: boolean
   kind: 'user' | 'channel' | 'task'
 }
 
@@ -77,6 +79,7 @@ export function useMentionAutocomplete<Person extends MentionPerson>(
           username: user.handle,
           color: colorOf ? colorOf(user) : undefined,
           avatar: user.color ? { name: user.name, color: user.color, avatarUrl: user.avatarUrl } : undefined,
+          agent: user.agent,
           kind: 'user' as const,
         }))
   const query = mentionState?.query.trim().toLowerCase() ?? ''

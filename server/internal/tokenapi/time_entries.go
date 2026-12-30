@@ -33,7 +33,7 @@ func (a *Authorized) LogTime(ctx context.Context, taskRef string, entry tasks.Ne
 		return none, err
 	}
 	if a.principal.ServiceAccount != nil && entry.UserID == nil {
-		return none, invalid("A service-account token must name the member in user_id")
+		return none, invalid("An integration token must name the member in user_id")
 	}
 	task, err := a.task(ctx, taskRef)
 	if err != nil {

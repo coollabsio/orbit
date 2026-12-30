@@ -108,7 +108,8 @@ func trialUsage(ctx context.Context, q db.Querier, workspaceID id.ID, limit hook
 		err = q.QueryRowContext(ctx, "SELECT CAST(COUNT(*) AS BIGINT) FROM pages "+
 			"WHERE workspace_id = $1 AND deleted_at IS NULL", workspaceID).Scan(&used)
 	default:
-		err = q.QueryRowContext(ctx, "SELECT CAST((SELECT COUNT(*) FROM memberships WHERE workspace_id = $1 AND role <> 'guest') "+
+		err = q.QueryRowContext(ctx, "SELECT CAST((SELECT COUNT(*) FROM memberships JOIN users ON users.id = memberships.user_id "+
+			"WHERE memberships.workspace_id = $1 AND memberships.role <> 'guest' AND users.agent = 0) "+
 			"+ (SELECT COUNT(*) FROM workspace_invitations WHERE workspace_id = $1 AND role <> 'guest' "+
 			"AND accepted_at IS NULL AND revoked_at IS NULL AND replaced_at IS NULL "+
 			"AND expires_at > $2) AS BIGINT)", workspaceID, now).Scan(&used)

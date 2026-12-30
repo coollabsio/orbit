@@ -11,14 +11,16 @@ scripts.
 
 ## Authentication
 
-1. As a workspace owner or administrator, open **Settings → API & MCP**. Other
+1. For an agent, follow [Set up an agent](apps.md#set-up-an-agent) to create the token
+   from the agent's menu. For a personal or integration token, open
+   **Settings → Integrations → Tokens** as a workspace owner or administrator. Other
    members (not guests) can create only a personal export token there (see
    [Exports](#exports)).
 2. Select the projects, the permissions and an expiry. Then create the token.
    `project_ids` is required, with at least one project, when `scopes` includes
    `tasks:read` or `tasks:write`. Alternatively, set `all_projects: true` (the
    **All projects, including future ones** box): the token then covers every
-   live project of the workspace, also projects created later. Without a task
+   live project the identity can access, including projects created later. Without a task
    scope, projects have no effect: the token stores none (`project_ids: []`).
 3. Copy the token (`orb_…`). Orbit shows it one time only.
 4. Send the token in the `Authorization` header of each request:
@@ -46,38 +48,51 @@ A personal token acts as the person who created it. Orbit checks on each request
 that this person is still a member of the workspace and that their account is
 not suspended. If not, the token stops working.
 
-A service-account token does not depend on the person who created it. It keeps
-working when that person leaves the workspace, changes role or is suspended,
-until an owner or administrator revokes it. When you revoke a token and the
-service account has no other token that is not revoked and not expired, Orbit
-disables the service account; its past work keeps its
-name. A new token with the same service-account name enables it again. The
-GitHub integration's service account (named `GitHub`) is never disabled this way.
-A service-account token can use tasks only, not docs, chat or mail. Orbit refuses to create a
-service-account token with `docs:read`, `docs:write`, `chat:read`, `mail:read` or `mail:write` (`422`). Its writes show the service account as the author:
-as the creator of the tasks that it makes, and as the author of its comments.
-Its writes do not send notifications (assignments and mentions), because no
-member made them.
+An integration token acts as the integration named in the token form. In **Create API token**,
+select **Use an integration**. The API keeps the existing `service_account` field.
+The token keeps working if its creator leaves, changes roles or is suspended.
+When you revoke the last active token, Orbit disables token access for that integration.
+A new token with the same name restores access. Earlier activity keeps the integration name.
+This rule does not apply to the built-in GitHub integration.
+
+Integration tokens can access tasks only. Orbit rejects docs, chat and mail scopes
+with `422`. The integration appears as the creator of its tasks and the author of its
+comments. These writes do not send assignment or mention notifications.
+
+An agent token acts as an agent: an AI companion that works as a workspace member,
+with its own name, title, bio and picture. Make agents in **Settings → Integrations → Agents**
+(owners, admins and roles with `members.manage`). An agent cannot sign in and
+takes no seat. People can assign tasks to it, mention it and message it, and
+its writes notify people in its own name, as a person's writes do. An owner or
+administrator creates its tokens on the Agents page (`agent_id` in the create
+body). An agent token takes the scopes of a personal token, except the export
+scopes, `tasks:import` and `webhooks:manage` (`422`). For private projects, add the agent to
+the project first. Removing the agent from the workspace revokes its tokens.
+An agent and an integration cannot share a name (ignoring case), and no
+agent can be named `GitHub`: Orbit answers `409` (`agent_name_taken` or
+`service_account_name_taken`).
 
 The audit log records each task and comment write with the ID of the token
-(`api_token_id`). A personal token shows its creator as the actor. A
-service-account token shows the service account as the actor.
+(`api_token_id`). A personal token identifies the person as the actor. An agent token
+identifies the agent, even when an administrator created the token. An integration
+token identifies the integration.
 
 ## Scopes
 
-API tokens and MCP OAuth connections use the same seven resource scopes. In
-**Settings → API & MCP**, set the access for each resource to **No access**,
+API tokens and MCP OAuth connections share seven resource scopes. Agent API tokens also
+support `chat:write`. When creating a token, set the access for each resource to **No access**,
 **Read** or **Write**. API tokens also have an import scope, two export
 scopes and a webhook scope, which MCP does not use.
 
-| Scope | Access in **Settings → API & MCP** | Public API endpoints |
+| Scope | Token access setting | Public API endpoints |
 | --- | --- | --- |
 | `tasks:read` | Tasks: **Read** | `GET` projects, statuses, labels, milestones, cycles, members, tasks, comments, relations, time entries, task activity, the task trash, custom task fields and their values |
 | `tasks:write` | Tasks: **Write** | Create, update and delete tasks, restore them from the trash, add, edit and delete comments, log, edit and delete time, link tasks, create and change projects, create, change and delete statuses, labels, milestones and cycles, add, change and delete custom task fields, set a project's fields and a task's values, `POST /integrations/discord/events` |
 | `tasks:import` | Tasks: **Write** with **Import mode** | With `tasks:write`: the import fields of new tasks and comments. See [Import from another tool](#import-from-another-tool). |
 | `docs:read` | Docs: **Read** | `GET /docs`, `GET /docs/trash`, `GET /teamspaces`, `GET /docs/{page_id}`, `GET /docs/{page_id}/comments`, `GET /docs/{page_id}/versions`, `GET /docs/{page_id}/versions/{version_id}`, `GET /docs/{page_id}/database`, `POST /docs/{page_id}/database/query`, `GET /docs/{page_id}/database/views` and `…/views/{view_id}` |
 | `docs:write` | Docs: **Write** | `POST /docs`, `PATCH /docs/{page_id}`, `POST /docs/{page_id}/move`, `DELETE /docs/{page_id}`, `POST /docs/{page_id}/restore`, `POST /docs/{page_id}/comments`, `POST /docs/{page_id}/rows`, `PATCH /docs/{page_id}/rows/{row_id}`, `POST /docs/{page_id}/rows/trash`, `POST /databases`, the schema, view and linked view endpoints under `/docs/{page_id}/database` |
-| `chat:read` | Chat: **Read** | `GET /chat/conversations`, `GET /chat/conversations/{conversation_id}/messages`, `GET /chat/threads/{message_id}`, `GET /chat/search`. Chat has no write endpoint: a bot that reads and writes one channel uses a [chat webhook with events](chat-webhooks.md#events). |
+| `chat:read` | Chat: **Read** | `GET /chat/conversations`, `GET /chat/conversations/{conversation_id}/messages`, `GET /chat/threads/{message_id}`, `GET /chat/search`. |
+| `chat:write` | Chat: **Write** (agents only) | Includes chat reads and `POST /chat/conversations/{conversation_id}/messages`. |
 | `mail:read` | Mail: **Read** | `GET /mail/mailboxes`, `GET /mail/threads`, `GET /mail/threads/{thread_id}`, `GET /mail/search`, `GET /mail/counts`, `GET /mail/attachments/{attachment_id}`, `GET /mail/drafts`, `GET /mail/drafts/{draft_id}`, `POST /mail/drafts/{draft_id}/check`, `GET /mail/outbound`, `GET /mail/labels`, `GET /mail/contacts`, `GET /mail/from-addresses`, `GET /mail/signatures/{address_id}`, `GET /mail/snippets`, `GET /mail/settings`, `GET /mail/mailboxes/{mailbox_id}/vacation` |
 | `mail:write` | Mail: **Write** | Change threads (`PATCH /mail/threads/{thread_id}`, `POST /mail/threads/bulk`), create, change, delete and **send** drafts, draft files, cancel a send, change labels, signatures, snippets, settings and vacation replies. See [Mail](#mail). |
 | `workspace:export` | **Workspace export** | `POST /exports` with `mode: "full"`, `GET /exports/{export_id}`, `GET /exports/{export_id}/download` |
@@ -90,13 +105,13 @@ scopes and a webhook scope, which MCP does not use.
 `GET /search` works with any of `tasks:read`, `docs:read`, `chat:read` and `mail:read`, and
 searches what they cover (see [Search](#search)).
 
-An export scope must be the only scope of a personal token: Orbit refuses a
-service-account token with an export scope, or an export scope together with
+An export scope must be the only scope of a personal token: Orbit refuses an
+integration token with an export scope, or an export scope together with
 another scope (`422 invalid_api_token`). `workspace:export` needs a workspace
 owner or administrator, when you create the token and on each request.
 `workspace:export:personal` is open to each member except guests.
 
-`webhooks:manage` is for personal tokens only: Orbit refuses a service-account
+`webhooks:manage` is for personal tokens only: Orbit refuses an integration
 token with it (`422 invalid_api_token`). Its creator must manage integrations (a
 workspace owner or administrator) when you create the token and on each request.
 
@@ -161,7 +176,11 @@ curl -sS "$ORBIT_URL/api/public/v1/me" -H "Authorization: Bearer $ORBIT_TOKEN"
 }
 ```
 
-For a service-account token, `user` is `null` and `service_account` is
+For an agent token, `user.id` is the agent's ID. Use this ID to match assignments and
+[agent events](apps.md#receive-work-as-an-agent). See [Rotate a token or remove an agent](apps.md#rotate-a-token-or-remove-an-agent)
+for the effect of revocation and removal.
+
+For an integration token, `user` is `null` and `service_account` is
 `{"id", "name"}`.
 
 `workspaces` lists each workspace that the token can use, with the scopes and
@@ -328,13 +347,13 @@ A trashed project is in no token's approved projects. So the project trash needs
 - `GET /workspaces/{workspace_id}/projects/trash?cursor&limit`. Scope: `tasks:read`. Item: the
   project with `deleted_at`, last trashed first.
 - `GET /workspaces/{workspace_id}/projects/trash/{project_id}`. Scope: `tasks:read`. The project
-  with its `statuses` and `deleted_by` (`null` for a service account).
+  with its `statuses` and `deleted_by` (`null` for an integration).
 - `POST /workspaces/{workspace_id}/projects/{project_id}/restore`. Scope: `tasks:write`. Body:
   `{expected_version}`. Answers 200 with the project, or 409 after a change or when a live project
   took its key.
 - `DELETE /workspaces/{workspace_id}/projects/{project_id}/permanent`. Scope: `tasks:write`. Deletes
   a trashed project forever with all its tasks (409 for a live project). Needs a token of a
-  workspace owner or admin, or a service account.
+  workspace owner or admin, or an integration.
 
 `GET /workspaces/{workspace_id}/projects/{project_id}/members`. Scope: `tasks:read`. The members of
 the project: `{user_id, created_at}`. Only they (and workspace owners and admins, who are not
@@ -376,7 +395,7 @@ A task:
 `identifier` is the project key and the task number. Use it in `{task}` paths.
 `url` is the task's page in the Orbit web app.
 `completed_at` is when the task entered a `completed` or `cancelled` status, and `null` while it
-is open. `creator_id` is the member who created the task. For a task that a service account
+is open. `creator_id` is the member who created the task. For a task that an integration
 created, `creator_id` is `null` and `creator_service_account` is `{id, name}`. `external_id` is the
 source tool's ID of an imported task (see [Import from another tool](#import-from-another-tool)),
 and `null` otherwise.
@@ -480,7 +499,7 @@ Stored files are deleted at the next daily maintenance run. Response: `204`.
   does not check `expected_version` (send the last version that you read, or any
   number).
 - Like deleting teamspace docs forever, it needs a token of a workspace owner or
-  admin, or a service account token. Other tokens get `403`
+  admin, or an integration token. Other tokens get `403`
   (`workspace_action_forbidden`), and the task does not change.
 
 ```bash
@@ -490,7 +509,7 @@ curl -sS -X DELETE "$ORBIT_WS/tasks/ENG-12?expected_version=4503599627370495&per
 
 ### Custom task fields
 
-The workspace has one gallery of custom task fields (web app: **Settings → Task fields**). Each
+The workspace has one gallery of custom task fields (web app: **Settings → Tasks**). Each
 project shows some of them, in its order, and a task can have a value of each field that its project
 shows. Kinds: `text`, `number`, `date`, `select`, `multi_select`, `checkbox` and `url`. A field
 never changes its kind.
@@ -550,8 +569,8 @@ the task's values. The value by kind:
 | `url` | An `http` or `https` URL, up to 2,048 bytes |
 
 `null` clears the value, and so do `""`, `false` and `[]`. A value that does not fit the kind
-answers 400. Each change shows in the task's activity ("changed Points"). For a service-account
-token, the audit log names the service account.
+answers 400. Each change shows in the task's activity ("changed Points"). For an integration
+token, the audit log names the integration.
 
 ```bash
 curl -sS -X PUT "$ORBIT_WS/tasks/ENG-12/fields/$FIELD_ID" \
@@ -567,7 +586,7 @@ shows it, with `deleted_at` and `trashed_descendant_count` (the sub-issues that 
 back too). A page can hold fewer than `limit` tasks before the last page: follow `next_cursor`.
 
 `GET /workspaces/{workspace_id}/tasks/trash/{task}`. Scope: `tasks:read`. A task in the trash, with
-its `status`, `labels` and `deleted_by` (the user who trashed it; `null` for a service account).
+its `status`, `labels` and `deleted_by` (the user who trashed it; `null` for an integration).
 
 `POST /workspaces/{workspace_id}/tasks/{task}/restore`. Scope: `tasks:write`. Body:
 `{expected_version}`, the `version` from the trash. Restores the task with the sub-issues that went
@@ -582,12 +601,12 @@ curl -sS -X POST "$ORBIT_WS/tasks/ENG-12/restore" \
 
 `GET /workspaces/{workspace_id}/tasks/{task}/activity?cursor&limit`. Scope: `tasks:read`. The
 task's history, newest first. Item: `{id, action, actor_id, actor_name, metadata, occurred_at}`.
-`actor_id` is `null` for system events and service accounts. `metadata` depends on `action`: a task
+`actor_id` is `null` for system events and integrations. `metadata` depends on `action`: a task
 or project reference outside the approved projects is `null`, with `<field>_hidden: true`.
 
 `POST /workspaces/{workspace_id}/tasks/trash/empty`. Scope: `tasks:write`. Deletes forever every
 task and project in the workspace's trash. It covers the whole trash, so it needs a token for all
-projects of a workspace owner or admin, or a service account (403 otherwise). Answers 200 with the
+projects of a workspace owner or admin, or an integration (403 otherwise). Answers 200 with the
 counts.
 
 ### Bulk updates, order and GitHub links
@@ -642,7 +661,7 @@ time of its live sub-issues, at every depth, in approved projects.
 `{minutes, worked_on?, note?, billable?, user_id?}`. `minutes` is 1 to 1440. `worked_on` is today
 in the member's profile timezone (UTC when it has none) by default. `user_id` is the token's user by
 default; logging time for another member needs the `time.manage` permission (owners and admins), and
-a service-account token must name the member. Answers 201 with the entry.
+an integration token must name the member. Answers 201 with the entry.
 
 `PATCH /workspaces/{workspace_id}/time-entries/{entry_id}` with any of `{minutes, worked_on, note,
 billable, user_id, expected_version}`, and `DELETE /workspaces/{workspace_id}/time-entries/{entry_id}`.
@@ -660,7 +679,7 @@ curl -sS -X POST "$ORBIT_WS/tasks/ENG-12/time-entries" \
 `tasks:read`. Oldest first. Item:
 `{id, task_id, author_id, author_service_account, body, parent_id, external_id, version,
 created_at, updated_at}`. `author_service_account` is `{id, name}` for a comment
-that a service account wrote, and `null` otherwise. Show it as the author when
+that an integration wrote, and `null` otherwise. Show it as the author when
 it is set.
 `body` is Markdown.
 
@@ -674,10 +693,10 @@ bytes in UTF-8, not only spaces). `parent_id` is a comment of the same task: the
 its reply. `mentioned_user_ids` notifies these members (user IDs from `GET /members`, no
 duplicates), as an `@` mention in the web app does. A member who cannot see the task is skipped;
 an ID of someone who is not an active member answers `422`. Write `@Display Name` in `body` to
-show the mention: it becomes a mention when exactly one member has that name. Service-account and
+show the mention: it becomes a mention when exactly one member has that name. Integration and
 `tasks:import` tokens notify nobody, so they get `400 invalid_request` for `mentioned_user_ids`.
-Response: `201` with the comment. The author is the token's creator, or for a service-account
-token the service account.
+Response: `201` with the comment. The author is the token's creator, or for an integration
+token the integration.
 
 ```bash
 curl -sS "$ORBIT_WS/tasks/ENG-12/comments" -H "Authorization: Bearer $ORBIT_TOKEN" \
@@ -693,11 +712,11 @@ Answers 200 with the comment, or 409 after a change.
 `tasks:write`. Deletes your own comment, or any comment if you may moderate comments in the
 project (400 otherwise). You cannot undo this. Answers 204.
 
-Comment edits and deletes act as the token's creator, so a service-account token gets 404.
+Comment edits and deletes act as the token's creator, so an integration token gets 404.
 
 ### Import from another tool
 
-A token with `tasks:write` and `tasks:import` (**Import mode** in **Settings → API & MCP**)
+A token with `tasks:write` and `tasks:import` (**Import mode** in **Settings → Integrations → Tokens**)
 copies tasks from another tool, such as Plane, Jira or a tool of your own, as the built-in
 importers do:
 
@@ -1193,8 +1212,21 @@ web page for people; `POST …/rows` writes every property).
 
 ### Chat
 
-Chat is read-only and shows only the conversations that the token's creator can see. A bot that
-writes uses a [chat webhook](chat-webhooks.md).
+Chat shows conversations that the token owner can see. An administrator can grant
+**Chat → Write** when creating a token for an agent in **Settings → Integrations → Agents**.
+Existing tokens keep their scopes. Personal tokens, integrations and MCP cannot send messages.
+
+`POST /workspaces/{workspace_id}/chat/conversations/{conversation_id}/messages` requires
+`chat:write`. Send a message to an open channel or DM the agent has joined. Supply a
+unique `nonce` of 1–64 bytes per agent and conversation. Reuse it for retries to get
+the same message. For a thread reply, add `thread_root_id` from that conversation.
+
+```json
+{"body":"I picked up the task.","nonce":"assignment-42"}
+```
+
+A successful request returns the message with the agent as its author and status 200.
+For a bot limited to one channel, see [chat webhooks](chat-webhooks.md).
 
 `GET /workspaces/{workspace_id}/chat/conversations`. Scope: `chat:read`. Every visible
 conversation, on one page. Item: `{id, kind, name, topic, category_id, position, member_ids,
@@ -1222,8 +1254,8 @@ curl -sS "$ORBIT_WS/chat/search?q=deploy" -H "Authorization: Bearer $ORBIT_TOKEN
 `GET /workspaces/{workspace_id}/search?q&section&utc_offset` searches tasks, docs, chat, mail and
 people at once, as `⌘K` does in the web app, best match first. Each section needs its read scope:
 tasks and people `tasks:read` (tasks of the approved projects only; projects and pull requests
-also need a token for all projects), docs `docs:read`, chat `chat:read`, mail `mail:read`. A
-service account searches tasks and people only. A token with none of these scopes gets `403`.
+also need a token for all projects), docs `docs:read`, chat `chat:read`, mail `mail:read`. An
+integration searches tasks and people only. A token with none of these scopes gets `403`.
 
 - `q` (up to 200 characters): the words to find. The last word matches as a prefix, and
   `"quoted phrases"` match exactly. Orbit tries every word first, then any word, then words with
@@ -1304,7 +1336,7 @@ curl -sS -X POST "$ORBIT_WS/mail/drafts/$DRAFT/send" -H "Authorization: Bearer $
 
 ### Notifications, saved views and files
 
-These act as the token's creator, so a service-account token gets `403
+These act as the token's creator, so an integration token gets `403
 workspace_action_forbidden` for notifications and views, and for file uploads and deletes (it can
 list and download task files).
 
@@ -1404,19 +1436,24 @@ export is `ready`.
 
 ### Webhooks
 
-The workspace's outgoing webhooks, as in **Settings → Webhooks**. Scope: `webhooks:manage`, on a
+See [Agents & integrations](apps.md) for incoming alerts and agent subscriptions.
+
+The workspace's outgoing webhooks, as in **Settings → Integrations → Webhooks**. Scope: `webhooks:manage`, on a
 personal token whose creator is a workspace owner or administrator when the call runs (`403
 webhook_manager_required` otherwise). These endpoints run the web app's handlers, so their errors
 use its codes: `422 validation_failed` names the invalid field in `detail` (`name`, `url`,
-`event_types`, `project_ids`), and `404 webhook_not_found` covers an unknown webhook or delivery. The
+`event_types`, `project_ids`, `agent_id`), and `404 webhook_not_found` covers an unknown webhook or delivery. The
 events, their payloads and how to verify the signature are in [Outgoing webhooks](webhooks.md).
 
 - `GET /workspaces/{workspace_id}/webhooks` lists the subscriptions, oldest first.
 - `POST /workspaces/{workspace_id}/webhooks` creates one. Body: `name` (1 to 100 characters),
-  `url` (a public `https` URL; addresses of private networks are refused), `event_types` (at
-  least one of `task.created`, `task.updated`, `task.deleted`), `project_ids` (1 to 200 live
-  projects of the workspace) and `enabled` (default `true`). Answers `201` with the subscription
-  and its `signing_secret` (`whsec_…`), which Orbit shows only this once.
+  `url` (a public HTTPS URL), `project_ids` (1 to 200 live projects), `event_types` and
+  optional `enabled` (default `true`). Orbit returns `201` with the subscription and its
+  one-time `signing_secret` (`whsec_…`).
+  - For task events, omit `agent_id`. Select one or more of `task.created`, `task.updated` and `task.deleted`.
+  - For [agent events](apps.md#receive-work-as-an-agent), set `agent_id` to the agent's user ID.
+    Select only `agent.*` event types. The agent must have access to every selected project.
+    Chat events depend on conversation membership. The project list filters task events only.
 - `GET /workspaces/{workspace_id}/webhooks/{webhook_id}` returns one subscription.
 - `PATCH /workspaces/{workspace_id}/webhooks/{webhook_id}` changes it. A missing field keeps its
   value. Turning it off cancels its pending deliveries.

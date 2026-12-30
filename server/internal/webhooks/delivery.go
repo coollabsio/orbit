@@ -23,6 +23,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/coollabsio/orbit/server/internal/access"
 	"github.com/coollabsio/orbit/server/internal/linkpreview"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/files"
@@ -151,17 +152,19 @@ func (d *Deliverer) Deliver(ctx context.Context, job jobs.JobContext) error {
 		state, body, eventID, eventType, subscriptionID, url string
 		currentJob                                           *string
 		signingSecret                                        []byte
-		enabled, workspaceLive, projectLive                  int64
+		enabled, workspaceLive, projectLive, agentSuspended  int64
 	)
 	err := d.database.Pool().QueryRowContext(ctx, "SELECT d.state, d.job_id, d.body, d.event_id, d.event_type, "+
 		"d.subscription_id, s.url, s.signing_secret, s.enabled, "+
 		"(SELECT COUNT(*) FROM workspaces w WHERE w.id = d.workspace_id AND w.deleted_at IS NULL) AS workspace_live, "+
+		"CASE WHEN d.event_type IN ('agent.dm','agent.chat_mention') THEN (SELECT COUNT(*) FROM chat_members m JOIN chat_messages msg ON msg.conversation_id=m.conversation_id WHERE m.conversation_id=d.project_id AND m.user_id=s.agent_id AND m.workspace_id=d.workspace_id AND msg.id=d.resource_id AND msg.deleted_at IS NULL) ELSE "+
 		"(SELECT COUNT(*) FROM projects p JOIN webhook_subscription_projects sp "+
 		"ON sp.project_id = p.id AND sp.subscription_id = d.subscription_id "+
-		"WHERE p.id = d.project_id AND p.deleted_at IS NULL) AS project_live "+
+		"WHERE p.id = d.project_id AND p.deleted_at IS NULL AND (s.agent_id IS NULL OR "+access.UserSeesProjectSQL("p.id", "s.agent_id")+")) END AS project_live, "+
+		"(SELECT COUNT(*) FROM users u WHERE u.id = s.agent_id AND u.suspended_at IS NOT NULL) AS agent_suspended "+
 		"FROM webhook_deliveries d JOIN webhook_subscriptions s ON s.id = d.subscription_id WHERE d.id = $1",
 		deliveryID).Scan(&state, &currentJob, &body, &eventID, &eventType, &subscriptionID, &url, &signingSecret,
-		&enabled, &workspaceLive, &projectLive)
+		&enabled, &workspaceLive, &projectLive, &agentSuspended)
 	if errors.Is(err, sql.ErrNoRows) {
 		// The subscription was deleted with its deliveries.
 		return nil
@@ -178,7 +181,7 @@ func (d *Deliverer) Deliver(ctx context.Context, job jobs.JobContext) error {
 		return jobs.Permanent("invalid webhook identifier")
 	}
 	now := timestamp.Now()
-	if enabled == 0 || workspaceLive == 0 || projectLive == 0 {
+	if enabled == 0 || workspaceLive == 0 || projectLive == 0 || agentSuspended != 0 {
 		if _, err := d.database.Pool().ExecContext(ctx, "UPDATE webhook_deliveries SET state = 'cancelled', "+
 			"updated_at = $1 WHERE id = $2 AND state = 'pending' AND job_id = $3", now, deliveryID, jobID); err != nil {
 			return retryable(err)
