@@ -27,11 +27,25 @@ function renderPage(role: 'owner' | 'admin' | 'member') {
   return { workspace, view: render(<QueryClientProvider client={client}><WorkspaceContext.Provider value={{ workspace, workspaces: [workspace], selectWorkspace: () => {} }}><ExportPage /></WorkspaceContext.Provider></QueryClientProvider>) }
 }
 
-test('members cannot export the workspace', () => {
-  globalThis.fetch = mock(() => Promise.reject(new Error('must not fetch'))) as unknown as typeof fetch
+test('members can start and download only personal exports', async () => {
+  const requests: string[] = []
+  let items: WorkspaceExport[] = []
+  globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init)
+    requests.push(request.method + new URL(request.url).search)
+    if (request.method === 'POST') {
+      items = [{ ...READY, mode: 'personal' }]
+      return Response.json(items[0], { status: 202 })
+    }
+    return Response.json({ items })
+  }) as unknown as typeof fetch
   const { view } = renderPage('member')
-  expect(view.getByText('Only workspace owners and administrators can export the workspace.')).toBeTruthy()
-  expect(globalThis.fetch).not.toHaveBeenCalled()
+  await view.findByText('No exports yet.')
+  await userEvent.click(view.getByRole('button', { name: 'Start personal export' }))
+  const link = await view.findByRole('link', { name: /^Download export from/ })
+  expect(link.getAttribute('href')).toEndWith('/download?mode=personal')
+  expect(requests).toContain('POST?mode=personal')
+  expect(requests.every(request => request.endsWith('?mode=personal'))).toBe(true)
 })
 
 test('an admin starts an export, sees it being prepared and downloads it when ready', async () => {
@@ -61,3 +75,13 @@ test('an admin starts an export, sees it being prepared and downloads it when re
   expect(view.getByText(/^2.0 KB · Deleted on/)).toBeTruthy()
   expect(view.getByRole('button', { name: 'Start export' }).hasAttribute('disabled')).toBe(false)
 }, 10000)
+
+test('a server that ignores personal mode cannot offer a workspace ZIP as a personal download', async () => {
+  globalThis.fetch = mock(async () => Response.json({ items: [READY] })) as unknown as typeof fetch
+  const { view } = renderPage('admin')
+  await view.findByRole('link', { name: /^Download export from/ })
+  await userEvent.click(view.getByRole('button', { name: 'Switch to personal export' }))
+  await view.findByRole('alert')
+  expect(view.queryByRole('link', { name: /^Download export from/ })).toBeNull()
+  expect(view.getByRole('button', { name: 'Start personal export' }).hasAttribute('disabled')).toBe(true)
+})

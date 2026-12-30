@@ -21,7 +21,6 @@ RUN bun run build
 FROM --platform=$BUILDPLATFORM golang:1.27.3-alpine3.23 AS server
 WORKDIR /src
 COPY go.mod go.sum ./
-COPY server/third_party/ server/third_party/
 RUN go mod download
 COPY server/ server/
 # The files that the Go packages outside server/ embed.

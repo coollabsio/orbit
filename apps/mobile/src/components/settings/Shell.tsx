@@ -50,7 +50,7 @@ export const WORKSPACE_NAV: readonly SettingsNavItem[] = [
   { href: '/settings/tokens', label: 'Tokens', icon: 'key' },
   { href: '/settings/webhooks', label: 'Webhooks', icon: 'global', permission: 'integrations.manage' },
   { href: '/settings/import', label: 'Import', icon: 'import' },
-  { href: '/settings/export', label: 'Export', icon: 'documentDownload', permission: 'workspace.export' },
+  { href: '/settings/export', label: 'Export', icon: 'documentDownload', permission: ['workspace.export', 'workspace.export_personal'] },
   { href: '/settings/danger-zone', label: 'Danger zone', icon: 'danger', permission: 'workspace.delete' },
 ]
 

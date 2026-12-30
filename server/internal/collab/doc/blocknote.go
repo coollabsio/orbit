@@ -26,9 +26,9 @@ import (
 )
 
 // NewDoc is a document configured like the browser's (ygo offsets are always UTF-16 code
-// units). clientID 0 picks a random one.
+// units). clientID 0 picks a random one of 53 bits, as yrs draws them.
 func NewDoc(clientID uint64) *ygo.Doc {
-	return ygo.NewDocWithOptions(ygo.Options{ClientID: clientID})
+	return ygo.NewDocWithOptions(ygo.Options{ClientID: clientID, ClientIDBits: 53})
 }
 
 // fromY is the JSON of a Y value; integral numbers become JSON integers

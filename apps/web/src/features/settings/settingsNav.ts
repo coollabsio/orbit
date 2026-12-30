@@ -65,7 +65,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
       { to: '/settings/webhooks', label: 'Webhooks', icon: Global, permission: 'integrations.manage' },
       { to: '/settings/custom-pages', label: 'Custom pages', icon: Monitor, permission: 'workspace.update' },
       { to: '/settings/import', label: 'Import', icon: Import },
-      { to: '/settings/export', label: 'Export', icon: DocumentDownload, permission: 'workspace.export' },
+      { to: '/settings/export', label: 'Export', icon: DocumentDownload, permission: ['workspace.export', 'workspace.export_personal'] },
       { to: '/settings/danger-zone', label: 'Danger zone', icon: TriangleAlert, permission: 'workspace.delete' },
     ] }],
   },

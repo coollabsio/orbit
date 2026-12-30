@@ -7497,6 +7497,10 @@ export type OrbitImportTree = {
      * The sidebar's custom pages (full exports only). Absent in a tree stored before them.
      */
     custom_page_count: number;
+    legacy_databases?: number;
+    missing_members?: Array<string>;
+    oversized_files?: number;
+    trashed_tasks?: number;
     /**
      * Private pages of the member who made the export.
      */
@@ -43672,7 +43676,9 @@ export type ListWorkspaceExportsData = {
     path: {
         workspace_id: string;
     };
-    query?: never;
+    query?: {
+        mode?: 'full' | 'personal';
+    };
     url: '/api/v1/workspaces/{workspace_id}/exports';
 };
 
@@ -43730,7 +43736,9 @@ export type CreateWorkspaceExportData = {
     path: {
         workspace_id: string;
     };
-    query?: never;
+    query?: {
+        mode?: 'full' | 'personal';
+    };
     url: '/api/v1/workspaces/{workspace_id}/exports';
 };
 
@@ -43789,7 +43797,9 @@ export type DownloadWorkspaceExportData = {
         workspace_id: string;
         export_id: string;
     };
-    query?: never;
+    query?: {
+        mode?: 'full' | 'personal';
+    };
     url: '/api/v1/workspaces/{workspace_id}/exports/{export_id}/download';
 };
 

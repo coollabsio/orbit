@@ -14,11 +14,9 @@ import (
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
 
-// orbitImportMaxArchiveBytes is the largest archive downloaded or uploaded.
-const orbitImportMaxArchiveBytes uint64 = 5 * 1024 * 1024 * 1024
-
 func init() {
 	register(func(m *Mount) error {
+		orbitImportMaxArchiveBytes := max(orbitimport.MaxArchiveBytes, m.Config.Uploads.MaxRequestBytes)
 		var appKey *[32]byte
 		if m.Config.AppKey != nil {
 			appKey = (*[32]byte)(m.Config.AppKey)
