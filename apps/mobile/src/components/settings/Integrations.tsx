@@ -22,7 +22,7 @@ import { Button, IconButton, Input, Text } from '../../ui'
 import { CreateTokenDialog } from './CreateTokenDialog'
 import { Note, Select, SettingsCard, SettingsRow, SmallOutlineButton } from './Shell'
 
-export function Integrations({ onCreated }: { onCreated: (token: string) => void }) {
+export function Integrations({ canCreateToken, onCreated }: { canCreateToken: boolean; onCreated: (token: string) => void }) {
   const { client, workspaceId } = useOrbit()
   const api = workspaceApps(client, workspaceId)
   const apps = useQuery(api)
@@ -41,7 +41,7 @@ export function Integrations({ onCreated }: { onCreated: (token: string) => void
         onPress: () => setExpanded(expanded === selected.id ? '' : selected.id),
       })
     }
-    actions.push({ label: 'Create token', icon: 'key', onPress: () => setTokenFor(selected.name) })
+    if (canCreateToken) actions.push({ label: 'Create token', icon: 'key', onPress: () => setTokenFor(selected.name) })
   }
   const create = useMutation({
     mutationFn: () => api.command('create', name.trim()),
@@ -83,7 +83,7 @@ export function Integrations({ onCreated }: { onCreated: (token: string) => void
               <Text>{app.name}</Text>
               <Note>{app.group}</Note>
             </View>
-            <IconButton icon="more" label={`Actions for ${app.name}`} onPress={() => setSelected(app)} />
+            {app.group !== 'Built-in' || canCreateToken ? <IconButton icon="more" label={`Actions for ${app.name}`} onPress={() => setSelected(app)} /> : null}
           </SettingsRow>
           {apps.data && expanded === app.id && app.group !== 'Built-in' && <Incoming app={app} data={apps.data} refresh={apps.refetch} />}
         </View>

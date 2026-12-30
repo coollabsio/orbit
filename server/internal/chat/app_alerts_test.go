@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/coollabsio/orbit/server/internal/apitokens"
+	"github.com/coollabsio/orbit/server/internal/chat"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 	"github.com/coollabsio/orbit/server/internal/tasks"
@@ -22,6 +23,10 @@ func TestAppAlertDecision(t *testing.T) {
 		member := w.join("member", "member")
 		channel := owner.channel("alerts", "public", member)
 		member.must(403, "GET", "/apps", nil)
+		pushes := 0
+		previous := chat.PushChatMessage
+		chat.PushChatMessage = func(*db.Database, *chat.MessageRecord) { pushes++ }
+		t.Cleanup(func() { chat.PushChatMessage = previous })
 		project, err := tasks.NewStore(database).CreateProject(context.Background(), w.workspace, owner.id, "Errors", "ERR", "#123456", true, "test", timestamp.Now())
 		if err != nil {
 			t.Fatal(err)
@@ -59,6 +64,7 @@ func TestAppAlertDecision(t *testing.T) {
 		raw := `{"event":"issue.new","issue":{"title":"Bad image","id":123,"url":"https://example.com/error"}}`
 		secret := hook["secret"].(string)
 		send("bad", raw, 403)
+		send(secret, raw+strings.Repeat(" ", 65536), 413)
 		command("pause", 200)
 		send(secret, raw, 404)
 		command("resume", 200)
@@ -77,6 +83,10 @@ func TestAppAlertDecision(t *testing.T) {
 		var occurrences int
 		if err = database.Pool().QueryRow("SELECT occurrences FROM app_alerts WHERE hook_id=$1", hook["id"]).Scan(&occurrences); err != nil || occurrences != 2 {
 			t.Fatalf("expected two distinct deliveries after sample capture, got %d: %v", occurrences, err)
+		}
+		// The new alert message notifies once; an occurrence update rewrites it in silence.
+		if pushes != 1 {
+			t.Fatalf("pushes: got %d want 1", pushes)
 		}
 		var message string
 		if err = database.Pool().QueryRow("SELECT message_id FROM app_alerts WHERE hook_id=$1", hook["id"]).Scan(&message); err != nil {

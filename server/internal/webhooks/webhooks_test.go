@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -729,12 +730,141 @@ func TestAgentSubscriptions(t *testing.T) {
 		if len(receiver.bodies) != 3 || strings.Contains(receiver.bodies[2], "private message") {
 			t.Fatal("unexpected DM delivery")
 		}
+		// An import assigns and unassigns without an agent signal.
+		importer := store.WithImport()
+		imported, err := importer.ImportTask(ctx, id.New(), workspace, f.ownerID, tasks.CreateTask{ProjectID: id.MustParse(f.projectID), StatusID: id.MustParse(f.statusID), Title: "imported", Priority: "none", AssigneeIDs: []id.ID{agent}}, tasks.ImportedTask{}, "test", timestamp.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = importer.UpdateTask(ctx, workspace, f.ownerID, tasks.TaskUpdate{ID: imported.ID, ExpectedVersion: imported.Version, Changes: tasks.TaskChanges{AssigneeIDs: &[]id.ID{}}}, "test", timestamp.Now()); err != nil {
+			t.Fatal(err)
+		}
 		var got []string
 		for _, d := range f.deliveries() {
 			got = append(got, d.eventType)
 		}
 		if strings.Join(got, ",") != "agent.assigned,agent.comment,agent.mentioned,agent.unassigned,agent.assigned,agent.chat_mention,agent.dm" {
 			t.Fatalf("events: %v", got)
+		}
+	})
+}
+
+func TestForwardSignalsAgentInDm(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database, true)
+		previous := hooks.CaptureAgentEvent
+		hooks.CaptureAgentEvent = webhooks.CaptureAgentEvent
+		t.Cleanup(func() { hooks.CaptureAgentEvent = previous })
+		workspace := id.MustParse(f.workspaceID)
+		agent := testdb.User(t, database, "agent@example.com")
+		testdb.Member(t, database, workspace, agent, "member")
+		if _, err := database.Pool().Exec("UPDATE users SET agent=1 WHERE id=$1", agent); err != nil {
+			t.Fatal(err)
+		}
+		f.createWebhook(map[string]any{"name": "Agent", "url": newReceiver(t, 204).URL, "project_ids": []string{f.projectID}, "agent_id": agent, "event_types": []string{"agent.dm", "agent.chat_mention"}})
+		chatStore := chat.NewStore(database)
+		ctx := context.Background()
+		general := id.MustParse(f.scalar("SELECT id FROM chat_conversations WHERE workspace_id=$1 AND is_default=1", workspace))
+		source, err := chatStore.SendMessage(ctx, workspace, f.ownerID, chat.SendInput{ConversationID: general, Body: "hello", Nonce: "source"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		dm, err := chatStore.OpenDm(ctx, workspace, f.ownerID, []id.ID{agent})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A failed forward and a forward into a channel queue nothing.
+		if _, err = chatStore.ForwardMessage(ctx, workspace, f.ownerID, chat.ForwardInput{MessageID: id.New(), ConversationID: dm.Value.ID, Nonce: "missing"}); !errors.Is(err, chat.ErrNotFound) {
+			t.Fatalf("missing forward: %v", err)
+		}
+		if _, err = chatStore.ForwardMessage(ctx, workspace, f.ownerID, chat.ForwardInput{MessageID: source.Value.ID, ConversationID: general, Nonce: "channel"}); err != nil {
+			t.Fatal(err)
+		}
+		if n := len(f.deliveries()); n != 0 {
+			t.Fatalf("deliveries before the DM forward: %d", n)
+		}
+		forwarded, err := chatStore.ForwardMessage(ctx, workspace, f.ownerID, chat.ForwardInput{MessageID: source.Value.ID, ConversationID: dm.Value.ID, Nonce: "dm"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.scalar("SELECT event_type || ' ' || resource_id FROM webhook_deliveries"); got != "agent.dm "+forwarded.Value.ID.String() {
+			t.Fatalf("delivery: %s", got)
+		}
+	})
+}
+
+// An agent subscription whose agent lost access can be paused, not changed or turned on; pausing cancels its
+// pending deliveries.
+func TestPauseIneligibleAgentSubscription(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database, true)
+		previous := hooks.CaptureAgentEvent
+		hooks.CaptureAgentEvent = webhooks.CaptureAgentEvent
+		t.Cleanup(func() { hooks.CaptureAgentEvent = previous })
+		agent := testdb.User(t, database, "agent@example.com")
+		testdb.Member(t, database, id.MustParse(f.workspaceID), agent, "member")
+		if _, err := database.Pool().Exec("UPDATE users SET agent=1 WHERE id=$1", agent); err != nil {
+			t.Fatal(err)
+		}
+		webhook := f.createWebhook(map[string]any{"name": "Agent", "url": newReceiver(t).URL, "project_ids": []string{f.projectID}, "agent_id": agent, "event_types": []string{"agent.assigned"}})
+		f.must(201, "POST", "/tasks", map[string]any{"title": "work", "project_id": f.projectID, "status_id": f.statusID, "assignee_ids": []string{agent.String()}})
+		if _, err := database.Pool().Exec("UPDATE users SET agent=0 WHERE id=$1", agent); err != nil {
+			t.Fatal(err)
+		}
+		path := "/webhooks/" + webhook["id"].(string)
+		f.must(422, "PATCH", path, map[string]any{"name": "Renamed"})
+		f.must(200, "PATCH", path, map[string]any{"enabled": false})
+		f.must(422, "PATCH", path, map[string]any{"enabled": true})
+		if got := f.deliveries(); len(got) != 1 || got[0].state != "cancelled" {
+			t.Fatalf("deliveries: %+v", got)
+		}
+	})
+}
+
+// A suspended agent gets no new signals, and its queued ones are cancelled.
+func TestSuspendedAgentsGetNoSignals(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database, true)
+		previous := hooks.CaptureAgentEvent
+		hooks.CaptureAgentEvent = webhooks.CaptureAgentEvent
+		t.Cleanup(func() { hooks.CaptureAgentEvent = previous })
+		ctx := context.Background()
+		workspace := id.MustParse(f.workspaceID)
+		agent := testdb.User(t, database, "agent@example.com")
+		testdb.Member(t, database, workspace, agent, "member")
+		if _, err := database.Pool().Exec("UPDATE users SET agent=1 WHERE id=$1", agent); err != nil {
+			t.Fatal(err)
+		}
+		receiver := newReceiver(t)
+		f.createWebhook(map[string]any{"name": "Agent", "url": receiver.URL, "project_ids": []string{f.projectID}, "agent_id": agent, "event_types": []string{"agent.assigned", "agent.comment", "agent.dm"}})
+		task := f.must(201, "POST", "/tasks", map[string]any{"title": "task", "project_id": f.projectID, "status_id": f.statusID, "assignee_ids": []string{agent.String()}})
+		chatStore := chat.NewStore(database)
+		dm, err := chatStore.OpenDm(ctx, workspace, f.ownerID, []id.ID{agent})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = chatStore.SendMessage(ctx, workspace, f.ownerID, chat.SendInput{ConversationID: dm.Value.ID, Body: "queued", Nonce: "queued"}); err != nil {
+			t.Fatal(err)
+		}
+		queued := f.scalar("SELECT id FROM webhook_deliveries WHERE event_type='agent.dm'")
+		if _, err = database.Pool().Exec("UPDATE users SET suspended_at=$1 WHERE id=$2", timestamp.Now(), agent); err != nil {
+			t.Fatal(err)
+		}
+		if err = f.deliver(webhooks.NewDeliverer(database, appKey, true), queued, 1, 8); err != nil {
+			t.Fatal(err)
+		}
+		if row := f.deliveryRow(queued); row != "cancelled 0 - -" || len(receiver.requests) != 0 {
+			t.Fatalf("suspended agent delivery: %s, %d requests", row, len(receiver.requests))
+		}
+		if _, err = chatStore.SendMessage(ctx, workspace, f.ownerID, chat.SendInput{ConversationID: dm.Value.ID, Body: "after", Nonce: "after"}); err != nil {
+			t.Fatal(err)
+		}
+		taskID := id.MustParse(task["id"].(string))
+		if _, err = tasks.NewStore(database).CreateComment(ctx, workspace, taskID, f.ownerID, nil, tasks.MarkdownContent("hello", nil), "test", timestamp.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if n := len(f.deliveries()); n != 2 {
+			t.Fatalf("suspended agent got new deliveries: %d", n)
 		}
 	})
 }

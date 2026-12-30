@@ -23,13 +23,16 @@ const (
 	directMessage EventType = "agent.dm"
 )
 
-func (k *call) checkAgent(tx *sql.Tx, agent *id.ID, input newSubscription) error {
+// checkAgent checks that only an agent subscription has agent events. With eligible, it also checks that the agent
+// is an active member who can read every project; turning a subscription off skips that, so a manager can pause one
+// whose agent lost access.
+func (k *call) checkAgent(tx *sql.Tx, agent *id.ID, input newSubscription, eligible bool) error {
 	for _, event := range input.eventTypes {
 		if strings.HasPrefix(string(event), "agent.") != (agent != nil) {
 			return httpx.Validation("event_types")
 		}
 	}
-	if agent == nil {
+	if agent == nil || !eligible {
 		return nil
 	}
 	var ok db.Flag
@@ -49,7 +52,7 @@ func (k *call) checkAgent(tx *sql.Tx, agent *id.ID, input newSubscription) error
 }
 
 func captureAssignment(ctx context.Context, tx *sql.Tx, event hooks.TaskEvent) error {
-	if event.Action != "task.created" && event.Action != "task.updated" {
+	if event.Importing || event.Action != "task.created" && event.Action != "task.updated" {
 		return nil
 	}
 	signal := hooks.AgentEvent{WorkspaceID: event.WorkspaceID, TaskID: event.TaskID, ResourceID: event.TaskID, ActorID: event.ActorID, Now: event.Now, Kind: string(assigned)}
@@ -92,9 +95,9 @@ func CaptureAgentEvent(ctx context.Context, tx *sql.Tx, e hooks.AgentEvent) erro
 	var rows *sql.Rows
 	var err error
 	if chat {
-		rows, err = tx.QueryContext(ctx, "SELECT s.id,s.agent_id,s.event_types,m.conversation_id,0 FROM webhook_subscriptions s JOIN chat_members m ON m.user_id=s.agent_id AND m.workspace_id=s.workspace_id WHERE s.workspace_id=$1 AND s.enabled=1 AND m.conversation_id=$2", e.WorkspaceID, e.ConversationID)
+		rows, err = tx.QueryContext(ctx, "SELECT s.id,s.agent_id,s.event_types,m.conversation_id,0 FROM webhook_subscriptions s JOIN users au ON au.id=s.agent_id AND au.suspended_at IS NULL JOIN chat_members m ON m.user_id=s.agent_id AND m.workspace_id=s.workspace_id WHERE s.workspace_id=$1 AND s.enabled=1 AND m.conversation_id=$2", e.WorkspaceID, e.ConversationID)
 	} else {
-		rows, err = tx.QueryContext(ctx, "SELECT s.id,s.agent_id,s.event_types,t.project_id,CASE WHEN a.user_id IS NULL THEN 0 ELSE 1 END FROM webhook_subscriptions s JOIN webhook_subscription_projects p ON p.subscription_id=s.id JOIN tasks t ON t.project_id=p.project_id LEFT JOIN task_assignees a ON a.task_id=t.id AND a.user_id=s.agent_id WHERE s.workspace_id=$1 AND t.id=$2 AND s.enabled=1 AND s.agent_id IS NOT NULL AND "+access.UserSeesProjectSQL("t.project_id", "s.agent_id"), e.WorkspaceID, e.TaskID)
+		rows, err = tx.QueryContext(ctx, "SELECT s.id,s.agent_id,s.event_types,t.project_id,CASE WHEN a.user_id IS NULL THEN 0 ELSE 1 END FROM webhook_subscriptions s JOIN users au ON au.id=s.agent_id AND au.suspended_at IS NULL JOIN webhook_subscription_projects p ON p.subscription_id=s.id JOIN tasks t ON t.project_id=p.project_id LEFT JOIN task_assignees a ON a.task_id=t.id AND a.user_id=s.agent_id WHERE s.workspace_id=$1 AND t.id=$2 AND s.enabled=1 AND s.agent_id IS NOT NULL AND "+access.UserSeesProjectSQL("t.project_id", "s.agent_id"), e.WorkspaceID, e.TaskID)
 	}
 	if err != nil {
 		return err

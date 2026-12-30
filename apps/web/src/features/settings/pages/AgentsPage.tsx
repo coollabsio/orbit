@@ -35,11 +35,16 @@ const LIMITS = { name: 100, title: 80, bio: 500 }
 
 type Editing = { kind: 'new' } | { kind: 'edit'; agent: User; title: string; bio: string }
 
-/** Workspace settings → Agents: the AI companions that work as members, their profiles and their API tokens. */
+/** Workspace settings → Agents: integrations, and the AI companions that work as members, their profiles and their API tokens. */
 export function AgentsPage() {
   const { workspace } = useWorkspace()
+  const canManageIntegrations = useCan('integrations.manage')
+  const canManageTokens = useCan('api_tokens.manage')
   // a workspace switch keeps this route mounted: the key drops dialogs and tokens of the previous workspace
-  return <WorkspaceAgents key={workspace.id} />
+  return <>
+    {canManageIntegrations && <Integrations key={`integrations-${workspace.id}`} workspaceId={workspace.id} canCreateToken={canManageTokens} />}
+    <WorkspaceAgents key={workspace.id} />
+  </>
 }
 
 function WorkspaceAgents() {
@@ -64,8 +69,7 @@ function WorkspaceAgents() {
     removeMember.mutate({ membershipId: agent.membershipId, version: agent.version })
   }
 
-  return <>
-    {canManageTokens && <Integrations workspaceId={workspace.id} />}
+  return (
     <SettingsCard title="AI agents" description={DESCRIPTION} actions={agents.length > 0 ? newAgent : null} flush>
     {issued ? <div className="m-4 grid gap-2"><p className="m-0 text-xs text-muted-foreground">New token for {issued.agent}</p><IssuedToken key={issued.token} token={issued.token} className="m-0" /></div> : null}
     {agents.length === 0 ? <div className="p-4"><EmptyState size="sm" icon={RobotIcon} title="No agents yet" description="Add an agent for an AI agent or a bot, then create an API token for it." action={newAgent} /></div> : (
@@ -77,7 +81,7 @@ function WorkspaceAgents() {
     {editing ? <AgentDialog key={editing.kind === 'edit' ? editing.agent.id : 'new'} editing={editing} onClose={() => setEditing(null)} /> : null}
     {tokenFor ? <CreateTokenDialog canManage agent={tokenFor} onClose={() => setTokenFor(null)} onCreated={(token) => setIssued({ agent: tokenFor.name, token })} /> : null}
   </SettingsCard>
-  </>
+  )
 }
 
 function AgentRow({ agent, canManageTokens, removing, onEdit, onCreateToken, onRemove }: {
@@ -144,7 +148,8 @@ function AgentDialog({ editing, onClose }: { editing: Editing; onClose: () => vo
     onClose()
   }
 
-  return <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+  // a pending save closes the dialog when it ends: dismissing first would let it close the next editor
+  return <Dialog open onOpenChange={(open) => { if (!open && !save.isPending) onClose() }}>
     <DialogContent className="sm:max-w-lg">
       <DialogHeader>
         <DialogTitle>{editing.kind === 'new' ? 'New agent' : `Edit ${editing.agent.name}`}</DialogTitle>
@@ -167,7 +172,7 @@ function AgentDialog({ editing, onClose }: { editing: Editing; onClose: () => vo
         {save.isError ? <p className="m-0 text-destructive" role="alert">{problemDetail(save.error, 'The agent could not be saved.')}</p> : null}
       </form>
       <DialogFooter>
-        <Button variant="outline" type="button" onClick={onClose}>Cancel</Button>
+        <Button variant="outline" type="button" disabled={save.isPending} onClick={onClose}>Cancel</Button>
         <Button type="submit" form="agent-form" disabled={save.isPending || !name.trim()}>{editing.kind === 'new' ? 'Create agent' : 'Save'}</Button>
       </DialogFooter>
     </DialogContent>

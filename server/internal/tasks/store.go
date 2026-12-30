@@ -143,7 +143,7 @@ func (s *Store) recordWrite(ctx context.Context, tx *sql.Tx, workspaceID, actorI
 	}
 	actor, metadata := s.attribution(actorID, metadata)
 	return audit.Record(ctx, tx, workspaceID, audit.Entry{ActorID: actor, Action: action, Outcome: audit.Success,
-		ResourceType: resourceType, ResourceID: &resourceID, RequestID: requestID, Metadata: metadata, Now: now})
+		ResourceType: resourceType, ResourceID: &resourceID, RequestID: requestID, Metadata: metadata, Now: now, Importing: s.importing})
 }
 
 // grantedProjects is the projects an API token was granted; ok is false without a token grant.

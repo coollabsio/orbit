@@ -14,8 +14,8 @@ export interface SettingsNavItem {
   icon: ComponentType<{ className?: string }>
   end?: boolean
   pages?: SettingsNavItem[]
-  /** Shown only to roles that hold this permission. */
-  permission?: Permission
+  /** Shown only to roles that hold this permission (or one of these permissions). */
+  permission?: Permission | Permission[]
   /** Shown only in Orbit Cloud (billing on). */
   cloud?: boolean
   /** Shown only while Mail is on for the server. */
@@ -59,7 +59,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
       { to: '/settings/mail/me', label: 'Mail preferences', icon: Mail, mail: true },
       { to: '/settings/file-storage', label: 'File storage', icon: CloudConnection },
       { to: '/settings/github', label: 'GitHub', icon: Link2 },
-      { to: '/settings/agents', label: 'Agents', icon: RobotIcon, permission: 'members.manage' },
+      { to: '/settings/agents', label: 'Agents', icon: RobotIcon, permission: ['members.manage', 'integrations.manage'] },
       { to: '/settings/api', label: 'API & MCP', icon: Code },
       { to: '/settings/tokens', label: 'Tokens', icon: Key },
       { to: '/settings/webhooks', label: 'Webhooks', icon: Global, permission: 'integrations.manage' },
@@ -153,7 +153,7 @@ export function useSettingsArea(name: SettingsAreaName, profileOnly = false): Se
   const sections = area.sections
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => (!item.permission || permissions.includes(item.permission)) && (!item.cloud || cloud) && (!item.mail || mail) && (!profileOnly || item.to === '/profile') && (!guest || guestMayOpen(item.to))),
+      items: section.items.filter((item) => (!item.permission || [item.permission].flat().some((permission) => permissions.includes(permission))) && (!item.cloud || cloud) && (!item.mail || mail) && (!profileOnly || item.to === '/profile') && (!guest || guestMayOpen(item.to))),
     }))
     .filter((section) => section.items.length > 0)
   return { ...area, sections }

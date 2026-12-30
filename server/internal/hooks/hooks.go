@@ -29,6 +29,8 @@ type TaskEvent struct {
 	// Metadata is the audit metadata as the caller gave it (a JSON value).
 	Metadata any
 	Now      timestamp.Millis
+	// Importing: the write copies another tool's state, so no agent gets an assignment signal.
+	Importing bool
 }
 
 // CaptureTaskEvent writes the webhook deliveries of a task event, in the audit row's transaction

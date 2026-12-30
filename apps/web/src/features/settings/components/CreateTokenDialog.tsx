@@ -104,7 +104,8 @@ export function CreateTokenDialog({ canManage, integration, agent, onClose, onCr
     ? `The token acts as ${agent.name}: what it does shows as made by the agent. The secret is shown only once.`
     : integration ? 'This token gives the integration access to tasks. Copy the secret when it appears.' : canManage ? 'Create a personal token or an integration token. The secret is shown only once.' : `${kindDescription} Paste it with this workspace's URL in the other instance. The secret is shown only once.`
 
-  return <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+  // A pending creation calls onClose when it ends, so a dialog closed earlier could close the next one: wait for it.
+  return <Dialog open onOpenChange={(open) => { if (!open && !createToken.isPending) onClose() }}>
     <DialogContent className="sm:max-w-2xl">
       <DialogHeader>
         <DialogTitle>{agent ? `Create token for ${agent.name}` : integration ? `Create token for ${integration}` : 'Create API token'}</DialogTitle>
@@ -164,7 +165,7 @@ export function CreateTokenDialog({ canManage, integration, agent, onClose, onCr
         </FieldGrid>
       </form>
       <DialogFooter>
-        <Button variant="outline" type="button" onClick={onClose}>Cancel</Button>
+        <Button variant="outline" type="button" disabled={createToken.isPending} onClick={onClose}>Cancel</Button>
         <Button type="submit" form="api-token-form" disabled={createToken.isPending || !ready}>Create token</Button>
       </DialogFooter>
     </DialogContent>

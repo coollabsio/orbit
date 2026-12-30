@@ -616,6 +616,12 @@ func (s *Store) ForwardMessage(ctx context.Context, workspaceID, actorID id.ID, 
 	if err := copyFiles(ctx, s, tx, source, message); err != nil {
 		return nil, err
 	}
+	// A forward mentions nobody, so only a direct message signals an agent.
+	if a.conversation.Kind == KindDm {
+		if err := hooks.CaptureAgentEvent(ctx, tx, hooks.AgentEvent{Kind: "agent.dm", WorkspaceID: workspaceID, ActorID: &actorID, ResourceID: message.ID, ConversationID: conversationID, Now: now}); err != nil {
+			return nil, err
+		}
+	}
 	e.conversation(conversationID, MessageCreated{Message: *message})
 	e.counted = &conversationID
 	if _, err := tx.ExecContext(ctx,

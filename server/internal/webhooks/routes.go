@@ -308,7 +308,7 @@ func (h *Handlers) Create(c *httpx.Ctx, token *apitokens.Principal) error {
 	if err != nil {
 		return err
 	}
-	if err = k.checkAgent(tx, body.AgentID, input); err != nil {
+	if err = k.checkAgent(tx, body.AgentID, input, true); err != nil {
 		return err
 	}
 	input.agent = body.AgentID
@@ -392,12 +392,12 @@ func (h *Handlers) Update(c *httpx.Ctx, token *apitokens.Principal) error {
 	if err != nil {
 		return err
 	}
-	if err = k.checkAgent(tx, current.AgentID, input); err != nil {
-		return err
-	}
 	input.enabled = current.Enabled
 	if body.Enabled != nil {
 		input.enabled = *body.Enabled
+	}
+	if err = k.checkAgent(tx, current.AgentID, input, input.enabled); err != nil {
+		return err
 	}
 	if err := updateSubscription(k.ctx(), tx, current.ID, input, now); err != nil {
 		return httpx.Internal(err)

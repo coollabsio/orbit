@@ -1,9 +1,9 @@
-import { Integrations } from '../../../components/settings/Integrations'
 import * as Clipboard from 'expo-clipboard'
 import { useState } from 'react'
 import { View } from 'react-native'
 
 import { CreateTokenDialog } from '../../../components/settings/CreateTokenDialog'
+import { Integrations } from '../../../components/settings/Integrations'
 import { ActionSheet, ConfirmDialog, type ConfirmRequest, Dialog, type SheetAction } from '../../../components/settings/Dialog'
 import { Note, SettingsCard, SettingsRow, SettingsShell, WORKSPACE_NAV } from '../../../components/settings/Shell'
 import { agentBody } from '../../../data/agents-api'
@@ -33,6 +33,7 @@ function WorkspaceAgents() {
   const members = useMembers()
   const canManage = workspace.permissions.includes('members.manage')
   const canCreateToken = workspace.permissions.includes('api_tokens.manage')
+  const canManageIntegrations = workspace.permissions.includes('integrations.manage')
   const agents = (members.data ?? []).filter((member) => member.agent).sort((a, b) => a.display_name.localeCompare(b.display_name))
   const { remove } = useMemberWrites()
   const [creating, setCreating] = useState(false)
@@ -42,11 +43,16 @@ function WorkspaceAgents() {
   const [issuedToken, setIssuedToken] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
 
+  const integrations = canManageIntegrations ? <Integrations canCreateToken={canCreateToken} onCreated={setIssuedToken} /> : null
+  const tokenNote = issuedToken ? <IssuedToken key={issuedToken} token={issuedToken} onDismiss={() => setIssuedToken(null)} /> : null
+
   if (!canManage) {
     return (
       <SettingsShell title="Settings" nav={WORKSPACE_NAV}>
+        {integrations}
         <SettingsCard title="AI agents">
           <Note>Only people who manage members can manage agents.</Note>
+          {tokenNote}
         </SettingsCard>
       </SettingsShell>
     )
@@ -74,7 +80,7 @@ function WorkspaceAgents() {
 
   return (
     <SettingsShell title="Settings" nav={WORKSPACE_NAV} onRefresh={() => members.refetch()}>
-      {canCreateToken && <Integrations onCreated={setIssuedToken} />}
+      {integrations}
       <SettingsCard
         title="AI agents"
         description="AI companions that work as members, for example a triage bot or a coding assistant. You can assign, mention and message them. They use API tokens and take no seat."
@@ -91,7 +97,7 @@ function WorkspaceAgents() {
             <IconButton icon="more" label={`Actions for ${agent.display_name}`} onPress={() => setManaging(agent)} />
           </SettingsRow>
         ))}
-        {issuedToken ? <IssuedToken key={issuedToken} token={issuedToken} onDismiss={() => setIssuedToken(null)} /> : null}
+        {tokenNote}
         {remove.isError ? <View className="p-4"><Note error>{errorMessage(remove.error)}</Note></View> : null}
       </SettingsCard>
 

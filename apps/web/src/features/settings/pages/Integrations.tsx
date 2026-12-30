@@ -28,7 +28,7 @@ import { Input } from '@/components/ui/input'
 import { SettingsRow } from '../components/SettingsParts'
 import { CreateTokenDialog, IssuedToken } from '../components/CreateTokenDialog'
 
-export function Integrations({ workspaceId }: { workspaceId: string }) {
+export function Integrations({ workspaceId, canCreateToken }: { workspaceId: string; canCreateToken: boolean }) {
   const api = workspaceApps(apiClient, workspaceId)
   const apps = useQuery(api)
   const [expanded, setExpanded] = useState('')
@@ -91,7 +91,7 @@ export function Integrations({ workspaceId }: { workspaceId: string }) {
       {apps.isPending && <SettingsRow>Loading integrations…</SettingsRow>}
       {apps.isError && <SettingsRow role="alert">Could not load integrations.</SettingsRow>}
       {apps.data?.accounts.length === 0 && !adding && <SettingsRow>No integrations yet.</SettingsRow>}
-      {secret && <IssuedToken token={secret} />}
+      {secret && <IssuedToken key={secret} token={secret} />}
       <div className="divide-y">
         {apps.data?.accounts.map((app) => (
           <div key={app.id}>
@@ -100,19 +100,21 @@ export function Integrations({ workspaceId }: { workspaceId: string }) {
                 <div className="truncate font-medium">{app.name}</div>
                 <div className="text-xs text-muted-foreground">{app.group}</div>
               </div>
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${app.name}`} />}>
-                  <MoreH />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-auto min-w-40">
-                  {app.group !== 'Built-in' && (
-                    <DropdownMenuItem onClick={() => setExpanded(expanded === app.id ? '' : app.id)}>
-                      {expanded === app.id ? 'Close' : 'Manage'}
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem onClick={() => setTokenFor(app.name)}>Create token</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              {(app.group !== 'Built-in' || canCreateToken) && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${app.name}`} />}>
+                    <MoreH />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-auto min-w-40">
+                    {app.group !== 'Built-in' && (
+                      <DropdownMenuItem onClick={() => setExpanded(expanded === app.id ? '' : app.id)}>
+                        {expanded === app.id ? 'Close' : 'Manage'}
+                      </DropdownMenuItem>
+                    )}
+                    {canCreateToken && <DropdownMenuItem onClick={() => setTokenFor(app.name)}>Create token</DropdownMenuItem>}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
             </SettingsRow>
             {apps.data && expanded === app.id && app.group !== 'Built-in' && <Incoming app={app} data={apps.data} refresh={apps.refetch} />}
           </div>

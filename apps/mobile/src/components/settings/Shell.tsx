@@ -14,8 +14,8 @@ export interface SettingsNavItem {
   href: Href & string
   label: string
   icon: IconName
-  /** Shown only to roles that hold this permission. */
-  permission?: Permission
+  /** Shown only to roles that hold this permission (or one of these permissions). */
+  permission?: Permission | Permission[]
   /** Shown only in Orbit Cloud (billing on), and never on iOS: App Store guideline 3.1.1 refuses links to purchases outside the app. */
   cloud?: boolean
   /** Shown only while Mail is on for the server (Admin → Mail). */
@@ -45,7 +45,7 @@ export const WORKSPACE_NAV: readonly SettingsNavItem[] = [
   { href: '/settings/mail/me', label: 'Mail preferences', icon: 'mail', mail: true },
   { href: '/settings/file-storage', label: 'File storage', icon: 'cloudConnection' },
   { href: '/settings/github', label: 'GitHub', icon: 'link2' },
-  { href: '/settings/agents', label: 'Agents', icon: 'cpu', permission: 'members.manage' },
+  { href: '/settings/agents', label: 'Agents', icon: 'cpu', permission: ['members.manage', 'integrations.manage'] },
   { href: '/settings/api', label: 'API & MCP', icon: 'code' },
   { href: '/settings/tokens', label: 'Tokens', icon: 'key' },
   { href: '/settings/webhooks', label: 'Webhooks', icon: 'global', permission: 'integrations.manage' },
@@ -59,7 +59,7 @@ export const WORKSPACE_NAV: readonly SettingsNavItem[] = [
  * ones only while Mail is on, and for a guest only its own settings (`guestMayOpen`).
  */
 export function allowedNav<T extends SettingsNavItem>(nav: readonly T[], permissions: readonly Permission[], cloud: boolean, mail: boolean, guest = false): T[] {
-  return nav.filter((item) => (!item.permission || permissions.includes(item.permission)) && (!item.cloud || (cloud && Platform.OS !== 'ios')) && (!item.mail || mail) && (!guest || guestMayOpen(item.href)))
+  return nav.filter((item) => (!item.permission || [item.permission].flat().some((permission) => permissions.includes(permission))) && (!item.cloud || (cloud && Platform.OS !== 'ios')) && (!item.mail || mail) && (!guest || guestMayOpen(item.href)))
 }
 
 export const ACCOUNT_NAV: readonly SettingsNavItem[] = [

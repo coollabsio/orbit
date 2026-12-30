@@ -168,8 +168,11 @@ func (h *routes) receiveApp(c *httpx.Ctx) error {
 		return err
 	}
 	raw, err := io.ReadAll(io.LimitReader(c.R.Body, 65537))
-	if err != nil || len(raw) > 65536 {
+	if err != nil {
 		return httpx.Validation("payload")
+	}
+	if len(raw) > 65536 {
+		return httpx.TooLarge()
 	}
 	var workspace id.ID
 	var sealed []byte
@@ -199,6 +202,8 @@ func (h *routes) receiveApp(c *httpx.Ctx) error {
 		return httpx.Validation("payload")
 	}
 	digest := sha256.Sum256(raw)
+	// Only a new alert message notifies. An occurrence update rewrites a known message and stays silent.
+	var created *MessageRecord
 	_, _, err = publish(c.Context(), h, workspace, key, func(ctx context.Context) (*Written[MessageRecord], error) {
 		tx, err := h.store.db.WorkspaceTransaction(ctx, workspace.String())
 		if err != nil {
@@ -322,10 +327,17 @@ func (h *routes) receiveApp(c *httpx.Ctx) error {
 		}
 		events := &events{counted: &hook.ConversationID}
 		events.conversation(hook.ConversationID, MessageCreated{Message: *message})
-		return finish(ctx, tx, events, *message)
+		written, err := finish(ctx, tx, events, *message)
+		if err == nil {
+			created = &written.Value
+		}
+		return written, err
 	})
 	if err != nil {
 		return problem(err)
+	}
+	if created != nil {
+		PushChatMessage(h.store.db, created)
 	}
 	return c.OK(actionResult{OK: true})
 }

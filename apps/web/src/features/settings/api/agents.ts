@@ -2,16 +2,20 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
 import { createAgent, removeAgentAvatar, updateAgent, uploadAgentAvatar } from '@orbit/api/generated/sdk.gen'
-import type { AgentBody } from '@orbit/api/generated/types.gen'
+import type { AgentBody, AgentRecord, MemberProfile } from '@orbit/api/generated/types.gen'
 
-/** The members list and the agent's profile (title, bio) show what these change. The returned promise keeps the
- * mutation pending until the refetch ends, so a reopened form never shows (and saves back) the old profile. */
+/** The members list and the agent's profile (title, bio) show what these change. A saved agent's title and bio go
+ * into the profile cache first, so a failed refetch never leaves the old ones for the form to save back. The returned
+ * promise keeps the mutation pending until the refetch ends. */
 function useInvalidateAgent(workspaceId: string) {
   const queryClient = useQueryClient()
-  return (userId?: string) => {
+  return (userId: string, saved?: AgentRecord) => {
+    if (saved) {
+      queryClient.setQueryData<MemberProfile>(queryKeys.memberProfile(workspaceId, userId), (old) => ({ ...old, user_id: userId, title: saved.title, bio: saved.bio }))
+    }
     return Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.members(workspaceId) }),
-      userId ? queryClient.invalidateQueries({ queryKey: queryKeys.memberProfile(workspaceId, userId) }) : undefined,
+      queryClient.invalidateQueries({ queryKey: queryKeys.memberProfile(workspaceId, userId) }),
     ])
   }
 }
@@ -24,7 +28,7 @@ export function useCreateAgent(workspaceId: string) {
       if (!data) throw new Error('Agent response was empty.')
       return data
     },
-    onSuccess: (agent) => invalidate(agent.user_id),
+    onSuccess: (agent) => invalidate(agent.user_id, agent),
   })
 }
 
@@ -36,7 +40,7 @@ export function useUpdateAgent(workspaceId: string) {
       if (!data) throw new Error('Agent response was empty.')
       return data
     },
-    onSuccess: (agent) => invalidate(agent.user_id),
+    onSuccess: (agent) => invalidate(agent.user_id, agent),
   })
 }
 
